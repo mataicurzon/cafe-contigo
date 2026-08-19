@@ -32,16 +32,17 @@ A finished MVP implementation plan/spec for Cafe Contigo: scoped features, domai
 - [Go server stack](../../DESIGN.md) — Use Go net/http with chi routing.
 - [DB access and migrations](../../DESIGN.md) — Use pgx + sqlc for database access and Goose for SQL migrations.
 - [Metrics computation](../../DESIGN.md) — Start with live SQL queries; consider future integration with an open-source metrics/BI provider as an extended feature.
+- [Postgres schema](issues/01-finalize-postgres-schema.md) — Use UUID relational tables scoped by tenant/session, append-only currency ledger, local asset metadata, order snapshots, and live SQL metrics queries.
+- [HTTP API contract](issues/02-finalize-api-contract.md) — Expose JSON-first REST endpoints under `/api`; participant-facing resources use session-scoped paths like `/api/sessions/{sessionID}/menu` and `/api/sessions/{sessionID}/challenges`; auth contexts are public session, participant token, and admin cookie; barista is admin-mode for MVP.
+- [Frontend workflows](issues/03-finalize-frontend-workflows.md) — Build one Vite React TypeScript SPA with participant mobile routes, admin/barista routes, TanStack Router/Query, HeroUI components, and polling-based updates.
+- [Deployment/config/secrets](issues/04-finalize-deployment-config-secrets.md) — Use Docker Compose locally with app + Postgres + asset volume; one Go app image serves API and frontend; bootstrap shared admin passcode from env into a hash.
+- [Photo support](issues/05-finalize-photo-support.md) — MVP photos cover challenge evidence and optional menu photos, stored on local disk behind an asset service with DB metadata and future S3 seam.
+- [Implementation sequence](issues/06-finalize-implementation-sequence.md) — Build in milestones from repo foundation to admin session setup, participant join, challenge earning, menu ordering, queue, photos, metrics, and hardening; first vertical slice is through challenge earning.
 
 ## Not yet specified
 
-- Exact Postgres schema: tenant/session/admin/passcode tables, participant identity, currency ledger, menu/options, orders, challenges, assets, and metrics query shape.
-- Exact HTTP API/resource contract and transaction boundaries.
-- Exact frontend route map and event-day workflows for guest, admin, and barista.
-- Exact deployment/config/secrets plan across local Compose and later cloud hosting.
-- Exact photo upload UX and storage metadata lifecycle.
-- Whether/which open-source metrics provider is worth integrating later.
-- Implementation milestone order and first vertical slice.
+- Whether/which open-source metrics provider is worth integrating later; not needed for MVP because live SQL metrics are sufficient.
+- Exact custom HeroUI theme tokens and visual details beyond the direction of warm, modern, mobile-friendly cafe styling.
 
 ## Out of scope
 
