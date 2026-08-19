@@ -139,220 +139,884 @@ If there is an integration point with Partiful, then we can utilize this the par
 
 ## Deeper design
 
-Below is API design for certain concepts
+Below is the MVP API design. The API is JSON-first under `/api`; multipart is used only for photo uploads.
 
-#### Definitions
+### Definitions
 
-| Concept | Defintion |
+| Concept | Definition |
 | --- | --- |
-| Session | The over arching concept that contains all users, metrics, menu, challenges. |
-| User | A person who is attending and signed up into the session |
-| Menu | List of orderable items during that session |
-| Challenge | A task that belongs to a session that a user can complete to gain currency. |
-| Currency | Fake money. Users start with 0. They can complete challenges to gain currency. Currency can be used to purchase menu items. |
-| Metrics | Live session metrics for user entertainment. |
-| Drinks queue | Queue that recieves menu orders. Used by barista to manage load. |
-| 
+| Tenant | Owner/workspace boundary. A tenant owns sessions, admin auth, configuration, and uploaded assets. |
+| Session | A cafe event containing participants, challenges, menu, orders, currency ledger entries, queue state, and metrics. |
+| Admin | Host/barista operator using shared passcode auth for MVP. |
+| Participant | A guest in a session, identified by display name plus durable browser token. |
+| Challenge | A session task a participant can self-report as completed to earn currency. |
+| Challenge completion | A participant's completion event for a challenge, optionally including text/photo evidence. |
+| Currency | Fake session money. Balance is derived from append-only ledger entries. |
+| Menu item | An orderable item in a session menu, optionally with JSON customization schema. |
+| Order | A participant request for one or more menu items. |
+| Drink queue | Barista workflow for moving orders through their lifecycle. |
+| Asset | Uploaded file metadata, initially backed by local disk storage. |
 
-### Session
+### API conventions
 
-#### CreateSession
+- IDs are UUID strings.
+- Timestamps are ISO-8601 strings.
+- Successful responses return resource objects directly, not a wrapper envelope.
+- Error responses use:
 
-**Create** a new session: POST
+```json
+{
+  "error": {
+    "code": "INSUFFICIENT_BALANCE",
+    "message": "Not enough currency"
+  }
+}
+```
 
-**Request**
+Common status codes:
 
-| Field | Required/Optional | Type | Description |
-| --- | --- | --- | --- |
-| Name | Required | string | The name of the session |
-| Description | Optional | string | Optional description of the session |
+| Status | Meaning |
+| --- | --- |
+| `400` | Invalid request shape or invalid field value. |
+| `401` | Missing/invalid participant token or admin session. |
+| `403` | Authenticated but not allowed for this tenant/session/resource. |
+| `404` | Resource not found. |
+| `409` | Conflict, such as duplicate participant name or invalid state transition. |
+| `422` | Domain rule violation, such as insufficient balance or repeat challenge completion. |
 
-**Response**
+### Authorization contexts
 
-| Field | Type | Description | 
-| ---  | --- | --- |
-| SessionId | int | The id of the session |
-| Name | string | The name of the session |
-| State | string | The state of the session (ACTIVE, RUNNING, DEPRECATED)
+| Context | Used by | Notes |
+| --- | --- | --- |
+| Public session | Guest landing/join routes | Anyone with the public slug can see basic session landing data. |
+| Participant | Guest app routes | Durable participant token identifies one participant in one session. |
+| Admin/barista | Admin and queue routes | HttpOnly admin cookie backed by `admin_sessions`; barista is an admin-mode surface for MVP. |
 
----
-
-#### GetSession
-
-**Read** a new session: GET
-
-**Request**
-
-| Field | Required/Optional | Type | Description |
-| --- | --- | --- | --- |
-
-**Response**
-
-| Field | Type | Description | 
-| ---  | --- | --- |
-
----
-
-#### UpdateSession
-
-**Updated** a new session: PUT
-
-**Request**
-
-| Field | Required/Optional | Type | Description |
-| --- | --- | --- | --- |
-
-**Response**
-
-| Field | Type | Description | 
-| ---  | --- | --- |
+Participant-facing resources are session-scoped. Menu, challenges, orders, and metrics belong to the session; the participant token personalizes the response and authorizes actions.
 
 ---
 
-#### DeleteSession
+## Public API
 
-**DELETE** a new session: DELETE
+### GetPublicSession
 
-**Request**
+`GET /api/public/sessions/{publicSlug}`
 
-| Field | Required/Optional | Type | Description |
-| --- | --- | --- | --- |
+Returns landing data for a public session link/QR.
 
-**Response**
-
-| Field | Type | Description | 
-| ---  | --- | --- |
-
----
-
-### Menu
-
-#### CreateMenuItem
-
-**Create** a new menu item: POST
-
-**Request**
-
-| Field | Required/Optional | Type | Description |
-| --- | --- | --- | --- |
+**Auth**: public.
 
 **Response**
 
-| Field | Type | Description | 
-| ---  | --- | --- |
+| Field | Type | Description |
+| --- | --- | --- |
+| `id` | UUID | Session ID. |
+| `publicSlug` | string | Public session slug. |
+| `name` | string | Session name. |
+| `description` | string | Session description. |
+| `state` | string | `DRAFT`, `OPEN`, `CLOSED`, or `ARCHIVED`. |
 
----
+Example:
 
-#### GetMenuItem
+```json
+{
+  "id": "00000000-0000-0000-0000-000000000000",
+  "publicSlug": "cafe-2025",
+  "name": "Cafe Contigo",
+  "description": "Home cafe night",
+  "state": "OPEN"
+}
+```
 
-**Read** a menu item: GET
+### JoinOrResumeParticipant
 
-**Request**
+`POST /api/public/sessions/{publicSlug}/participants`
 
-| Field | Required/Optional | Type | Description |
-| --- | --- | --- | --- |
+Creates or resumes a participant for an open session.
 
-**Response**
-
-| Field | Type | Description | 
-| ---  | --- | --- |
-
----
-
-#### UpdateMenuItem
-
-**Update** a menu item: PUT
-
-**Request**
-
-| Field | Required/Optional | Type | Description |
-| --- | --- | --- | --- |
-
-**Response**
-
-| Field | Type | Description | 
-| ---  | --- | --- |
-
----
-
-#### DeleteMenuItem
-
-**Delete** a menu item: DELETE
+**Auth**: public, optional existing participant token.
 
 **Request**
 
-| Field | Required/Optional | Type | Description |
+| Field | Required | Type | Description |
 | --- | --- | --- | --- |
+| `displayName` | yes | string | Guest display name. Normalized for exact-name resume. |
+
+```json
+{
+  "displayName": "Matai"
+}
+```
 
 **Response**
 
-| Field | Type | Description | 
-| ---  | --- | --- |
+| Field | Type | Description |
+| --- | --- | --- |
+| `participant` | object | Participant identity. |
+| `session` | object | Joined session summary. |
+
+```json
+{
+  "participant": {
+    "id": "00000000-0000-0000-0000-000000000001",
+    "displayName": "Matai",
+    "joinedAt": "2026-08-18T02:00:00Z"
+  },
+  "session": {
+    "id": "00000000-0000-0000-0000-000000000000",
+    "name": "Cafe Contigo",
+    "state": "OPEN"
+  }
+}
+```
+
+**Behavior**
+
+- If an existing participant token matches a participant in the session, return that participant.
+- Else if normalized display name already exists in the session, resume that participant and rotate/store a new token.
+- Else create a new participant if the session is `OPEN`.
+- Closed sessions reject new joins.
 
 ---
 
-### User
+## Participant session API
 
-#### CreateNewUser
+### GetParticipantSessionContext
 
-**Create** a new user: POST
+`GET /api/sessions/{sessionID}/me`
+
+Returns the current participant context for a session.
+
+**Auth**: participant token for the requested session.
+
+**Response**
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `session` | object | Session summary. |
+| `participant` | object | Current participant summary. |
+| `balance` | integer | Current ledger-derived balance. |
+| `activeOrderCount` | integer | Number of non-terminal orders. |
+
+```json
+{
+  "session": {
+    "id": "00000000-0000-0000-0000-000000000000",
+    "name": "Cafe Contigo",
+    "state": "OPEN"
+  },
+  "participant": {
+    "id": "00000000-0000-0000-0000-000000000001",
+    "displayName": "Matai"
+  },
+  "balance": 12,
+  "activeOrderCount": 1
+}
+```
+
+### ListSessionChallenges
+
+`GET /api/sessions/{sessionID}/challenges`
+
+Lists active session challenges, including current participant completion state.
+
+**Auth**: participant token for the requested session.
+
+**Response**
+
+```json
+[
+  {
+    "id": "00000000-0000-0000-0000-000000000010",
+    "title": "Take a cat photo",
+    "description": "Find Tigo or Smudge and take a photo.",
+    "rewardAmount": 5,
+    "evidenceType": "PHOTO",
+    "repeatPolicy": "ONCE_PER_PARTICIPANT",
+    "completed": false
+  }
+]
+```
+
+### CompleteChallenge
+
+`POST /api/sessions/{sessionID}/challenges/{challengeID}/completions`
+
+Self-reports a challenge completion and awards currency.
+
+**Auth**: participant token for the requested session.
+
+**Content types**
+
+- `application/json` for `NONE` or `TEXT` evidence.
+- `multipart/form-data` for photo evidence.
+
+**JSON request**
+
+| Field | Required | Type | Description |
+| --- | --- | --- | --- |
+| `response` | no | object | Flexible response payload, such as `{ "text": "..." }`. |
+
+```json
+{
+  "response": {
+    "text": "I introduced myself to someone new."
+  }
+}
+```
+
+**Multipart request**
+
+| Field | Required | Type | Description |
+| --- | --- | --- | --- |
+| `response` | no | JSON string | Flexible response payload. |
+| `photo` | depends | file | Required for `PHOTO` or `TEXT_AND_PHOTO` evidence. |
+
+**Response**
+
+```json
+{
+  "completion": {
+    "id": "00000000-0000-0000-0000-000000000020",
+    "completedAt": "2026-08-18T02:15:00Z"
+  },
+  "ledgerEntry": {
+    "id": "00000000-0000-0000-0000-000000000021",
+    "amount": 5
+  },
+  "balance": 17
+}
+```
+
+**Transaction boundary**
+
+Validate session/challenge/repeat policy, store asset metadata if any, insert completion, link asset if any, and insert `CHALLENGE_REWARD` ledger entry in one domain operation.
+
+### ListSessionMenu
+
+`GET /api/sessions/{sessionID}/menu`
+
+Lists available menu items for the participant.
+
+**Auth**: participant token for the requested session.
+
+**Response**
+
+```json
+[
+  {
+    "id": "00000000-0000-0000-0000-000000000030",
+    "name": "Latte",
+    "description": "Espresso with steamed milk.",
+    "priceAmount": 6,
+    "category": "drinks",
+    "optionSchema": {
+      "milk": ["whole", "oat", "almond"]
+    },
+    "photoAssetID": "00000000-0000-0000-0000-000000000031"
+  }
+]
+```
+
+### PlaceOrder
+
+`POST /api/sessions/{sessionID}/orders`
+
+Places an order and deducts currency.
+
+**Auth**: participant token for the requested session.
 
 **Request**
 
-| Field | Required/Optional | Type | Description |
+| Field | Required | Type | Description |
 | --- | --- | --- | --- |
+| `items` | yes | array | One or more order items. |
+| `items[].menuItemID` | yes | UUID | Menu item being ordered. |
+| `items[].quantity` | yes | integer | Quantity greater than zero. |
+| `items[].customizations` | no | object | Selected options/customizations. |
+| `note` | no | string | Optional order note. |
+
+```json
+{
+  "items": [
+    {
+      "menuItemID": "00000000-0000-0000-0000-000000000030",
+      "quantity": 1,
+      "customizations": {
+        "milk": "oat"
+      }
+    }
+  ],
+  "note": "less sweet"
+}
+```
 
 **Response**
 
-| Field | Type | Description | 
-| ---  | --- | --- |
+```json
+{
+  "order": {
+    "id": "00000000-0000-0000-0000-000000000040",
+    "status": "PLACED",
+    "totalAmount": 6,
+    "queuePosition": 12,
+    "placedAt": "2026-08-18T02:20:00Z"
+  },
+  "balance": 11
+}
+```
+
+**Transaction boundary**
+
+Validate session is `OPEN`, validate menu item availability, compute total from current item prices, ensure participant balance, insert order and order items, and insert `ORDER_SPEND` ledger entry. Use serializable transaction/retry or participant-scoped advisory lock to prevent double-spend.
+
+### ListMyOrders
+
+`GET /api/sessions/{sessionID}/orders/mine?active=true`
+
+Lists the current participant's orders.
+
+**Auth**: participant token for the requested session.
+
+**Query parameters**
+
+| Parameter | Required | Type | Description |
+| --- | --- | --- | --- |
+| `active` | no | boolean | If true, return only `PLACED`, `IN_PROGRESS`, and `READY` orders. |
+
+**Response**
+
+```json
+[
+  {
+    "id": "00000000-0000-0000-0000-000000000040",
+    "status": "IN_PROGRESS",
+    "totalAmount": 6,
+    "queuePosition": 12,
+    "placedAt": "2026-08-18T02:20:00Z",
+    "items": [
+      {
+        "menuItemName": "Latte",
+        "quantity": 1,
+        "customizations": {
+          "milk": "oat"
+        }
+      }
+    ]
+  }
+]
+```
+
+### GetSessionMetrics
+
+`GET /api/sessions/{sessionID}/metrics`
+
+Returns goofy live metrics computed from SQL.
+
+**Auth**: participant token for the requested session.
+
+**Response**
+
+```json
+{
+  "richestParticipant": { "displayName": "Matai", "balance": 17 },
+  "poorestParticipant": { "displayName": "Alex", "balance": 0 },
+  "topChallengeCompleter": { "displayName": "Sarah", "count": 4 },
+  "drinksMade": 12,
+  "earliestParticipant": { "displayName": "Nina", "joinedAt": "2026-08-18T02:00:00Z" },
+  "latestParticipant": { "displayName": "Tom", "joinedAt": "2026-08-18T02:45:00Z" },
+  "biggestDrinker": { "displayName": "Matai", "drinkCount": 3 },
+  "mostComplicatedOrder": {
+    "participantDisplayName": "Alex",
+    "score": 7,
+    "summary": "Latte with oat milk, extra shot, less sweet"
+  }
+}
+```
 
 ---
 
-#### GetUser
+## Admin API
 
-**Read** a  user: GET
+### AdminLogin
+
+`POST /api/admin/login`
+
+Authenticates an admin using tenant slug and shared passcode.
+
+**Auth**: public.
 
 **Request**
 
-| Field | Required/Optional | Type | Description |
+| Field | Required | Type | Description |
 | --- | --- | --- | --- |
+| `tenantSlug` | yes | string | Tenant slug. |
+| `passcode` | yes | string | Shared admin passcode. |
+
+```json
+{
+  "tenantSlug": "home",
+  "passcode": "secret"
+}
+```
 
 **Response**
 
-| Field | Type | Description | 
-| ---  | --- | --- |
+Sets an HttpOnly admin session cookie.
 
----
+```json
+{
+  "tenant": {
+    "id": "00000000-0000-0000-0000-000000000100",
+    "slug": "home",
+    "name": "Home Cafe"
+  }
+}
+```
 
-#### AdminUpdateUser
+### AdminLogout
 
-**Update** an existing user: PUT
+`POST /api/admin/logout`
+
+Deletes the current admin session.
+
+**Auth**: admin cookie.
+
+**Response**: `204 No Content`.
+
+### ListAdminSessions
+
+`GET /api/admin/sessions`
+
+Lists sessions for the admin tenant.
+
+**Auth**: admin cookie.
+
+**Response**
+
+```json
+[
+  {
+    "id": "00000000-0000-0000-0000-000000000000",
+    "name": "Cafe Contigo",
+    "description": "Home cafe night",
+    "publicSlug": "cafe-2025",
+    "state": "OPEN",
+    "startsAt": null,
+    "endsAt": null
+  }
+]
+```
+
+### CreateAdminSession
+
+`POST /api/admin/sessions`
+
+Creates a draft session.
+
+**Auth**: admin cookie.
 
 **Request**
 
-| Field | Required/Optional | Type | Description |
+| Field | Required | Type | Description |
 | --- | --- | --- | --- |
+| `name` | yes | string | Session name. |
+| `description` | no | string | Optional description. |
+| `publicSlug` | yes | string | Public join slug. |
+| `startsAt` | no | timestamp | Optional planned start time. |
+| `endsAt` | no | timestamp | Optional planned end time. |
 
-**Response**
+```json
+{
+  "name": "Cafe Contigo",
+  "description": "Home cafe night",
+  "publicSlug": "cafe-2025"
+}
+```
 
-| Field | Type | Description | 
-| ---  | --- | --- |
+**Response**: created session object.
 
----
+### GetAdminSession
 
-#### AdminDeleteUser
+`GET /api/admin/sessions/{sessionID}`
 
-**Delete** an existing user: DELETE
+Returns full admin session details.
+
+**Auth**: admin cookie for the session's tenant.
+
+### UpdateAdminSession
+
+`PATCH /api/admin/sessions/{sessionID}`
+
+Updates editable session fields.
+
+**Auth**: admin cookie for the session's tenant.
 
 **Request**
 
-| Field | Required/Optional | Type | Description |
+```json
+{
+  "name": "Cafe Contigo 2025",
+  "description": "Updated description",
+  "publicSlug": "cafe-2025"
+}
+```
+
+**Response**: updated session object.
+
+### OpenAdminSession
+
+`POST /api/admin/sessions/{sessionID}/open`
+
+Transitions a draft/closed session to `OPEN`.
+
+**Auth**: admin cookie.
+
+**Response**: updated session object.
+
+### CloseAdminSession
+
+`POST /api/admin/sessions/{sessionID}/close`
+
+Transitions an open session to `CLOSED`.
+
+**Auth**: admin cookie.
+
+**Response**: updated session object.
+
+---
+
+## Admin challenge API
+
+### ListAdminChallenges
+
+`GET /api/admin/sessions/{sessionID}/challenges`
+
+Lists all challenges for a session, including inactive ones.
+
+**Auth**: admin cookie.
+
+### CreateAdminChallenge
+
+`POST /api/admin/sessions/{sessionID}/challenges`
+
+**Request**
+
+| Field | Required | Type | Description |
 | --- | --- | --- | --- |
+| `title` | yes | string | Challenge title. |
+| `description` | no | string | Challenge details. |
+| `rewardAmount` | yes | integer | Non-negative reward. |
+| `evidenceType` | yes | string | `NONE`, `TEXT`, `PHOTO`, or `TEXT_AND_PHOTO`. |
+| `repeatPolicy` | yes | string | `ONCE_PER_PARTICIPANT` or `REPEATABLE`. |
+| `sortOrder` | no | integer | Display order. |
+| `isActive` | no | boolean | Defaults to true. |
+
+```json
+{
+  "title": "Take a cat photo",
+  "description": "Find Tigo or Smudge and take a photo.",
+  "rewardAmount": 5,
+  "evidenceType": "PHOTO",
+  "repeatPolicy": "ONCE_PER_PARTICIPANT",
+  "sortOrder": 10,
+  "isActive": true
+}
+```
+
+**Response**: created challenge object.
+
+### UpdateAdminChallenge
+
+`PATCH /api/admin/sessions/{sessionID}/challenges/{challengeID}`
+
+Updates challenge fields.
+
+**Auth**: admin cookie.
+
+**Response**: updated challenge object.
+
+### DeleteAdminChallenge
+
+`DELETE /api/admin/sessions/{sessionID}/challenges/{challengeID}`
+
+Hard deletes only if no completions exist; otherwise marks inactive.
+
+**Auth**: admin cookie.
+
+**Response**: `204 No Content` or updated inactive challenge object.
+
+---
+
+## Admin menu API
+
+### ListAdminMenu
+
+`GET /api/admin/sessions/{sessionID}/menu`
+
+Lists all menu items for a session, including unavailable ones.
+
+**Auth**: admin cookie.
+
+### CreateAdminMenuItem
+
+`POST /api/admin/sessions/{sessionID}/menu`
+
+**Request**
+
+| Field | Required | Type | Description |
+| --- | --- | --- | --- |
+| `name` | yes | string | Menu item name. |
+| `description` | no | string | Item description. |
+| `priceAmount` | yes | integer | Non-negative price. |
+| `category` | no | string | Defaults to `drinks`. |
+| `isAvailable` | no | boolean | Defaults to true. |
+| `sortOrder` | no | integer | Display order. |
+| `optionSchema` | no | object | Flexible customization schema. |
+
+```json
+{
+  "name": "Latte",
+  "description": "Espresso with steamed milk.",
+  "priceAmount": 6,
+  "category": "drinks",
+  "isAvailable": true,
+  "sortOrder": 10,
+  "optionSchema": {
+    "milk": ["whole", "oat", "almond"]
+  }
+}
+```
+
+**Response**: created menu item object.
+
+### UpdateAdminMenuItem
+
+`PATCH /api/admin/sessions/{sessionID}/menu/{menuItemID}`
+
+Updates menu item fields, including availability.
+
+**Auth**: admin cookie.
+
+**Response**: updated menu item object.
+
+### UploadAdminMenuItemPhoto
+
+`POST /api/admin/sessions/{sessionID}/menu/{menuItemID}/photo`
+
+Uploads/replaces the menu item photo.
+
+**Auth**: admin cookie.
+
+**Content type**: `multipart/form-data`.
+
+| Field | Required | Type | Description |
+| --- | --- | --- | --- |
+| `photo` | yes | file | JPEG, PNG, or WebP up to configured max size. Default max is 40 MB. |
 
 **Response**
 
-| Field | Type | Description | 
-| ---  | --- | --- |
+```json
+{
+  "asset": {
+    "id": "00000000-0000-0000-0000-000000000031",
+    "contentType": "image/jpeg",
+    "byteSize": 1234567
+  },
+  "menuItem": {
+    "id": "00000000-0000-0000-0000-000000000030",
+    "photoAssetID": "00000000-0000-0000-0000-000000000031"
+  }
+}
+```
+
+### DeleteAdminMenuItem
+
+`DELETE /api/admin/sessions/{sessionID}/menu/{menuItemID}`
+
+Hard deletes only if no orders reference it; otherwise marks unavailable.
+
+**Auth**: admin cookie.
+
+**Response**: `204 No Content` or updated unavailable menu item object.
 
 ---
+
+## Admin participants and ledger API
+
+### ListAdminParticipants
+
+`GET /api/admin/sessions/{sessionID}/participants`
+
+Lists participants with balances and activity counts.
+
+**Auth**: admin cookie.
+
+**Response**
+
+```json
+[
+  {
+    "id": "00000000-0000-0000-0000-000000000001",
+    "displayName": "Matai",
+    "balance": 17,
+    "challengeCompletionCount": 3,
+    "orderCount": 1,
+    "joinedAt": "2026-08-18T02:00:00Z",
+    "lastSeenAt": "2026-08-18T02:30:00Z"
+  }
+]
+```
+
+### CreateAdminLedgerAdjustment
+
+`POST /api/admin/sessions/{sessionID}/participants/{participantID}/ledger-adjustments`
+
+Adds or subtracts participant currency by inserting an admin adjustment ledger entry.
+
+**Auth**: admin cookie.
+
+**Request**
+
+| Field | Required | Type | Description |
+| --- | --- | --- | --- |
+| `amount` | yes | integer | Positive or negative non-zero amount. |
+| `note` | yes | string | Admin reason for adjustment. |
+
+```json
+{
+  "amount": 5,
+  "note": "bonus beans"
+}
+```
+
+**Response**
+
+```json
+{
+  "ledgerEntry": {
+    "id": "00000000-0000-0000-0000-000000000050",
+    "amount": 5,
+    "reason": "ADMIN_ADJUSTMENT"
+  },
+  "balance": 22
+}
+```
+
+---
+
+## Admin/barista order API
+
+### ListAdminOrders
+
+`GET /api/admin/sessions/{sessionID}/orders?status=active`
+
+Lists session orders for the queue.
+
+**Auth**: admin cookie.
+
+**Query parameters**
+
+| Parameter | Required | Type | Description |
+| --- | --- | --- | --- |
+| `status` | no | string | Use `active` for `PLACED`, `IN_PROGRESS`, and `READY`, or pass a specific order status. |
+
+**Response**
+
+```json
+[
+  {
+    "id": "00000000-0000-0000-0000-000000000040",
+    "participant": {
+      "id": "00000000-0000-0000-0000-000000000001",
+      "displayName": "Matai"
+    },
+    "status": "PLACED",
+    "totalAmount": 6,
+    "queuePosition": 12,
+    "placedAt": "2026-08-18T02:20:00Z",
+    "note": "less sweet",
+    "items": [
+      {
+        "menuItemName": "Latte",
+        "quantity": 1,
+        "customizations": {
+          "milk": "oat"
+        }
+      }
+    ]
+  }
+]
+```
+
+### UpdateAdminOrderStatus
+
+`PATCH /api/admin/sessions/{sessionID}/orders/{orderID}/status`
+
+Moves an order through the queue lifecycle.
+
+**Auth**: admin cookie.
+
+**Request**
+
+| Field | Required | Type | Description |
+| --- | --- | --- | --- |
+| `status` | yes | string | Target status. |
+| `refund` | no | boolean | Optional future/manual flag for cancellation refund. Defaults to false in MVP. |
+
+```json
+{
+  "status": "IN_PROGRESS"
+}
+```
+
+**Legal transitions**
+
+- `PLACED -> IN_PROGRESS | CANCELLED`
+- `IN_PROGRESS -> READY | CANCELLED`
+- `READY -> SERVED | CANCELLED`
+- no transitions out of `SERVED` or `CANCELLED` for MVP.
+
+**Response**: updated order object.
+
+---
+
+## Admin metrics API
+
+### GetAdminSessionMetrics
+
+`GET /api/admin/sessions/{sessionID}/metrics`
+
+Returns the same metric payload as participant metrics, plus future admin-only operational numbers if needed.
+
+**Auth**: admin cookie.
+
+---
+
+## Asset API
+
+### GetAssetContent
+
+`GET /api/assets/{assetID}/content`
+
+Serves uploaded asset content through the Go app. Raw filesystem paths are never exposed.
+
+**Auth**: depends on asset purpose.
+
+| Asset purpose | Access rule |
+| --- | --- |
+| `MENU_PHOTO` | Viewable by participants with session access and admins for the tenant. |
+| `CHALLENGE_EVIDENCE` | Viewable by owning participant and admins. Not broadly listed to guests by default. |
+| `PARTICIPANT_PHOTO` | Deferred for MVP. |
+
+**Response**: binary file content with appropriate `Content-Type`.
+
+---
+
+## Polling expectations
+
+- Participant dashboard/session context: every 5 seconds while visible.
+- Participant active orders: every 3 seconds while visible.
+- Participant metrics: every 5 seconds while visible.
+- Barista active queue: every 2 seconds while visible.
+- Admin setup pages: refetch after mutations; no constant polling required.
