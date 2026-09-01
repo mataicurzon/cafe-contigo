@@ -55,10 +55,8 @@ func NewRouter(deps RouterDeps) http.Handler {
 	})
 
 	r.Route("/api/assets/{assetID}", func(r chi.Router) {
-		assets.NewHandler().RegisterAssetRoutes(r)
+		assets.NewHandler().RegisterRoutes(r)
 	})
-
-	// TODO: wire asset content route when the asset handler is filled in.
 
 	r.Get("/*", func(w http.ResponseWriter, r *http.Request) {
 		WriteJSON(w, http.StatusNotImplemented, map[string]string{"status": "frontend_not_wired"})

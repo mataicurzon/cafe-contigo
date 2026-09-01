@@ -4,7 +4,7 @@ import (
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/mataicurzon/cafe-contigo/internal/httpapi"
+	"github.com/mataicurzon/cafe-contigo/internal/httpapi/response"
 )
 
 type Handler struct{}
@@ -22,17 +22,17 @@ func (h *Handler) RegisterAdminRoutes(r chi.Router) {
 }
 
 func (h *Handler) PlaceOrder(w http.ResponseWriter, r *http.Request) {
-	httpapi.WriteNotImplemented(w, "orders.PlaceOrder")
+	response.WriteNotImplemented(w, "orders.PlaceOrder")
 }
 
 func (h *Handler) ListMyOrders(w http.ResponseWriter, r *http.Request) {
-	httpapi.WriteNotImplemented(w, "orders.ListMyOrders")
+	response.WriteNotImplemented(w, "orders.ListMyOrders")
 }
 
 func (h *Handler) ListAdminOrders(w http.ResponseWriter, r *http.Request) {
-	httpapi.WriteNotImplemented(w, "orders.ListAdminOrders")
+	response.WriteNotImplemented(w, "orders.ListAdminOrders")
 }
 
 func (h *Handler) UpdateAdminOrderStatus(w http.ResponseWriter, r *http.Request) {
-	httpapi.WriteNotImplemented(w, "orders.UpdateAdminOrderStatus")
+	response.WriteNotImplemented(w, "orders.UpdateAdminOrderStatus")
 }

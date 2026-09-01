@@ -1,11 +1,6 @@
 package httpapi
 
-// APIError is the common error response shape for Cafe Contigo HTTP APIs.
-type APIError struct {
-	Error APIErrorBody `json:"error"`
-}
+import "github.com/mataicurzon/cafe-contigo/internal/httpapi/response"
 
-type APIErrorBody struct {
-	Code    string `json:"code"`
-	Message string `json:"message"`
-}
+type APIError = response.APIError
+type APIErrorBody = response.APIErrorBody

@@ -4,7 +4,7 @@ import (
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/mataicurzon/cafe-contigo/internal/httpapi"
+	"github.com/mataicurzon/cafe-contigo/internal/httpapi/response"
 )
 
 type Handler struct{}
@@ -24,25 +24,25 @@ func (h *Handler) RegisterAdminRoutes(r chi.Router) {
 }
 
 func (h *Handler) ListSessionMenu(w http.ResponseWriter, r *http.Request) {
-	httpapi.WriteNotImplemented(w, "menu.ListSessionMenu")
+	response.WriteNotImplemented(w, "menu.ListSessionMenu")
 }
 
 func (h *Handler) ListAdminMenu(w http.ResponseWriter, r *http.Request) {
-	httpapi.WriteNotImplemented(w, "menu.ListAdminMenu")
+	response.WriteNotImplemented(w, "menu.ListAdminMenu")
 }
 
 func (h *Handler) CreateAdminMenuItem(w http.ResponseWriter, r *http.Request) {
-	httpapi.WriteNotImplemented(w, "menu.CreateAdminMenuItem")
+	response.WriteNotImplemented(w, "menu.CreateAdminMenuItem")
 }
 
 func (h *Handler) UpdateAdminMenuItem(w http.ResponseWriter, r *http.Request) {
-	httpapi.WriteNotImplemented(w, "menu.UpdateAdminMenuItem")
+	response.WriteNotImplemented(w, "menu.UpdateAdminMenuItem")
 }
 
 func (h *Handler) UploadAdminMenuItemPhoto(w http.ResponseWriter, r *http.Request) {
-	httpapi.WriteNotImplemented(w, "menu.UploadAdminMenuItemPhoto")
+	response.WriteNotImplemented(w, "menu.UploadAdminMenuItemPhoto")
 }
 
 func (h *Handler) DeleteAdminMenuItem(w http.ResponseWriter, r *http.Request) {
-	httpapi.WriteNotImplemented(w, "menu.DeleteAdminMenuItem")
+	response.WriteNotImplemented(w, "menu.DeleteAdminMenuItem")
 }

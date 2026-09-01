@@ -4,7 +4,7 @@ import (
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/mataicurzon/cafe-contigo/internal/httpapi"
+	"github.com/mataicurzon/cafe-contigo/internal/httpapi/response"
 )
 
 type Handler struct{}
@@ -17,9 +17,9 @@ func (h *Handler) RegisterAdminRoutes(r chi.Router) {
 }
 
 func (h *Handler) ListAdminParticipants(w http.ResponseWriter, r *http.Request) {
-	httpapi.WriteNotImplemented(w, "participants.ListAdminParticipants")
+	response.WriteNotImplemented(w, "participants.ListAdminParticipants")
 }
 
 func (h *Handler) CreateAdminLedgerAdjustment(w http.ResponseWriter, r *http.Request) {
-	httpapi.WriteNotImplemented(w, "participants.CreateAdminLedgerAdjustment")
+	response.WriteNotImplemented(w, "participants.CreateAdminLedgerAdjustment")
 }

@@ -4,7 +4,7 @@ import (
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/mataicurzon/cafe-contigo/internal/httpapi"
+	"github.com/mataicurzon/cafe-contigo/internal/httpapi/response"
 )
 
 type Handler struct{}
@@ -20,9 +20,9 @@ func (h *Handler) RegisterAdminRoutes(r chi.Router) {
 }
 
 func (h *Handler) GetSessionMetrics(w http.ResponseWriter, r *http.Request) {
-	httpapi.WriteNotImplemented(w, "metrics.GetSessionMetrics")
+	response.WriteNotImplemented(w, "metrics.GetSessionMetrics")
 }
 
 func (h *Handler) GetAdminSessionMetrics(w http.ResponseWriter, r *http.Request) {
-	httpapi.WriteNotImplemented(w, "metrics.GetAdminSessionMetrics")
+	response.WriteNotImplemented(w, "metrics.GetAdminSessionMetrics")
 }

@@ -1,20 +1,13 @@
 package assets
 
-import (
-	"net/http"
+import "github.com/go-chi/chi/v5"
 
-	"github.com/go-chi/chi/v5"
-	"github.com/mataicurzon/cafe-contigo/internal/httpapi"
-)
-
+// Handler is intentionally left as a route skeleton for Milestone 0.
+// Asset content serving is planned for the photo support milestone.
 type Handler struct{}
 
 func NewHandler() *Handler { return &Handler{} }
 
-func (h *Handler) RegisterAssetRoutes(r chi.Router) {
-	r.Get("/content", h.GetAssets)
-}
-
-func (h *Handler) GetAssets(w http.ResponseWriter, r *http.Request) {
-	httpapi.WriteNotImplemented(w, "assets.GetAssets")
+func (h *Handler) RegisterRoutes(r chi.Router) {
+	// TODO: GET /api/assets/{assetID}/content
 }

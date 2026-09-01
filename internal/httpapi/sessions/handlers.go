@@ -4,7 +4,7 @@ import (
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/mataicurzon/cafe-contigo/internal/httpapi"
+	"github.com/mataicurzon/cafe-contigo/internal/httpapi/response"
 )
 
 type Handler struct{}
@@ -25,29 +25,29 @@ func (h *Handler) RegisterAdminRoutes(r chi.Router) {
 }
 
 func (h *Handler) GetParticipantSessionContext(w http.ResponseWriter, r *http.Request) {
-	httpapi.WriteNotImplemented(w, "sessions.GetParticipantSessionContext")
+	response.WriteNotImplemented(w, "sessions.GetParticipantSessionContext")
 }
 
 func (h *Handler) ListAdminSessions(w http.ResponseWriter, r *http.Request) {
-	httpapi.WriteNotImplemented(w, "sessions.ListAdminSessions")
+	response.WriteNotImplemented(w, "sessions.ListAdminSessions")
 }
 
 func (h *Handler) CreateAdminSession(w http.ResponseWriter, r *http.Request) {
-	httpapi.WriteNotImplemented(w, "sessions.CreateAdminSession")
+	response.WriteNotImplemented(w, "sessions.CreateAdminSession")
 }
 
 func (h *Handler) GetAdminSession(w http.ResponseWriter, r *http.Request) {
-	httpapi.WriteNotImplemented(w, "sessions.GetAdminSession")
+	response.WriteNotImplemented(w, "sessions.GetAdminSession")
 }
 
 func (h *Handler) UpdateAdminSession(w http.ResponseWriter, r *http.Request) {
-	httpapi.WriteNotImplemented(w, "sessions.UpdateAdminSession")
+	response.WriteNotImplemented(w, "sessions.UpdateAdminSession")
 }
 
 func (h *Handler) OpenAdminSession(w http.ResponseWriter, r *http.Request) {
-	httpapi.WriteNotImplemented(w, "sessions.OpenAdminSession")
+	response.WriteNotImplemented(w, "sessions.OpenAdminSession")
 }
 
 func (h *Handler) CloseAdminSession(w http.ResponseWriter, r *http.Request) {
-	httpapi.WriteNotImplemented(w, "sessions.CloseAdminSession")
+	response.WriteNotImplemented(w, "sessions.CloseAdminSession")
 }

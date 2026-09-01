@@ -4,7 +4,7 @@ import (
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/mataicurzon/cafe-contigo/internal/httpapi"
+	"github.com/mataicurzon/cafe-contigo/internal/httpapi/response"
 )
 
 type Handler struct{}
@@ -24,25 +24,25 @@ func (h *Handler) RegisterAdminRoutes(r chi.Router) {
 }
 
 func (h *Handler) ListSessionChallenges(w http.ResponseWriter, r *http.Request) {
-	httpapi.WriteNotImplemented(w, "challenges.ListSessionChallenges")
+	response.WriteNotImplemented(w, "challenges.ListSessionChallenges")
 }
 
 func (h *Handler) CompleteChallenge(w http.ResponseWriter, r *http.Request) {
-	httpapi.WriteNotImplemented(w, "challenges.CompleteChallenge")
+	response.WriteNotImplemented(w, "challenges.CompleteChallenge")
 }
 
 func (h *Handler) ListAdminChallenges(w http.ResponseWriter, r *http.Request) {
-	httpapi.WriteNotImplemented(w, "challenges.ListAdminChallenges")
+	response.WriteNotImplemented(w, "challenges.ListAdminChallenges")
 }
 
 func (h *Handler) CreateAdminChallenge(w http.ResponseWriter, r *http.Request) {
-	httpapi.WriteNotImplemented(w, "challenges.CreateAdminChallenge")
+	response.WriteNotImplemented(w, "challenges.CreateAdminChallenge")
 }
 
 func (h *Handler) UpdateAdminChallenge(w http.ResponseWriter, r *http.Request) {
-	httpapi.WriteNotImplemented(w, "challenges.UpdateAdminChallenge")
+	response.WriteNotImplemented(w, "challenges.UpdateAdminChallenge")
 }
 
 func (h *Handler) DeleteAdminChallenge(w http.ResponseWriter, r *http.Request) {
-	httpapi.WriteNotImplemented(w, "challenges.DeleteAdminChallenge")
+	response.WriteNotImplemented(w, "challenges.DeleteAdminChallenge")
 }
