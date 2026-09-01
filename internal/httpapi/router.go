@@ -1,0 +1,67 @@
+package httpapi
+
+import (
+	"log/slog"
+	"net/http"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/go-chi/chi/v5/middleware"
+	"github.com/mataicurzon/cafe-contigo/internal/httpapi/admin"
+	"github.com/mataicurzon/cafe-contigo/internal/httpapi/assets"
+	"github.com/mataicurzon/cafe-contigo/internal/httpapi/challenges"
+	"github.com/mataicurzon/cafe-contigo/internal/httpapi/menu"
+	"github.com/mataicurzon/cafe-contigo/internal/httpapi/metrics"
+	"github.com/mataicurzon/cafe-contigo/internal/httpapi/orders"
+	"github.com/mataicurzon/cafe-contigo/internal/httpapi/participants"
+	"github.com/mataicurzon/cafe-contigo/internal/httpapi/public"
+	"github.com/mataicurzon/cafe-contigo/internal/httpapi/response"
+	"github.com/mataicurzon/cafe-contigo/internal/httpapi/sessions"
+)
+
+type RouterDeps struct {
+	Logger *slog.Logger
+}
+
+func NewRouter(deps RouterDeps) http.Handler {
+	r := chi.NewRouter()
+	r.Use(middleware.RequestID)
+	r.Use(middleware.RealIP)
+	r.Use(middleware.Logger)
+	r.Use(middleware.Recoverer)
+
+	r.Get("/api/healthz", Healthz)
+
+	r.Route("/api/public", func(r chi.Router) {
+		public.NewHandler().RegisterRoutes(r)
+	})
+
+	r.Route("/api/sessions/{sessionID}", func(r chi.Router) {
+		// TODO: add participant auth middleware before implementing participant endpoints.
+		sessions.NewHandler().RegisterParticipantRoutes(r)
+		challenges.NewHandler().RegisterParticipantRoutes(r)
+		menu.NewHandler().RegisterParticipantRoutes(r)
+		orders.NewHandler().RegisterParticipantRoutes(r)
+		metrics.NewHandler().RegisterParticipantRoutes(r)
+	})
+
+	r.Route("/api/admin", func(r chi.Router) {
+		// TODO: add admin auth middleware after login/session cookie support exists.
+		admin.NewHandler().RegisterRoutes(r)
+		sessions.NewHandler().RegisterAdminRoutes(r)
+		challenges.NewHandler().RegisterAdminRoutes(r)
+		menu.NewHandler().RegisterAdminRoutes(r)
+		orders.NewHandler().RegisterAdminRoutes(r)
+		participants.NewHandler().RegisterAdminRoutes(r)
+		metrics.NewHandler().RegisterAdminRoutes(r)
+	})
+
+	r.Route("/api/assets/{assetID}", func(r chi.Router) {
+		assets.NewHandler().RegisterRoutes(r)
+	})
+
+	r.Get("/*", func(w http.ResponseWriter, r *http.Request) {
+		response.WriteJSON(w, http.StatusNotImplemented, map[string]string{"status": "frontend_not_wired"})
+	})
+
+	return r
+}
