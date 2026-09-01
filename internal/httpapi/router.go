@@ -14,6 +14,7 @@ import (
 	"github.com/mataicurzon/cafe-contigo/internal/httpapi/orders"
 	"github.com/mataicurzon/cafe-contigo/internal/httpapi/participants"
 	"github.com/mataicurzon/cafe-contigo/internal/httpapi/public"
+	"github.com/mataicurzon/cafe-contigo/internal/httpapi/response"
 	"github.com/mataicurzon/cafe-contigo/internal/httpapi/sessions"
 )
 
@@ -59,7 +60,7 @@ func NewRouter(deps RouterDeps) http.Handler {
 	})
 
 	r.Get("/*", func(w http.ResponseWriter, r *http.Request) {
-		WriteJSON(w, http.StatusNotImplemented, map[string]string{"status": "frontend_not_wired"})
+		response.WriteJSON(w, http.StatusNotImplemented, map[string]string{"status": "frontend_not_wired"})
 	})
 
 	return r
