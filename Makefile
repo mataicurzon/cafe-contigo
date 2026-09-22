@@ -1,7 +1,27 @@
-.PHONY: generate test
+DATABASE_URL ?= postgres://cafe_contigo:cafe_contigo@localhost:5432/cafe_contigo?sslmode=disable
+DB_DRIVER ?= postgres
+MIGRATIONS_DIR ?= db/migrations
+GOOSE := CGO_ENABLED=0 go run -mod=mod \
+	-tags='no_azuresql no_clickhouse no_libsql no_mssql no_mysql no_sqlite3 no_vertica no_ydb' \
+	github.com/pressly/goose/v3/cmd/goose@v3.28.0
+
+.PHONY: generate test migrate-up migrate-down migrate-status migrate-create
 
 generate:
 	CGO_ENABLED=0 go run github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1 generate
 
 test:
 	go test ./...
+
+migrate-up:
+	$(GOOSE) -dir $(MIGRATIONS_DIR) $(DB_DRIVER) "$(DATABASE_URL)" up
+
+migrate-down:
+	$(GOOSE) -dir $(MIGRATIONS_DIR) $(DB_DRIVER) "$(DATABASE_URL)" down
+
+migrate-status:
+	$(GOOSE) -dir $(MIGRATIONS_DIR) $(DB_DRIVER) "$(DATABASE_URL)" status
+
+migrate-create:
+	@test -n "$(name)" || (echo "usage: make migrate-create name=add_feature"; exit 1)
+	$(GOOSE) -dir $(MIGRATIONS_DIR) create "$(name)" sql

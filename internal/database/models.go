@@ -3,3 +3,39 @@
 //   sqlc v1.31.1
 
 package database
+
+import (
+	"github.com/jackc/pgx/v5/pgtype"
+)
+
+type AdminSession struct {
+	ID        pgtype.UUID
+	TenantID  pgtype.UUID
+	TokenHash string
+	ExpiresAt pgtype.Timestamptz
+	CreatedAt pgtype.Timestamptz
+}
+
+type Session struct {
+	ID          pgtype.UUID
+	TenantID    pgtype.UUID
+	PublicSlug  string
+	Name        string
+	Description string
+	State       string
+	StartsAt    pgtype.Timestamptz
+	EndsAt      pgtype.Timestamptz
+	OpenedAt    pgtype.Timestamptz
+	ClosedAt    pgtype.Timestamptz
+	CreatedAt   pgtype.Timestamptz
+	UpdatedAt   pgtype.Timestamptz
+}
+
+type Tenant struct {
+	ID                pgtype.UUID
+	Slug              string
+	Name              string
+	AdminPasscodeHash string
+	CreatedAt         pgtype.Timestamptz
+	UpdatedAt         pgtype.Timestamptz
+}
