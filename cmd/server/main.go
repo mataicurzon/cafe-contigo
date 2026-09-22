@@ -1,9 +1,13 @@
 package main
 
 import (
+	"context"
 	"log/slog"
 	"net/http"
 	"os"
+	"os/signal"
+	"syscall"
+	"time"
 
 	"github.com/mataicurzon/cafe-contigo/internal/app"
 	"github.com/mataicurzon/cafe-contigo/internal/httpapi"
@@ -12,6 +16,14 @@ import (
 func main() {
 	cfg := app.LoadConfig()
 	logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
+	shutdownContext, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	application := app.App{Config: cfg}
+	if err := application.Open(shutdownContext); err != nil {
+		logger.Error("database startup failed", "error", err)
+		os.Exit(1)
+	}
 
 	router := httpapi.NewRouter(httpapi.RouterDeps{
 		Logger: logger,
@@ -22,9 +34,22 @@ func main() {
 		Handler: router,
 	}
 
+	go func() {
+		<-shutdownContext.Done()
+
+		gracefulContext, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+
+		if err := server.Shutdown(gracefulContext); err != nil {
+			logger.Error("server shutdown failed", "error", err)
+		}
+	}()
+
 	logger.Info("starting server", "addr", cfg.HTTPAddr)
-	if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-		logger.Error("server stopped with error", "error", err)
+	serverError := server.ListenAndServe()
+	application.Close()
+	if serverError != nil && serverError != http.ErrServerClosed {
+		logger.Error("server stopped with error", "error", serverError)
 		os.Exit(1)
 	}
 }

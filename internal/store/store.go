@@ -1,12 +1,17 @@
 package store
 
-import "context"
+import (
+	"context"
 
-// Store will own database-backed repositories once pgx/sqlc are wired in.
-type Store struct{}
+	"github.com/mataicurzon/cafe-contigo/internal/database"
+)
 
-func New() *Store { return &Store{} }
+// Store owns the generated database queries used by repositories.
+type Store struct {
+	Queries *database.Queries
+}
 
 func (s *Store) Ping(ctx context.Context) error {
-	return nil
+	_, err := s.Queries.Ping(ctx)
+	return err
 }

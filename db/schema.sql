@@ -1,0 +1,1 @@
+-- Database objects will be defined by the migrations milestone.

@@ -1,11 +1,65 @@
 package app
 
-// App will become the composition root for long-lived application dependencies
-// such as database pools, services, storage clients, and background lifecycle.
-type App struct {
-	Config Config
+import (
+	"context"
+	"fmt"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/mataicurzon/cafe-contigo/internal/database"
+	"github.com/mataicurzon/cafe-contigo/internal/store"
+)
+
+type databasePool interface {
+	database.DBTX
+	Ping(context.Context) error
+	Close()
 }
 
-func New(cfg Config) *App {
-	return &App{Config: cfg}
+type poolOpener func(context.Context, string) (databasePool, error)
+
+// App is the composition root for long-lived application dependencies.
+type App struct {
+	Config Config
+	Store  *store.Store
+	pool   databasePool
+}
+
+// Open initializes and verifies the application's database dependencies.
+func (a *App) Open(ctx context.Context) error {
+	return a.open(ctx, openPool)
+}
+
+func (a *App) open(ctx context.Context, opener poolOpener) error {
+	pool, err := opener(ctx, a.Config.DatabaseURL)
+	if err != nil {
+		return fmt.Errorf("open database pool: %w", err)
+	}
+
+	if err := pool.Ping(ctx); err != nil {
+		pool.Close()
+		return fmt.Errorf("ping database: %w", err)
+	}
+
+	queries := database.New(pool)
+	databaseStore := store.Store{Queries: queries}
+	a.Store = &databaseStore
+	a.pool = pool
+
+	return nil
+}
+
+func openPool(ctx context.Context, databaseURL string) (databasePool, error) {
+	pool, err := pgxpool.New(ctx, databaseURL)
+	if err != nil {
+		return nil, fmt.Errorf("create database pool: %w", err)
+	}
+
+	return pool, nil
+}
+
+// Close releases the application's database connections.
+func (a *App) Close() {
+	if a.pool != nil {
+		a.pool.Close()
+	}
 }
