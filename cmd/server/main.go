@@ -26,7 +26,8 @@ func main() {
 	}
 
 	router := httpapi.NewRouter(httpapi.RouterDeps{
-		Logger: logger,
+		Logger:         logger,
+		FrontendAssets: os.DirFS("frontend/dist"),
 	})
 
 	server := &http.Server{

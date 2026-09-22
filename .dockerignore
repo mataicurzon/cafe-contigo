@@ -3,3 +3,5 @@
 Dockerfile
 compose.yaml
 **/.DS_Store
+frontend/dist
+frontend/node_modules
