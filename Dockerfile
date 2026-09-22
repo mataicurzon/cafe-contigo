@@ -1,4 +1,16 @@
-FROM golang:1.26.1-alpine AS build
+FROM node:24-alpine AS frontend-build
+
+WORKDIR /src/frontend
+
+COPY frontend/package.json frontend/package-lock.json ./
+
+RUN npm ci
+
+COPY frontend ./
+
+RUN npm run build
+
+FROM golang:1.26.1-alpine AS server-build
 
 WORKDIR /src
 
@@ -18,7 +30,8 @@ RUN apk add --no-cache ca-certificates \
 
 WORKDIR /app
 
-COPY --from=build --chown=app:app /out/cafe-contigo /app/cafe-contigo
+COPY --from=server-build --chown=app:app /out/cafe-contigo /app/cafe-contigo
+COPY --from=frontend-build --chown=app:app /src/frontend/dist /app/frontend/dist
 
 USER app
 

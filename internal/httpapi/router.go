@@ -1,8 +1,10 @@
 package httpapi
 
 import (
+	"io/fs"
 	"log/slog"
 	"net/http"
+	"strings"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
@@ -19,7 +21,8 @@ import (
 )
 
 type RouterDeps struct {
-	Logger *slog.Logger
+	Logger         *slog.Logger
+	FrontendAssets fs.FS
 }
 
 func NewRouter(deps RouterDeps) http.Handler {
@@ -59,9 +62,36 @@ func NewRouter(deps RouterDeps) http.Handler {
 		assets.NewHandler().RegisterRoutes(r)
 	})
 
-	r.Get("/*", func(w http.ResponseWriter, r *http.Request) {
-		response.WriteJSON(w, http.StatusNotImplemented, map[string]string{"status": "frontend_not_wired"})
+	frontend := NewSPAHandler(deps.FrontendAssets)
+	r.NotFound(func(w http.ResponseWriter, r *http.Request) {
+		if isAPIPath(r.URL.Path) {
+			writeAPINotFound(w)
+			return
+		}
+
+		frontend.ServeHTTP(w, r)
+	})
+	r.MethodNotAllowed(func(w http.ResponseWriter, r *http.Request) {
+		if isAPIPath(r.URL.Path) {
+			writeAPINotFound(w)
+			return
+		}
+
+		http.Error(w, http.StatusText(http.StatusMethodNotAllowed), http.StatusMethodNotAllowed)
 	})
 
 	return r
+}
+
+func isAPIPath(path string) bool {
+	return path == "/api" || strings.HasPrefix(path, "/api/")
+}
+
+func writeAPINotFound(w http.ResponseWriter) {
+	response.WriteJSON(w, http.StatusNotFound, APIError{
+		Error: APIErrorBody{
+			Code:    "NOT_FOUND",
+			Message: "API route not found",
+		},
+	})
 }
