@@ -18,14 +18,18 @@ configuration.
 Keep application colors semantic (`--accent`, `--surface`, `--foreground`, and
 related tokens) so HeroUI components and custom UI stay visually aligned.
 
-## Local development
+## Run the UI
+
+From the repository root:
 
 ```sh
+cd frontend
 npm install
 npm run dev
 ```
 
-The Vite development server prints its local URL when it starts.
+Open http://localhost:5173 in a browser. Stop the development server with
+`Ctrl+C`.
 
 ## Checks
 
