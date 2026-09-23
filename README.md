@@ -34,6 +34,18 @@ make migrate-create name=add_feature
 
 ## Development
 
+Copy the local environment template and replace the example admin passcode if
+the stack will be reachable by anyone else:
+
+```sh
+cp .env.example .env
+```
+
+On first startup, the app creates the tenant configured by
+`ADMIN_TENANT_SLUG`, `ADMIN_TENANT_NAME`, and `ADMIN_PASSCODE`. The passcode is
+stored only as a bcrypt hash. Later restarts leave an existing tenant and its
+credential unchanged.
+
 Run the complete local stack with:
 
 ```sh

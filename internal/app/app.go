@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/mataicurzon/cafe-contigo/internal/auth"
 	"github.com/mataicurzon/cafe-contigo/internal/database"
 	"github.com/mataicurzon/cafe-contigo/internal/store"
 )
@@ -30,6 +31,10 @@ func (a *App) Open(ctx context.Context) error {
 }
 
 func (a *App) open(ctx context.Context, opener poolOpener) error {
+	if err := a.Config.Validate(); err != nil {
+		return err
+	}
+
 	pool, err := opener(ctx, a.Config.DatabaseURL)
 	if err != nil {
 		return fmt.Errorf("open database pool: %w", err)
@@ -42,6 +47,20 @@ func (a *App) open(ctx context.Context, opener poolOpener) error {
 
 	queries := database.New(pool)
 	databaseStore := store.Store{Queries: queries}
+	passcodeHash, err := auth.HashPasscode(a.Config.AdminPasscode)
+	if err != nil {
+		pool.Close()
+		return fmt.Errorf("hash admin passcode: %w", err)
+	}
+	if err := databaseStore.BootstrapTenant(ctx, store.BootstrapTenantInput{
+		Slug:              a.Config.AdminTenantSlug,
+		Name:              a.Config.AdminTenantName,
+		AdminPasscodeHash: passcodeHash,
+	}); err != nil {
+		pool.Close()
+		return fmt.Errorf("bootstrap admin tenant: %w", err)
+	}
+
 	a.Store = &databaseStore
 	a.pool = pool
 

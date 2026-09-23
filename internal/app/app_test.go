@@ -3,21 +3,48 @@ package app
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/mataicurzon/cafe-contigo/internal/auth"
 )
 
 var errTestPool = errors.New("test pool error")
 
 type testPool struct {
-	pingErr error
-	closed  bool
+	pingErr   error
+	execErr   error
+	closed    bool
+	execSQL   string
+	execArgs  []any
+	tenant    *testTenant
+	execCount int
 }
 
-func (p *testPool) Exec(context.Context, string, ...any) (pgconn.CommandTag, error) {
-	return pgconn.CommandTag{}, nil
+type testTenant struct {
+	slug              string
+	name              string
+	adminPasscodeHash string
+}
+
+func (p *testPool) Exec(_ context.Context, sql string, args ...any) (pgconn.CommandTag, error) {
+	p.execSQL = sql
+	p.execArgs = args
+	p.execCount++
+	if p.execErr != nil {
+		return pgconn.CommandTag{}, p.execErr
+	}
+	if p.tenant == nil && strings.Contains(sql, "INSERT INTO tenants") {
+		p.tenant = &testTenant{
+			slug:              args[0].(string),
+			name:              args[1].(string),
+			adminPasscodeHash: args[2].(string),
+		}
+	}
+
+	return pgconn.NewCommandTag("INSERT 0 1"), nil
 }
 
 func (p *testPool) Query(context.Context, string, ...any) (pgx.Rows, error) {
@@ -41,6 +68,7 @@ func TestAppOpen(t *testing.T) {
 		name       string
 		openErr    error
 		pingErr    error
+		execErr    error
 		wantErr    error
 		wantClosed bool
 		wantStore  bool
@@ -57,6 +85,12 @@ func TestAppOpen(t *testing.T) {
 			wantClosed: true,
 		},
 		{
+			name:       "tenant bootstrap fails",
+			execErr:    errTestPool,
+			wantErr:    errTestPool,
+			wantClosed: true,
+		},
+		{
 			name:       "pool opens",
 			wantClosed: true,
 			wantStore:  true,
@@ -65,9 +99,9 @@ func TestAppOpen(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			pool := &testPool{pingErr: test.pingErr}
+			pool := &testPool{pingErr: test.pingErr, execErr: test.execErr}
 			app := App{
-				Config: Config{DatabaseURL: "postgres://database.example/application"},
+				Config: validTestConfig(),
 			}
 			opener := func(_ context.Context, databaseURL string) (databasePool, error) {
 				if databaseURL != app.Config.DatabaseURL {
@@ -82,6 +116,30 @@ func TestAppOpen(t *testing.T) {
 			}
 			if (app.Store != nil) != test.wantStore {
 				t.Fatalf("Store initialized = %t, want %t", app.Store != nil, test.wantStore)
+			}
+			if test.wantStore {
+				if !strings.Contains(pool.execSQL, "ON CONFLICT (slug) DO NOTHING") {
+					t.Fatalf("bootstrap query = %q, want idempotent conflict handling", pool.execSQL)
+				}
+				if len(pool.execArgs) != 3 {
+					t.Fatalf("bootstrap argument count = %d, want 3", len(pool.execArgs))
+				}
+				if got := pool.execArgs[0]; got != app.Config.AdminTenantSlug {
+					t.Fatalf("bootstrap slug = %v, want %q", got, app.Config.AdminTenantSlug)
+				}
+				if got := pool.execArgs[1]; got != app.Config.AdminTenantName {
+					t.Fatalf("bootstrap name = %v, want %q", got, app.Config.AdminTenantName)
+				}
+				hash, ok := pool.execArgs[2].(string)
+				if !ok {
+					t.Fatalf("bootstrap passcode hash has type %T, want string", pool.execArgs[2])
+				}
+				if hash == app.Config.AdminPasscode {
+					t.Fatal("bootstrap stored the plaintext admin passcode")
+				}
+				if err := auth.ComparePasscode(hash, app.Config.AdminPasscode); err != nil {
+					t.Fatalf("stored hash does not match configured passcode: %v", err)
+				}
 			}
 
 			app.Close()
@@ -124,11 +182,77 @@ func TestOpenPool(t *testing.T) {
 
 func TestAppOpenRejectsInvalidDatabaseURL(t *testing.T) {
 	app := App{
-		Config: Config{DatabaseURL: "postgres://%"},
+		Config: validTestConfig(),
 	}
+	app.Config.DatabaseURL = "postgres://%"
 
 	err := app.Open(context.Background())
 	if err == nil {
 		t.Fatal("Open() error = nil, want an invalid URL error")
+	}
+}
+
+func TestAppOpenRejectsInvalidConfigurationBeforeOpeningPool(t *testing.T) {
+	app := App{Config: Config{DatabaseURL: "postgres://database.example/application"}}
+	opened := false
+
+	err := app.open(context.Background(), func(context.Context, string) (databasePool, error) {
+		opened = true
+		return &testPool{}, nil
+	})
+	if err == nil {
+		t.Fatal("open() error = nil")
+	}
+	if opened {
+		t.Fatal("open() opened the database for invalid configuration")
+	}
+}
+
+func TestAppOpenDoesNotReplaceExistingTenant(t *testing.T) {
+	pool := &testPool{}
+	opener := func(context.Context, string) (databasePool, error) {
+		return pool, nil
+	}
+
+	first := App{Config: validTestConfig()}
+	if err := first.open(context.Background(), opener); err != nil {
+		t.Fatalf("first open() error = %v", err)
+	}
+	first.Close()
+	firstHash := pool.tenant.adminPasscodeHash
+
+	secondConfig := validTestConfig()
+	secondConfig.AdminTenantName = "Changed Name"
+	secondConfig.AdminPasscode = "changed-passcode"
+	second := App{Config: secondConfig}
+	if err := second.open(context.Background(), opener); err != nil {
+		t.Fatalf("second open() error = %v", err)
+	}
+	second.Close()
+
+	if pool.execCount != 2 {
+		t.Fatalf("bootstrap query count = %d, want 2", pool.execCount)
+	}
+	if pool.tenant.name != "Home Cafe" {
+		t.Fatalf("persisted tenant name = %q, want original name", pool.tenant.name)
+	}
+	if pool.tenant.adminPasscodeHash != firstHash {
+		t.Fatal("repeat bootstrap replaced the stored passcode hash")
+	}
+	if err := auth.ComparePasscode(pool.tenant.adminPasscodeHash, first.Config.AdminPasscode); err != nil {
+		t.Fatalf("persisted hash no longer matches original passcode: %v", err)
+	}
+	if err := auth.ComparePasscode(pool.tenant.adminPasscodeHash, second.Config.AdminPasscode); err == nil {
+		t.Fatal("persisted hash unexpectedly matches replacement passcode")
+	}
+}
+
+func validTestConfig() Config {
+	return Config{
+		HTTPAddr:        ":3000",
+		DatabaseURL:     "postgres://database.example/application",
+		AdminTenantSlug: "home",
+		AdminTenantName: "Home Cafe",
+		AdminPasscode:   "coffee-with-friends",
 	}
 }

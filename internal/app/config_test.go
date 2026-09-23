@@ -1,6 +1,9 @@
 package app
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestLoadConfig(t *testing.T) {
 	tests := []struct {
@@ -11,7 +14,7 @@ func TestLoadConfig(t *testing.T) {
 		wantDatabaseURL string
 	}{
 		{
-			name:            "defaults",
+			name:            "local defaults",
 			wantHTTPAddr:    ":3000",
 			wantDatabaseURL: "postgres://cafe_contigo:cafe_contigo@localhost:5432/cafe_contigo?sslmode=disable",
 		},
@@ -28,13 +31,89 @@ func TestLoadConfig(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			t.Setenv("HTTP_ADDR", test.httpAddr)
 			t.Setenv("DATABASE_URL", test.databaseURL)
+			t.Setenv("ADMIN_TENANT_SLUG", "home-cafe")
+			t.Setenv("ADMIN_TENANT_NAME", "Home Cafe")
+			t.Setenv("ADMIN_PASSCODE", "coffee-with-friends")
 
-			config := LoadConfig()
+			config, err := LoadConfig()
+			if err != nil {
+				t.Fatalf("LoadConfig() error = %v", err)
+			}
 			if config.HTTPAddr != test.wantHTTPAddr {
 				t.Fatalf("HTTPAddr = %q, want %q", config.HTTPAddr, test.wantHTTPAddr)
 			}
 			if config.DatabaseURL != test.wantDatabaseURL {
 				t.Fatalf("DatabaseURL = %q, want %q", config.DatabaseURL, test.wantDatabaseURL)
+			}
+			if config.AdminTenantSlug != "home-cafe" {
+				t.Fatalf("AdminTenantSlug = %q, want %q", config.AdminTenantSlug, "home-cafe")
+			}
+			if config.AdminTenantName != "Home Cafe" {
+				t.Fatalf("AdminTenantName = %q, want %q", config.AdminTenantName, "Home Cafe")
+			}
+			if config.AdminPasscode != "coffee-with-friends" {
+				t.Fatalf("AdminPasscode = %q, want configured passcode", config.AdminPasscode)
+			}
+		})
+	}
+}
+
+func TestLoadConfigRejectsInvalidAdminBootstrap(t *testing.T) {
+	tests := []struct {
+		name        string
+		slug        string
+		tenantName  string
+		passcode    string
+		wantMessage string
+	}{
+		{
+			name:        "missing slug",
+			tenantName:  "Home Cafe",
+			passcode:    "coffee-with-friends",
+			wantMessage: "ADMIN_TENANT_SLUG",
+		},
+		{
+			name:        "invalid slug",
+			slug:        "Home Cafe",
+			tenantName:  "Home Cafe",
+			passcode:    "coffee-with-friends",
+			wantMessage: "ADMIN_TENANT_SLUG",
+		},
+		{
+			name:        "blank tenant name",
+			slug:        "home",
+			tenantName:  "   ",
+			passcode:    "coffee-with-friends",
+			wantMessage: "ADMIN_TENANT_NAME",
+		},
+		{
+			name:        "blank passcode",
+			slug:        "home",
+			tenantName:  "Home Cafe",
+			passcode:    "   ",
+			wantMessage: "ADMIN_PASSCODE",
+		},
+		{
+			name:        "passcode exceeds bcrypt limit",
+			slug:        "home",
+			tenantName:  "Home Cafe",
+			passcode:    strings.Repeat("a", 73),
+			wantMessage: "72 bytes",
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Setenv("ADMIN_TENANT_SLUG", test.slug)
+			t.Setenv("ADMIN_TENANT_NAME", test.tenantName)
+			t.Setenv("ADMIN_PASSCODE", test.passcode)
+
+			_, err := LoadConfig()
+			if err == nil {
+				t.Fatal("LoadConfig() error = nil")
+			}
+			if !strings.Contains(err.Error(), test.wantMessage) {
+				t.Fatalf("LoadConfig() error = %q, want it to mention %q", err, test.wantMessage)
 			}
 		})
 	}
