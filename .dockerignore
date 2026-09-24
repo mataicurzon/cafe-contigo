@@ -1,5 +1,7 @@
 .git
 .gitignore
+.env
+.env.*
 Dockerfile
 compose.yaml
 **/.DS_Store

@@ -14,8 +14,12 @@ import (
 )
 
 func main() {
-	cfg := app.LoadConfig()
 	logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
+	cfg, err := app.LoadConfig()
+	if err != nil {
+		logger.Error("configuration failed", "error", err)
+		os.Exit(1)
+	}
 	shutdownContext, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 

@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -11,11 +12,16 @@ import (
 )
 
 type testDB struct {
-	row pgx.Row
+	row      pgx.Row
+	execErr  error
+	execSQL  string
+	execArgs []any
 }
 
-func (d *testDB) Exec(context.Context, string, ...any) (pgconn.CommandTag, error) {
-	return pgconn.CommandTag{}, nil
+func (d *testDB) Exec(_ context.Context, sql string, args ...any) (pgconn.CommandTag, error) {
+	d.execSQL = sql
+	d.execArgs = args
+	return pgconn.NewCommandTag("INSERT 0 1"), d.execErr
 }
 
 func (d *testDB) Query(context.Context, string, ...any) (pgx.Rows, error) {
@@ -73,5 +79,48 @@ func TestStorePing(t *testing.T) {
 				t.Fatalf("Ping() error = %v, want %v", err, test.wantErr)
 			}
 		})
+	}
+}
+
+func TestStoreBootstrapTenant(t *testing.T) {
+	databaseConnection := &testDB{}
+	queries := database.New(databaseConnection)
+	store := Store{Queries: queries}
+
+	err := store.BootstrapTenant(context.Background(), BootstrapTenantInput{
+		Slug:              "home",
+		Name:              "Home Cafe",
+		AdminPasscodeHash: "$2a$10$hash",
+	})
+	if err != nil {
+		t.Fatalf("BootstrapTenant() error = %v", err)
+	}
+	if !strings.Contains(databaseConnection.execSQL, "ON CONFLICT (slug) DO NOTHING") {
+		t.Fatalf("BootstrapTenant() SQL = %q, want conflict-safe insert", databaseConnection.execSQL)
+	}
+	wantArgs := []any{"home", "Home Cafe", "$2a$10$hash"}
+	if len(databaseConnection.execArgs) != len(wantArgs) {
+		t.Fatalf("BootstrapTenant() argument count = %d, want %d", len(databaseConnection.execArgs), len(wantArgs))
+	}
+	for index, want := range wantArgs {
+		if got := databaseConnection.execArgs[index]; got != want {
+			t.Fatalf("BootstrapTenant() argument %d = %v, want %v", index, got, want)
+		}
+	}
+}
+
+func TestStoreBootstrapTenantReturnsDatabaseError(t *testing.T) {
+	wantErr := errors.New("bootstrap failed")
+	databaseConnection := &testDB{execErr: wantErr}
+	queries := database.New(databaseConnection)
+	store := Store{Queries: queries}
+
+	err := store.BootstrapTenant(context.Background(), BootstrapTenantInput{
+		Slug:              "home",
+		Name:              "Home Cafe",
+		AdminPasscodeHash: "$2a$10$hash",
+	})
+	if !errors.Is(err, wantErr) {
+		t.Fatalf("BootstrapTenant() error = %v, want %v", err, wantErr)
 	}
 }

@@ -5,6 +5,7 @@ go 1.26.1
 require (
 	github.com/go-chi/chi/v5 v5.3.1
 	github.com/jackc/pgx/v5 v5.11.0
+	golang.org/x/crypto v0.41.0
 	golang.org/x/exp v0.0.0-20260813180055-c1d0aacb2297
 )
 

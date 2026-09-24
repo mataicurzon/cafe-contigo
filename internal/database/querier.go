@@ -9,6 +9,7 @@ import (
 )
 
 type Querier interface {
+	BootstrapTenant(ctx context.Context, arg BootstrapTenantParams) error
 	Ping(ctx context.Context) (int32, error)
 }
 
