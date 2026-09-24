@@ -34,11 +34,13 @@ make migrate-create name=add_feature
 
 ## Development
 
-Copy the local environment template and replace the example admin passcode if
-the stack will be reachable by anyone else:
+Create a local `.env` file (ignored by Git) and choose a private admin passcode
+if the stack will be reachable by anyone else:
 
-```sh
-cp .env.example .env
+```dotenv
+ADMIN_TENANT_SLUG=home
+ADMIN_TENANT_NAME=Home Cafe
+ADMIN_PASSCODE=change-me-for-local-development
 ```
 
 On first startup, the app creates the tenant configured by
