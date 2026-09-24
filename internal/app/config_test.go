@@ -118,3 +118,35 @@ func TestLoadConfigRejectsInvalidAdminBootstrap(t *testing.T) {
 		})
 	}
 }
+
+func TestSecureCookies(t *testing.T) {
+	for _, environment := range []string{"", "production", "staging", "development"} {
+		t.Run(environment, func(t *testing.T) {
+			config := validTestConfig()
+			config.AppEnv = environment
+			if got, want := config.SecureCookies(), environment != "development"; got != want {
+				t.Fatalf("SecureCookies() = %t, want %t", got, want)
+			}
+		})
+	}
+}
+
+func TestLoadConfigAppEnvironment(t *testing.T) {
+	t.Setenv("ADMIN_TENANT_SLUG", "home")
+	t.Setenv("ADMIN_TENANT_NAME", "Home Cafe")
+	t.Setenv("ADMIN_PASSCODE", "local-test-passcode")
+	for _, environment := range []string{"", "development", "production"} {
+		t.Setenv("APP_ENV", environment)
+		config, err := LoadConfig()
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := environment
+		if want == "" {
+			want = "production"
+		}
+		if config.AppEnv != want {
+			t.Fatalf("AppEnv = %q, want %q", config.AppEnv, want)
+		}
+	}
+}

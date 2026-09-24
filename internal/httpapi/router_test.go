@@ -5,6 +5,9 @@ import (
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
+
+	"github.com/go-chi/chi/v5"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -120,4 +123,32 @@ func request(t *testing.T, handler http.Handler, method string, path string) *ht
 	handler.ServeHTTP(response, httptest.NewRequest(method, path, nil))
 
 	return response
+}
+
+func TestAllAdminRoutesRequireAuthentication(t *testing.T) {
+	router := NewRouter(RouterDeps{})
+	routes := router.(chi.Routes)
+	count := 0
+	err := chi.Walk(routes, func(method, route string, handler http.Handler, middlewares ...func(http.Handler) http.Handler) error {
+		if !strings.HasPrefix(route, "/api/admin/") || route == "/api/admin/login" {
+			return nil
+		}
+		count++
+		path := regexp.MustCompile(`\{[^}]+\}`).ReplaceAllString(route, "test-id")
+		w := request(t, router, method, path)
+		if w.Code != http.StatusUnauthorized {
+			t.Errorf("%s %s = %d, want 401", method, path, w.Code)
+		}
+		var body APIError
+		if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil || body.Error.Code != "UNAUTHENTICATED" {
+			t.Errorf("%s %s: body = %s", method, path, w.Body)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if count == 0 {
+		t.Fatal("no protected routes exercised")
+	}
 }

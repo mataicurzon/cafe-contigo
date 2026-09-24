@@ -23,6 +23,8 @@ import (
 type RouterDeps struct {
 	Logger         *slog.Logger
 	FrontendAssets fs.FS
+	AdminAuth      admin.AuthService
+	SecureCookies  bool
 }
 
 func NewRouter(deps RouterDeps) http.Handler {
@@ -48,14 +50,18 @@ func NewRouter(deps RouterDeps) http.Handler {
 	})
 
 	r.Route("/api/admin", func(r chi.Router) {
-		// TODO: add admin auth middleware after login/session cookie support exists.
-		admin.NewHandler().RegisterRoutes(r)
-		sessions.NewHandler().RegisterAdminRoutes(r)
-		challenges.NewHandler().RegisterAdminRoutes(r)
-		menu.NewHandler().RegisterAdminRoutes(r)
-		orders.NewHandler().RegisterAdminRoutes(r)
-		participants.NewHandler().RegisterAdminRoutes(r)
-		metrics.NewHandler().RegisterAdminRoutes(r)
+		authHandler := admin.NewHandler(deps.AdminAuth, deps.SecureCookies, deps.Logger)
+		authHandler.RegisterRoutes(r)
+		r.Group(func(r chi.Router) {
+			r.Use(authHandler.RequireAdmin)
+			r.Post("/logout", authHandler.AdminLogout)
+			sessions.NewHandler().RegisterAdminRoutes(r)
+			challenges.NewHandler().RegisterAdminRoutes(r)
+			menu.NewHandler().RegisterAdminRoutes(r)
+			orders.NewHandler().RegisterAdminRoutes(r)
+			participants.NewHandler().RegisterAdminRoutes(r)
+			metrics.NewHandler().RegisterAdminRoutes(r)
+		})
 	})
 
 	r.Route("/api/assets/{assetID}", func(r chi.Router) {

@@ -32,6 +32,8 @@ func main() {
 	router := httpapi.NewRouter(httpapi.RouterDeps{
 		Logger:         logger,
 		FrontendAssets: os.DirFS("frontend/dist"),
+		AdminAuth:      application.AdminAuth,
+		SecureCookies:  cfg.SecureCookies(),
 	})
 
 	server := &http.Server{

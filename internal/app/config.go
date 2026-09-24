@@ -12,6 +12,7 @@ var tenantSlugPattern = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
 
 // Config contains process-level runtime configuration.
 type Config struct {
+	AppEnv          string
 	HTTPAddr        string
 	DatabaseURL     string
 	AdminTenantSlug string
@@ -22,6 +23,7 @@ type Config struct {
 // LoadConfig reads configuration from the environment and applies local defaults.
 func LoadConfig() (Config, error) {
 	config := Config{
+		AppEnv:          envOrDefault("APP_ENV", "production"),
 		HTTPAddr:        envOrDefault("HTTP_ADDR", ":3000"),
 		DatabaseURL:     envOrDefault("DATABASE_URL", "postgres://cafe_contigo:cafe_contigo@localhost:5432/cafe_contigo?sslmode=disable"),
 		AdminTenantSlug: os.Getenv("ADMIN_TENANT_SLUG"),
@@ -34,6 +36,11 @@ func LoadConfig() (Config, error) {
 	}
 
 	return config, nil
+}
+
+// SecureCookies allows HTTP cookies only in explicitly selected development mode.
+func (c Config) SecureCookies() bool {
+	return c.AppEnv != "development"
 }
 
 // Validate checks configuration required before process startup.

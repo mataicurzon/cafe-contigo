@@ -118,6 +118,9 @@ func TestAppOpen(t *testing.T) {
 				t.Fatalf("Store initialized = %t, want %t", app.Store != nil, test.wantStore)
 			}
 			if test.wantStore {
+				if app.AdminAuth == nil {
+					t.Fatal("admin authentication service was not initialized")
+				}
 				if !strings.Contains(pool.execSQL, "ON CONFLICT (slug) DO NOTHING") {
 					t.Fatalf("bootstrap query = %q, want idempotent conflict handling", pool.execSQL)
 				}

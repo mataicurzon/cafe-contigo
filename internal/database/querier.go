@@ -10,6 +10,10 @@ import (
 
 type Querier interface {
 	BootstrapTenant(ctx context.Context, arg BootstrapTenantParams) error
+	CreateAdminSession(ctx context.Context, arg CreateAdminSessionParams) error
+	DeleteAdminSession(ctx context.Context, tokenHash string) error
+	GetAdminCredentials(ctx context.Context, slug string) (GetAdminCredentialsRow, error)
+	GetAdminSession(ctx context.Context, tokenHash string) (GetAdminSessionRow, error)
 	Ping(ctx context.Context) (int32, error)
 }
 
