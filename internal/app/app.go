@@ -7,6 +7,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/mataicurzon/cafe-contigo/internal/auth"
 	"github.com/mataicurzon/cafe-contigo/internal/database"
+	"github.com/mataicurzon/cafe-contigo/internal/service"
 	"github.com/mataicurzon/cafe-contigo/internal/store"
 )
 
@@ -20,9 +21,10 @@ type poolOpener func(context.Context, string) (databasePool, error)
 
 // App is the composition root for long-lived application dependencies.
 type App struct {
-	Config Config
-	Store  *store.Store
-	pool   databasePool
+	Config    Config
+	Store     *store.Store
+	AdminAuth *service.AdminAuthService
+	pool      databasePool
 }
 
 // Open initializes and verifies the application's database dependencies.
@@ -62,6 +64,7 @@ func (a *App) open(ctx context.Context, opener poolOpener) error {
 	}
 
 	a.Store = &databaseStore
+	a.AdminAuth = service.NewAdminAuthService(a.Store)
 	a.pool = pool
 
 	return nil
