@@ -33,6 +33,7 @@ func main() {
 		Logger:         logger,
 		FrontendAssets: os.DirFS("frontend/dist"),
 		AdminAuth:      application.AdminAuth,
+		Sessions:       application.Sessions,
 		SecureCookies:  cfg.SecureCookies(),
 	})
 

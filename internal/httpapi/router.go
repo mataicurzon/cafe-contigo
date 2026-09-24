@@ -25,6 +25,7 @@ type RouterDeps struct {
 	FrontendAssets fs.FS
 	AdminAuth      admin.AuthService
 	SecureCookies  bool
+	Sessions       sessions.SessionService
 }
 
 func NewRouter(deps RouterDeps) http.Handler {
@@ -42,7 +43,7 @@ func NewRouter(deps RouterDeps) http.Handler {
 
 	r.Route("/api/sessions/{sessionID}", func(r chi.Router) {
 		// TODO: add participant auth middleware before implementing participant endpoints.
-		sessions.NewHandler().RegisterParticipantRoutes(r)
+		sessions.NewHandler(deps.Sessions, deps.Logger).RegisterParticipantRoutes(r)
 		challenges.NewHandler().RegisterParticipantRoutes(r)
 		menu.NewHandler().RegisterParticipantRoutes(r)
 		orders.NewHandler().RegisterParticipantRoutes(r)
@@ -55,7 +56,7 @@ func NewRouter(deps RouterDeps) http.Handler {
 		r.Group(func(r chi.Router) {
 			r.Use(authHandler.RequireAdmin)
 			r.Post("/logout", authHandler.AdminLogout)
-			sessions.NewHandler().RegisterAdminRoutes(r)
+			sessions.NewHandler(deps.Sessions, deps.Logger).RegisterAdminRoutes(r)
 			challenges.NewHandler().RegisterAdminRoutes(r)
 			menu.NewHandler().RegisterAdminRoutes(r)
 			orders.NewHandler().RegisterAdminRoutes(r)

@@ -6,15 +6,22 @@ package database
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 type Querier interface {
 	BootstrapTenant(ctx context.Context, arg BootstrapTenantParams) error
 	CreateAdminSession(ctx context.Context, arg CreateAdminSessionParams) error
+	CreateSession(ctx context.Context, arg CreateSessionParams) (Session, error)
 	DeleteAdminSession(ctx context.Context, tokenHash string) error
 	GetAdminCredentials(ctx context.Context, slug string) (GetAdminCredentialsRow, error)
 	GetAdminSession(ctx context.Context, tokenHash string) (GetAdminSessionRow, error)
+	GetSession(ctx context.Context, arg GetSessionParams) (Session, error)
+	ListSessions(ctx context.Context, tenantID pgtype.UUID) ([]Session, error)
 	Ping(ctx context.Context) (int32, error)
+	TransitionSession(ctx context.Context, arg TransitionSessionParams) (Session, error)
+	UpdateSession(ctx context.Context, arg UpdateSessionParams) (Session, error)
 }
 
 var _ Querier = (*Queries)(nil)

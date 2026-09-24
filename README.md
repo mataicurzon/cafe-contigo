@@ -62,8 +62,7 @@ The app is then available at <http://localhost:3000>.
 `POST /api/admin/login` accepts JSON with `tenantSlug` and `passcode` and returns
 `{"tenant":{"id":"...","slug":"home","name":"Home Cafe"}}`. Invalid credentials
 return `401` with the common `error.code` / `error.message` JSON shape. All other
-admin endpoints require the `cafe_admin` cookie; session management endpoints
-remain placeholders until the session lifecycle API is implemented.
+admin endpoints require the `cafe_admin` cookie.
 
 The cookie is HttpOnly, host-only, `SameSite=Lax`, and scoped to `/api`. It expires
 24 hours after login, without renewal from browser activity. Postgres stores only
@@ -81,6 +80,30 @@ the Go server directly, export the environment variables yourself; it does not
 load `.env` automatically. Cookie tokens are opaque and verified against Postgres,
 so `COOKIE_SECRET` is not required by this implementation.
 
+## Admin cafe sessions
+
+Authenticated admins can list and create sessions at `/api/admin/sessions`,
+and get or PATCH details at `/api/admin/sessions/{sessionID}`. Requests to create
+or edit a session must use `Content-Type: application/json`. Creation requires
+`name` and `publicSlug`; `description`, `startsAt`, and `endsAt` are optional.
+Sessions start in `DRAFT`. Names must not be blank, public slugs must be globally
+unique lowercase letters/digits separated by single hyphens, and planned end
+times cannot precede planned start times. Timestamps use RFC3339.
+
+PATCH can change those same five fields. Omitted fields stay unchanged; `null`
+clears either planned timestamp, and an empty description clears the description.
+An empty PATCH returns the existing session without changing its timestamps.
+Responses include the session's details, state, planned times, and
+`openedAt`, `closedAt`, `createdAt`, and `updatedAt` timestamps.
+
+`POST /api/admin/sessions/{sessionID}/open` opens a draft or closed session.
+`POST /api/admin/sessions/{sessionID}/close` closes an open session. Reopening
+sets `openedAt` to the latest opening time and clears `closedAt`. Invalid or
+repeated transitions return `409`, as do duplicate public slugs. Invalid fields
+return `400`; missing and other tenants' session IDs both return `404`.
+Every read and mutation is tenant-scoped. State transitions and partial updates
+are atomic, including when multiple admin browsers submit requests concurrently.
+
 ## Verification
 
 Run the Go tests with:
@@ -88,3 +111,15 @@ Run the Go tests with:
 ```sh
 make test
 ```
+
+To run the session API integration test against a migrated Postgres database:
+
+```sh
+TEST_DATABASE_URL='postgres://cafe_contigo:cafe_contigo@localhost:5432/cafe_contigo?sslmode=disable' \
+  go test ./internal/httpapi -run TestSessionAPIWithPostgres -count=1
+```
+
+This exercises real authentication, tenant isolation, session lifecycle,
+validation, and concurrent requests. It creates unique test tenants and removes
+their data afterward. Without `TEST_DATABASE_URL`, this test is skipped by the
+standard Go suite.
