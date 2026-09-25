@@ -1,0 +1,82 @@
+export type SessionState = 'DRAFT' | 'OPEN' | 'CLOSED' | 'ARCHIVED'
+
+export type Session = {
+  id: string
+  name: string
+  description: string
+  publicSlug: string
+  state: SessionState
+  startsAt: string | null
+  endsAt: string | null
+  openedAt: string | null
+  closedAt: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export type PublicSession = Pick<Session, 'id' | 'name' | 'description' | 'publicSlug' | 'state'>
+
+export type SessionFields = {
+  name: string
+  description: string
+  publicSlug: string
+  startsAt: string | null
+  endsAt: string | null
+}
+
+export class ApiError extends Error {
+  status: number
+
+  constructor(status: number, message: string) {
+    super(message)
+    this.name = 'ApiError'
+    this.status = status
+  }
+}
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const response = await fetch(path, {
+    ...init,
+    credentials: 'include',
+    headers: {
+      ...(init.body ? { 'Content-Type': 'application/json' } : {}),
+      ...init.headers,
+    },
+  })
+
+  if (!response.ok) {
+    const body = await response.json().catch(() => null) as { error?: { message?: string } } | null
+    if (response.status === 401 && path !== '/api/admin/login') {
+      window.dispatchEvent(new Event('admin-auth-expired'))
+    }
+    throw new ApiError(response.status, body?.error?.message || `Request failed (${response.status})`)
+  }
+
+  return response.status === 204 ? undefined as T : response.json() as Promise<T>
+}
+
+export const api = {
+  login: (tenantSlug: string, passcode: string) => request<{ tenant: { id: string; slug: string; name: string } }>(
+    '/api/admin/login', { method: 'POST', body: JSON.stringify({ tenantSlug, passcode }) },
+  ),
+  logout: () => request<void>('/api/admin/logout', { method: 'POST' }),
+  listSessions: () => request<Session[]>('/api/admin/sessions'),
+  createSession: (fields: SessionFields) => request<Session>(
+    '/api/admin/sessions', { method: 'POST', body: JSON.stringify(fields) },
+  ),
+  getSession: (id: string) => request<Session>(`/api/admin/sessions/${encodeURIComponent(id)}`),
+  updateSession: (id: string, fields: SessionFields) => request<Session>(
+    `/api/admin/sessions/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(fields) },
+  ),
+  openSession: (id: string) => request<Session>(`/api/admin/sessions/${encodeURIComponent(id)}/open`, { method: 'POST' }),
+  closeSession: (id: string) => request<Session>(`/api/admin/sessions/${encodeURIComponent(id)}/close`, { method: 'POST' }),
+  getPublicSession: (slug: string) => request<PublicSession>(`/api/public/sessions/${encodeURIComponent(slug)}`),
+}
+
+export function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : 'Something went wrong. Please try again.'
+}
+
+export function isUnauthorized(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 401
+}
