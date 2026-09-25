@@ -1,15 +1,59 @@
 package service
 
-import "context"
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
 
-type ParticipantService struct{}
+	"github.com/mataicurzon/cafe-contigo/internal/domain"
+	"github.com/mataicurzon/cafe-contigo/internal/store"
+)
 
-func NewParticipantService() *ParticipantService { return &ParticipantService{} }
+type ParticipantRepository interface {
+	GetParticipantJoinSession(context.Context, string) (store.ParticipantJoinSession, error)
+	GetParticipantByTokenHash(context.Context, string, string, string) (store.Participant, error)
+	GetParticipantByName(context.Context, string, string, string) (store.Participant, error)
+	CreateParticipant(context.Context, string, string, store.CreateParticipantInput) (store.Participant, error)
+	RotateParticipantToken(context.Context, string, string, string, string) (store.Participant, error)
+}
+
+type ParticipantService struct{ repository ParticipantRepository }
+
+func NewParticipantService(repository ParticipantRepository) *ParticipantService {
+	return &ParticipantService{repository: repository}
+}
 
 type JoinOrResumeParticipantInput struct {
 	PublicSlug    string
 	DisplayName   string
 	ExistingToken string
+}
+
+type JoinedParticipant struct {
+	ID          string    `json:"id"`
+	DisplayName string    `json:"displayName"`
+	JoinedAt    time.Time `json:"joinedAt"`
+}
+
+type JoinedSession struct {
+	ID    string              `json:"id"`
+	Name  string              `json:"name"`
+	State domain.SessionState `json:"state"`
+}
+
+type JoinOrResumeParticipantResult struct {
+	Participant JoinedParticipant `json:"participant"`
+	Session     JoinedSession     `json:"session"`
+	Token       string            `json:"-"`
+	Created     bool              `json:"-"`
 }
 
 type LedgerAdjustmentInput struct {
@@ -19,8 +63,119 @@ type LedgerAdjustmentInput struct {
 	Note          string
 }
 
-func (s *ParticipantService) JoinOrResumeParticipant(ctx context.Context, in JoinOrResumeParticipantInput) error {
-	return ErrNotImplemented
+func (s *ParticipantService) JoinOrResumeParticipant(ctx context.Context, in JoinOrResumeParticipantInput) (JoinOrResumeParticipantResult, error) {
+	displayName, normalizedName, err := normalizeDisplayName(in.DisplayName)
+	if err != nil {
+		return JoinOrResumeParticipantResult{}, err
+	}
+	session, err := s.repository.GetParticipantJoinSession(ctx, in.PublicSlug)
+	if errors.Is(err, store.ErrNotFound) {
+		return JoinOrResumeParticipantResult{}, ErrNotFound
+	}
+	if err != nil {
+		return JoinOrResumeParticipantResult{}, fmt.Errorf("resolve participant session: %w", err)
+	}
+	if session.State != domain.SessionStateOpen && session.State != domain.SessionStateClosed {
+		return JoinOrResumeParticipantResult{}, fmt.Errorf("%w: session is not available for participants", ErrConflict)
+	}
+	if validParticipantToken(in.ExistingToken) {
+		participant, err := s.repository.GetParticipantByTokenHash(ctx, session.TenantID, session.ID, hashParticipantToken(in.ExistingToken))
+		if err == nil {
+			return joinResult(session, participant, in.ExistingToken, false), nil
+		}
+		if !errors.Is(err, store.ErrNotFound) {
+			return JoinOrResumeParticipantResult{}, fmt.Errorf("look up participant token: %w", err)
+		}
+	}
+	participant, err := s.repository.GetParticipantByName(ctx, session.TenantID, session.ID, normalizedName)
+	if err == nil {
+		return s.resumeByName(ctx, session, participant)
+	}
+	if !errors.Is(err, store.ErrNotFound) {
+		return JoinOrResumeParticipantResult{}, fmt.Errorf("look up participant name: %w", err)
+	}
+	if session.State != domain.SessionStateOpen {
+		return JoinOrResumeParticipantResult{}, fmt.Errorf("%w: session is closed to new participants", ErrConflict)
+	}
+	token, err := newParticipantToken()
+	if err != nil {
+		return JoinOrResumeParticipantResult{}, err
+	}
+	participant, err = s.repository.CreateParticipant(ctx, session.TenantID, session.ID, store.CreateParticipantInput{
+		DisplayName: displayName, NormalizedDisplayName: normalizedName, TokenHash: hashParticipantToken(token),
+	})
+	if errors.Is(err, store.ErrParticipantNameConflict) {
+		// The database uniqueness constraint decides concurrent same-name joins.
+		participant, err = s.repository.GetParticipantByName(ctx, session.TenantID, session.ID, normalizedName)
+		if err == nil {
+			return s.resumeByName(ctx, session, participant)
+		}
+	}
+	if errors.Is(err, store.ErrNotFound) {
+		// The guarded INSERT found that the session closed after the lookup.
+		return JoinOrResumeParticipantResult{}, fmt.Errorf("%w: session is closed to new participants", ErrConflict)
+	}
+	if err != nil {
+		return JoinOrResumeParticipantResult{}, fmt.Errorf("create participant: %w", err)
+	}
+	return joinResult(session, participant, token, true), nil
+}
+
+func (s *ParticipantService) resumeByName(ctx context.Context, session store.ParticipantJoinSession, participant store.Participant) (JoinOrResumeParticipantResult, error) {
+	token, err := newParticipantToken()
+	if err != nil {
+		return JoinOrResumeParticipantResult{}, err
+	}
+	participant, err = s.repository.RotateParticipantToken(ctx, session.TenantID, session.ID, participant.ID, hashParticipantToken(token))
+	if err != nil {
+		return JoinOrResumeParticipantResult{}, fmt.Errorf("rotate participant token: %w", err)
+	}
+	return joinResult(session, participant, token, false), nil
+}
+
+func joinResult(session store.ParticipantJoinSession, participant store.Participant, token string, created bool) JoinOrResumeParticipantResult {
+	return JoinOrResumeParticipantResult{
+		Participant: JoinedParticipant{ID: participant.ID, DisplayName: participant.DisplayName, JoinedAt: participant.JoinedAt},
+		Session:     JoinedSession{ID: session.ID, Name: session.Name, State: session.State},
+		Token:       token, Created: created,
+	}
+}
+
+func normalizeDisplayName(raw string) (string, string, error) {
+	if !utf8.ValidString(raw) {
+		return "", "", invalidInput("displayName must be valid UTF-8")
+	}
+	for _, character := range raw {
+		if unicode.IsControl(character) {
+			return "", "", invalidInput("displayName must not contain control characters")
+		}
+	}
+	displayName := strings.Join(strings.Fields(raw), " ")
+	if displayName == "" || utf8.RuneCountInString(displayName) > 80 {
+		return "", "", invalidInput("displayName must contain 1 to 80 characters")
+	}
+	return displayName, strings.ToLower(displayName), nil
+}
+
+func newParticipantToken() (string, error) {
+	var secret [32]byte
+	if _, err := rand.Read(secret[:]); err != nil {
+		return "", fmt.Errorf("generate participant token: %w", err)
+	}
+	return base64.RawURLEncoding.EncodeToString(secret[:]), nil
+}
+
+func hashParticipantToken(token string) string {
+	hash := sha256.Sum256([]byte(token))
+	return hex.EncodeToString(hash[:])
+}
+
+func validParticipantToken(token string) bool {
+	if len(token) != 43 {
+		return false
+	}
+	decoded, err := base64.RawURLEncoding.Strict().DecodeString(token)
+	return err == nil && len(decoded) == 32
 }
 
 func (s *ParticipantService) CreateLedgerAdjustment(ctx context.Context, in LedgerAdjustmentInput) error {
