@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+project_name="cafe_migration_check_${RANDOM}_$$"
+override_file=$(mktemp)
+cat > "$override_file" <<'YAML'
+services:
+  app:
+    ports: !reset []
+  db:
+    ports: !reset []
+YAML
+
+compose=(docker compose -p "$project_name" -f compose.yaml -f "$override_file")
+cleanup() {
+  "${compose[@]}" down -v --remove-orphans >/dev/null 2>&1 || true
+  rm -f "$override_file"
+}
+trap cleanup EXIT
+
+"${compose[@]}" build --quiet app migrate
+"${compose[@]}" up -d --wait db
+"${compose[@]}" run --rm --no-deps migrate up-to 1
+"${compose[@]}" exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 -Atc "SELECT (SELECT max(version_id) FROM goose_db_version WHERE is_applied) = 1 AND to_regclass('\''public.participants'\'') IS NULL"' | grep -qx t
+
+"${compose[@]}" up -d --wait app
+"${compose[@]}" exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 -Atc "SELECT (SELECT max(version_id) FROM goose_db_version WHERE is_applied) = 2 AND to_regclass('\''public.participants'\'') IS NOT NULL"' | grep -qx t
+"${compose[@]}" exec -T app wget -qO- http://127.0.0.1:3000/api/healthz | grep -q '"status":"ok"'
+"${compose[@]}" exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 -Atc "INSERT INTO sessions (tenant_id, public_slug, name, state) SELECT id, '\''migration-check'\'', '\''Migration check'\'', '\''OPEN'\'' FROM tenants LIMIT 1"' >/dev/null
+"${compose[@]}" exec -T app wget -qO- --header='Content-Type: application/json' --post-data='{"displayName":"Migration Check Guest"}' http://127.0.0.1:3000/api/public/sessions/migration-check/participants | grep -q '"displayName":"Migration Check Guest"'

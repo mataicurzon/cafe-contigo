@@ -1,3 +1,5 @@
+x-database-url: &database-url "postgres://${POSTGRES_USER:-cafe_contigo}:${POSTGRES_PASSWORD:-cafe_contigo}@db:5432/${POSTGRES_DB:-cafe_contigo}?sslmode=disable"
+
 services:
   app:
     build:
@@ -5,7 +7,7 @@ services:
     environment:
       APP_ENV: "${APP_ENV:-development}"
       HTTP_ADDR: ":3000"
-      DATABASE_URL: "postgres://${POSTGRES_USER:-cafe_contigo}:${POSTGRES_PASSWORD:-cafe_contigo}@db:5432/${POSTGRES_DB:-cafe_contigo}?sslmode=disable"
+      DATABASE_URL: *database-url
       ADMIN_TENANT_SLUG: "${ADMIN_TENANT_SLUG:-home}"
       ADMIN_TENANT_NAME: "${ADMIN_TENANT_NAME:-Home Cafe}"
       ADMIN_PASSCODE: "${ADMIN_PASSCODE:-change-me-for-local-development}"
@@ -15,6 +17,8 @@ services:
       db:
         condition: service_healthy
         restart: true
+      migrate:
+        condition: service_completed_successfully
     healthcheck:
       test: ["CMD", "wget", "--spider", "-q", "http://127.0.0.1:3000/api/healthz"]
       interval: 5s
@@ -28,6 +32,22 @@ services:
       - ALL
     tmpfs:
       - /tmp
+
+  migrate:
+    build:
+      context: .
+      target: migrator
+    environment:
+      GOOSE_DBSTRING: *database-url
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
 
   db:
     image: postgres:17-alpine

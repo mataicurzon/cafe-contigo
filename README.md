@@ -24,7 +24,9 @@ make migrate-down
 
 The migration targets use `DATABASE_URL` when it is set and otherwise connect to
 the Postgres instance defined by `compose.yaml`. Run `make migrate-status` to see
-which migrations have been applied.
+which migrations have been applied. `docker compose up --build` also runs the
+migrations automatically before starting the app, including when an existing
+Compose database volume needs a newer migration.
 
 Create a new migration with a descriptive snake-case name:
 
@@ -59,6 +61,22 @@ docker compose up --build
 ```
 
 The app is then available at <http://localhost:3000>.
+Compose waits for the one-shot `migrate` service to finish successfully before
+starting the app. It does not reset the database volume.
+
+To inspect the running database without installing another app:
+
+```sh
+docker compose exec db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+```
+
+At the `psql` prompt, use `\dt` to list tables, `\d participants` to inspect
+the participant schema, or `SELECT version_id, is_applied FROM goose_db_version
+ORDER BY id;` to see migration history. Type `\q` to exit. For a graphical view,
+connect [pgAdmin](https://www.pgadmin.org/download/) or another PostgreSQL client
+to `localhost:5432` using `POSTGRES_DB`, `POSTGRES_USER`, and `POSTGRES_PASSWORD`
+from your `.env` file (or the Compose defaults in `compose.yaml`). The database
+host is `db` only when the client itself runs inside the Compose network.
 
 For a direct Go server run, first load the ignored `.env` into the shell (the Go
 process does not read the file itself), start Postgres, and apply migrations:
@@ -163,12 +181,14 @@ make verify-milestone-2
 
 This starts a disposable Postgres 17 container, applies migrations, runs the
 backend suite against it, then installs and checks the frontend with lint,
-build, and UI tests. The HTTP integration test exercises public lookup, first
-join, `/me`, cookie reuse, name recovery after token loss, token rotation,
+build, and UI tests. It also starts an isolated Compose project at migration 1
+and verifies that app startup applies migration 2 before a real guest join. The
+HTTP integration test exercises public lookup, first join, `/me`, cookie reuse,
+name recovery after token loss, token rotation,
 cross-session isolation, ledger balance, and concurrent same-name joins. The UI
 tests exercise the public link through dashboard navigation, refresh recovery,
 and a balance change visible on the dashboard within one polling interval. The
-command stops its own container and does not touch the Compose database.
+command stops its own containers and does not touch the normal Compose database.
 
 For a manual browser check after `docker compose up --build`, sign in at
 `/admin/login`, create and open a session, visit its `/s/{publicSlug}` link in
