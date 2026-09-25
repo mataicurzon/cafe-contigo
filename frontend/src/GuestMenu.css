@@ -25,4 +25,5 @@
 .guest-menu-quantity > p { color: oklch(.43 .12 25); font-size: .82rem; }
 .guest-menu-total { display: flex; justify-content: space-between; gap: 12px; margin-top: 24px; font-size: .92rem; }
 .guest-menu-total strong { color: var(--accent); }
+.guest-menu-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 14px; margin-top: 24px; }
 @media (max-width: 580px) { .guest-menu-card { flex-wrap: wrap; gap: 10px; padding: 18px; } .guest-menu-card-copy { flex-basis: 100%; } .guest-menu-card-price { margin-right: auto; } }

@@ -7,6 +7,8 @@ import { AdminParticipantsPage } from './AdminParticipants'
 import { GuestDashboardPage, GuestFeaturePage } from './GuestDashboard'
 import { GuestChallengesPage, GuestChallengeDetailPage } from './GuestChallenges'
 import { GuestMenuPage, GuestMenuDetailPage } from './GuestMenu'
+import { GuestCheckoutPage } from './GuestCheckout'
+import { GuestOrdersPage } from './GuestOrders'
 
 const rootRoute = createRootRoute({ component: () => <Outlet /> })
 
@@ -23,10 +25,12 @@ const guestChallengesRoute = createRoute({ getParentRoute: () => rootRoute, path
 const guestChallengeDetailRoute = createRoute({ getParentRoute: () => rootRoute, path: '/app/challenges/$challengeId', component: GuestChallengeDetailPage })
 const guestMenuRoute = createRoute({ getParentRoute: () => rootRoute, path: '/app/menu', component: GuestMenuPage })
 const guestMenuDetailRoute = createRoute({ getParentRoute: () => rootRoute, path: '/app/menu/$menuItemId', component: GuestMenuDetailPage })
+const guestCheckoutRoute = createRoute({ getParentRoute: () => rootRoute, path: '/app/checkout', component: GuestCheckoutPage })
+const guestOrdersRoute = createRoute({ getParentRoute: () => rootRoute, path: '/app/orders', component: GuestOrdersPage })
 const guestMetricsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/app/metrics', component: () => <GuestFeaturePage feature="Metrics" /> })
 
 export function createAppRouter(history?: RouterHistory) { return createRouter({
-  routeTree: rootRoute.addChildren([homeRoute, loginRoute, sessionsRoute, sessionDetailRoute, adminChallengesRoute, adminMenuRoute, adminParticipantsRoute, publicSessionRoute, guestDashboardRoute, guestChallengesRoute, guestChallengeDetailRoute, guestMenuRoute, guestMenuDetailRoute, guestMetricsRoute]),
+  routeTree: rootRoute.addChildren([homeRoute, loginRoute, sessionsRoute, sessionDetailRoute, adminChallengesRoute, adminMenuRoute, adminParticipantsRoute, publicSessionRoute, guestDashboardRoute, guestChallengesRoute, guestChallengeDetailRoute, guestMenuRoute, guestMenuDetailRoute, guestCheckoutRoute, guestOrdersRoute, guestMetricsRoute]),
   defaultPreload: 'intent',
   scrollRestoration: true,
   history,

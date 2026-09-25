@@ -23,7 +23,7 @@
 .participant-explore { margin-top: 58px; }
 .participant-explore .eyebrow { margin: 0 0 10px; }
 .participant-explore h2 { margin: 0 0 24px; font-family: var(--font-display); font-size: 2rem; letter-spacing: -.045em; }
-.participant-destinations { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 15px; }
+.participant-destinations { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 15px; }
 .participant-destination { min-width: 0; min-height: 116px; display: flex; align-items: center; gap: 13px; padding: 18px; border: 1px solid var(--border); border-radius: 18px; background: var(--surface); color: var(--foreground); text-decoration: none; }
 .participant-destination:hover, .participant-destination:focus-visible { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 .participant-destination-icon { display: grid; place-items: center; flex: 0 0 42px; height: 42px; border-radius: 13px; color: var(--accent); background: var(--accent-soft); font-size: 1.3rem; }
