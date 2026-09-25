@@ -18,8 +18,8 @@ import (
 )
 
 type ParticipantRepository interface {
-	GetParticipantJoinSession(context.Context, string) (store.ParticipantJoinSession, error)
-	GetParticipantSessionByID(context.Context, string) (store.ParticipantJoinSession, error)
+	GetParticipantJoinSession(context.Context, string) (store.ParticipantSession, error)
+	GetParticipantSessionByID(context.Context, string) (store.ParticipantSession, error)
 	GetParticipantByTokenHash(context.Context, string, string, string) (store.Participant, error)
 	GetParticipantByName(context.Context, string, string, string) (store.Participant, error)
 	CreateParticipant(context.Context, string, string, store.CreateParticipantInput) (store.Participant, error)
@@ -123,7 +123,7 @@ func (s *ParticipantService) JoinOrResumeParticipant(ctx context.Context, in Joi
 	return joinResult(session, participant, token, true), nil
 }
 
-func (s *ParticipantService) resumeByName(ctx context.Context, session store.ParticipantJoinSession, participant store.Participant) (JoinOrResumeParticipantResult, error) {
+func (s *ParticipantService) resumeByName(ctx context.Context, session store.ParticipantSession, participant store.Participant) (JoinOrResumeParticipantResult, error) {
 	token, err := newParticipantToken()
 	if err != nil {
 		return JoinOrResumeParticipantResult{}, err
@@ -135,7 +135,7 @@ func (s *ParticipantService) resumeByName(ctx context.Context, session store.Par
 	return joinResult(session, participant, token, false), nil
 }
 
-func joinResult(session store.ParticipantJoinSession, participant store.Participant, token string, created bool) JoinOrResumeParticipantResult {
+func joinResult(session store.ParticipantSession, participant store.Participant, token string, created bool) JoinOrResumeParticipantResult {
 	return JoinOrResumeParticipantResult{
 		Participant: JoinedParticipant{ID: participant.ID, DisplayName: participant.DisplayName, JoinedAt: participant.JoinedAt},
 		Session:     JoinedSession{ID: session.ID, Name: session.Name, State: session.State},

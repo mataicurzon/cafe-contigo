@@ -12,7 +12,7 @@ import (
 )
 
 type participantRepositoryStub struct {
-	session store.ParticipantJoinSession
+	session store.ParticipantSession
 	person  store.Participant
 	hash    string
 	creates int
@@ -20,15 +20,15 @@ type participantRepositoryStub struct {
 	balance int64
 }
 
-func (r *participantRepositoryStub) GetParticipantJoinSession(_ context.Context, slug string) (store.ParticipantJoinSession, error) {
+func (r *participantRepositoryStub) GetParticipantJoinSession(_ context.Context, slug string) (store.ParticipantSession, error) {
 	if slug != "cafe-night" {
-		return store.ParticipantJoinSession{}, store.ErrNotFound
+		return store.ParticipantSession{}, store.ErrNotFound
 	}
 	return r.session, nil
 }
-func (r *participantRepositoryStub) GetParticipantSessionByID(_ context.Context, id string) (store.ParticipantJoinSession, error) {
+func (r *participantRepositoryStub) GetParticipantSessionByID(_ context.Context, id string) (store.ParticipantSession, error) {
 	if id != r.session.ID {
-		return store.ParticipantJoinSession{}, store.ErrNotFound
+		return store.ParticipantSession{}, store.ErrNotFound
 	}
 	return r.session, nil
 }
@@ -70,7 +70,7 @@ func (r *participantRepositoryStub) GetParticipantBalance(_ context.Context, ten
 }
 
 func newParticipantTestService() (*ParticipantService, *participantRepositoryStub) {
-	repository := &participantRepositoryStub{session: store.ParticipantJoinSession{
+	repository := &participantRepositoryStub{session: store.ParticipantSession{
 		ID: "00000000-0000-0000-0000-000000000001", TenantID: "tenant-1", Name: "Cafe Night", State: domain.SessionStateOpen,
 	}}
 	return NewParticipantService(repository), repository
@@ -103,7 +103,7 @@ func TestParticipantJoinAndResume(t *testing.T) {
 	}
 }
 
-func TestParticipantJoinSessionStates(t *testing.T) {
+func TestParticipantSessionStates(t *testing.T) {
 	svc, repo := newParticipantTestService()
 	ctx := context.Background()
 	joined, err := svc.JoinOrResumeParticipant(ctx, JoinOrResumeParticipantInput{PublicSlug: "cafe-night", DisplayName: "Alex"})

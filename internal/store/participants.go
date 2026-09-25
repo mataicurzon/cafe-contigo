@@ -14,40 +14,40 @@ import (
 
 var ErrParticipantNameConflict = errors.New("participant name is already in use in this session")
 
-type ParticipantJoinSession struct {
+type ParticipantSession struct {
 	ID       string
 	TenantID string
 	Name     string
 	State    domain.SessionState
 }
 
-func (s *Store) GetParticipantJoinSession(ctx context.Context, publicSlug string) (ParticipantJoinSession, error) {
+func (s *Store) GetParticipantJoinSession(ctx context.Context, publicSlug string) (ParticipantSession, error) {
 	row, err := s.Queries.GetParticipantJoinSession(ctx, publicSlug)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return ParticipantJoinSession{}, ErrNotFound
+		return ParticipantSession{}, ErrNotFound
 	}
 	if err != nil {
-		return ParticipantJoinSession{}, err
+		return ParticipantSession{}, err
 	}
-	return ParticipantJoinSession{
+	return ParticipantSession{
 		ID: row.ID.String(), TenantID: row.TenantID.String(), Name: row.Name,
 		State: domain.SessionState(row.State),
 	}, nil
 }
 
-func (s *Store) GetParticipantSessionByID(ctx context.Context, sessionID string) (ParticipantJoinSession, error) {
+func (s *Store) GetParticipantSessionByID(ctx context.Context, sessionID string) (ParticipantSession, error) {
 	id, err := sessionUUID(sessionID)
 	if err != nil {
-		return ParticipantJoinSession{}, err
+		return ParticipantSession{}, err
 	}
 	row, err := s.Queries.GetParticipantSessionByID(ctx, id)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return ParticipantJoinSession{}, ErrNotFound
+		return ParticipantSession{}, ErrNotFound
 	}
 	if err != nil {
-		return ParticipantJoinSession{}, err
+		return ParticipantSession{}, err
 	}
-	return ParticipantJoinSession{
+	return ParticipantSession{
 		ID: row.ID.String(), TenantID: row.TenantID.String(), Name: row.Name,
 		State: domain.SessionState(row.State),
 	}, nil
