@@ -17,7 +17,10 @@ function GuestShell({ children }: { children: ReactNode }) {
   return <div className="participant-page">
     <header className="participant-header"><Link to="/" className="admin-brand"><span className="admin-brand-mark" aria-hidden="true">☕</span><span>Cafe Contigo</span></Link><span className="participant-header-label">Guest space</span></header>
     <main className="participant-main">{children}</main>
-    <footer className="participant-footer">Make room for good company.</footer>
+    <footer className="participant-footer"><nav aria-label="Guest navigation">
+      <Link to="/app/dashboard">Dashboard</Link>
+      {destinations.map((destination) => <Link key={destination.path} to={destination.path}>{destination.name}</Link>)}
+    </nav><span>Make room for good company.</span></footer>
   </div>
 }
 
