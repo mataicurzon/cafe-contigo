@@ -1,0 +1,26 @@
+import { createRootRoute, createRoute, createRouter, Outlet, type RouterHistory } from '@tanstack/react-router'
+import App from './App'
+import { LoginPage, SessionDetailPage, SessionsPage, PublicSessionPage } from './AdminPages'
+
+const rootRoute = createRootRoute({ component: () => <Outlet /> })
+
+const homeRoute = createRoute({ getParentRoute: () => rootRoute, path: '/', component: App })
+const loginRoute = createRoute({ getParentRoute: () => rootRoute, path: '/admin/login', component: LoginPage })
+const sessionsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/admin/sessions', component: SessionsPage })
+const sessionDetailRoute = createRoute({ getParentRoute: () => rootRoute, path: '/admin/sessions/$sessionId', component: SessionDetailPage })
+const publicSessionRoute = createRoute({ getParentRoute: () => rootRoute, path: '/s/$publicSlug', component: PublicSessionPage })
+
+export function createAppRouter(history?: RouterHistory) { return createRouter({
+  routeTree: rootRoute.addChildren([homeRoute, loginRoute, sessionsRoute, sessionDetailRoute, publicSessionRoute]),
+  defaultPreload: 'intent',
+  scrollRestoration: true,
+  history,
+}) }
+
+export const router = createAppRouter()
+
+declare module '@tanstack/react-router' {
+  interface Register {
+    router: typeof router
+  }
+}

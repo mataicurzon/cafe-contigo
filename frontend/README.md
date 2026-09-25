@@ -1,7 +1,7 @@
 # Cafe Contigo frontend
 
-The browser client is a Vite application using React and TypeScript. It will
-eventually be built into static assets served by the Go application.
+The browser client is a Vite application using React and TypeScript. The Go
+application serves its production build from `frontend/dist`.
 
 ## UI foundation
 
@@ -11,8 +11,10 @@ configuration.
 
 - `src/index.css` imports Tailwind and HeroUI, then defines the warm/light Cafe
   Contigo theme tokens.
-- `src/App.tsx` is a small component showcase for buttons, chips, and compound
-  cards.
+- `src/App.tsx` is the component showcase at `/`.
+- `src/AdminPages.tsx` provides the host sign-in, session list and creation,
+  session detail, and public link preview. TanStack Router handles these routes;
+  TanStack Query handles API requests and cached session data.
 - `index.html` applies the `cafe-contigo` theme to the document root.
 
 Keep application colors semantic (`--accent`, `--surface`, `--foreground`, and
@@ -28,12 +30,19 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:5173 in a browser. Stop the development server with
-`Ctrl+C`.
+Run the Go server on port 3000 with a migrated database and configured admin
+tenant/passcode. Vite proxies `/api` to that server. Open
+http://localhost:5173/admin/login, sign in with the configured cafe slug and
+passcode, then create a draft session. Its detail page lets the host edit the
+session, open or close it, and copy the `/s/{slug}` guest URL. The public URL
+currently shows a session preview; guest sign-in belongs to a later ticket.
+
+Stop the development server with `Ctrl+C`.
 
 ## Checks
 
 ```sh
 npm run lint
 npm run build
+npm run test
 ```
