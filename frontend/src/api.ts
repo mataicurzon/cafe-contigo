@@ -51,6 +51,29 @@ export type Challenge = {
 
 export type ChallengeFields = Pick<Challenge, 'title' | 'description' | 'rewardAmount' | 'evidenceType' | 'repeatPolicy' | 'sortOrder' | 'isActive'>
 
+export type MenuItem = {
+  id: string
+  name: string
+  description: string
+  priceAmount: number
+  category: string
+  sortOrder: number
+  isAvailable: boolean
+  optionSchema: Record<string, string[]>
+  createdAt: string
+  updatedAt: string
+}
+
+export type MenuItemFields = Pick<MenuItem, 'name' | 'description' | 'priceAmount' | 'category' | 'sortOrder' | 'isAvailable' | 'optionSchema'>
+
+export type OrderSelection = { menuItemID: string; quantity: number; customizations: Record<string, string> }
+export type PlacedOrder = { id: string; status: 'PLACED'; totalAmount: number; queuePosition: number; placedAt: string }
+export type PlaceOrderResult = { order: PlacedOrder; balance: number }
+export type MyOrder = Omit<PlacedOrder, 'status'> & {
+  status: 'PLACED' | 'IN_PROGRESS' | 'READY' | 'SERVED' | 'CANCELLED'
+  items: Array<{ menuItemName: string; unitPriceAmount: number; quantity: number; customizations: Record<string, string> }>
+}
+
 export type ParticipantChallenge = Pick<Challenge, 'id' | 'title' | 'description' | 'rewardAmount' | 'evidenceType' | 'repeatPolicy'> & { completed: boolean }
 
 export type ChallengeCompletion = {
@@ -71,11 +94,13 @@ export type ParticipantSummary = {
 
 export class ApiError extends Error {
   status: number
+  code?: string
 
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, code?: string) {
     super(message)
     this.name = 'ApiError'
     this.status = status
+    this.code = code
   }
 }
 
@@ -90,11 +115,11 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   })
 
   if (!response.ok) {
-    const body = await response.json().catch(() => null) as { error?: { message?: string } } | null
+    const body = await response.json().catch(() => null) as { error?: { code?: string; message?: string } } | null
     if (response.status === 401 && path.startsWith('/api/admin/') && path !== '/api/admin/login') {
       window.dispatchEvent(new Event('admin-auth-expired'))
     }
-    throw new ApiError(response.status, body?.error?.message || `Request failed (${response.status})`)
+    throw new ApiError(response.status, body?.error?.message || `Request failed (${response.status})`, body?.error?.code)
   }
 
   return response.status === 204 ? undefined as T : response.json() as Promise<T>
@@ -123,6 +148,16 @@ export const api = {
   updateAdminChallenge: (sessionID: string, challengeID: string, fields: Partial<ChallengeFields>) => request<Challenge>(
     `/api/admin/sessions/${encodeURIComponent(sessionID)}/challenges/${encodeURIComponent(challengeID)}`, { method: 'PATCH', body: JSON.stringify(fields) },
   ),
+  listAdminMenu: (sessionID: string) => request<MenuItem[]>(`/api/admin/sessions/${encodeURIComponent(sessionID)}/menu`),
+  createAdminMenuItem: (sessionID: string, fields: MenuItemFields) => request<MenuItem>(
+    `/api/admin/sessions/${encodeURIComponent(sessionID)}/menu`, { method: 'POST', body: JSON.stringify(fields) },
+  ),
+  updateAdminMenuItem: (sessionID: string, itemID: string, fields: Partial<MenuItemFields>) => request<MenuItem>(
+    `/api/admin/sessions/${encodeURIComponent(sessionID)}/menu/${encodeURIComponent(itemID)}`, { method: 'PATCH', body: JSON.stringify(fields) },
+  ),
+  deleteAdminMenuItem: (sessionID: string, itemID: string) => request<MenuItem | undefined>(
+    `/api/admin/sessions/${encodeURIComponent(sessionID)}/menu/${encodeURIComponent(itemID)}`, { method: 'DELETE' },
+  ),
   getPublicSession: (slug: string) => request<PublicSession>(`/api/public/sessions/${encodeURIComponent(slug)}`),
   joinParticipant: (slug: string, displayName: string) => request<JoinParticipantResult>(
     `/api/public/sessions/${encodeURIComponent(slug)}/participants`,
@@ -133,6 +168,16 @@ export const api = {
   ),
   listParticipantChallenges: (sessionID: string) => request<ParticipantChallenge[]>(
     `/api/sessions/${encodeURIComponent(sessionID)}/challenges`,
+  ),
+  listParticipantMenu: (sessionID: string) => request<MenuItem[]>(
+    `/api/sessions/${encodeURIComponent(sessionID)}/menu`,
+  ),
+  placeOrder: (sessionID: string, items: OrderSelection[], note: string) => request<PlaceOrderResult>(
+    `/api/sessions/${encodeURIComponent(sessionID)}/orders`,
+    { method: 'POST', body: JSON.stringify({ items, note }) },
+  ),
+  listMyOrders: (sessionID: string, activeOnly = false) => request<MyOrder[]>(
+    `/api/sessions/${encodeURIComponent(sessionID)}/orders/mine${activeOnly ? '?active=true' : ''}`,
   ),
   completeChallenge: (sessionID: string, challengeID: string, response: { text?: string }) => request<ChallengeCompletion>(
     `/api/sessions/${encodeURIComponent(sessionID)}/challenges/${encodeURIComponent(challengeID)}/completions`,

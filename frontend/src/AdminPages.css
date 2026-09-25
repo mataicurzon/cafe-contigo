@@ -71,14 +71,14 @@
 .participant-admin-card dl { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin: 0; }
 .participant-admin-card dt { color: var(--muted-foreground); font-size: .75rem; }
 .participant-admin-card dd { margin: 5px 0 0; font-size: .88rem; font-weight: 750; }
-.challenge-list { display: grid; gap: 14px; }
-.challenge-card { padding: 22px 24px; background: var(--surface); border: 1px solid var(--border); border-radius: 19px; }
-.challenge-card h3 { margin: 0; font-family: var(--font-display); font-size: 1.35rem; }
-.challenge-card p { color: var(--muted-foreground); font-size: .86rem; line-height: 1.5; }
-.challenge-meta { display: flex; flex-wrap: wrap; gap: 8px 16px; color: var(--muted-foreground); font-size: .76rem; }
-.challenge-actions, .challenge-form-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 18px; }
-.challenge-active { display: flex; align-items: center; gap: 9px; font-size: .85rem; font-weight: 700; }
-.challenge-active input { width: 18px; height: 18px; }
+.challenge-list, .menu-list { display: grid; gap: 14px; }
+.challenge-card, .menu-card { padding: 22px 24px; background: var(--surface); border: 1px solid var(--border); border-radius: 19px; }
+.challenge-card h3, .menu-card h3 { margin: 0; font-family: var(--font-display); font-size: 1.35rem; }
+.challenge-card p, .menu-card p { color: var(--muted-foreground); font-size: .86rem; line-height: 1.5; }
+.challenge-meta, .menu-meta { display: flex; flex-wrap: wrap; gap: 8px 16px; color: var(--muted-foreground); font-size: .76rem; }
+.challenge-actions, .challenge-form-actions, .menu-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 18px; }
+.challenge-active, .menu-available { display: flex; align-items: center; gap: 9px; font-size: .85rem; font-weight: 700; }
+.challenge-active input, .menu-available input { width: 18px; height: 18px; }
 .detail-heading { align-items: center; }
 .title-with-state { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
 .detail-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, .65fr); gap: 28px; align-items: start; }

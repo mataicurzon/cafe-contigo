@@ -1,0 +1,35 @@
+.guest-orders-heading { margin: 20px 0 30px; }
+.guest-orders-heading .eyebrow { margin: 0 0 10px; }
+.guest-orders-heading h1 { margin: 0; font-family: var(--font-display); font-size: clamp(2.65rem, 8vw, 4.5rem); line-height: 1.05; letter-spacing: -.055em; }
+.guest-orders-heading p:last-child { color: var(--muted-foreground); line-height: 1.5; }
+.guest-order-sections { display: grid; gap: 34px; }
+.guest-order-sections h2 { font-family: var(--font-display); font-size: 1.7rem; }
+.guest-order-list { display: grid; gap: 14px; }
+.guest-order-card { padding: 22px; border: 1px solid var(--border); border-radius: 18px; background: var(--surface); }
+.guest-order-card-heading { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+.guest-order-card-heading h2, .guest-order-card-heading h3 { margin: 0; font-family: var(--font-display); font-size: 1.35rem; }
+.guest-order-card p { color: var(--muted-foreground); font-size: .9rem; line-height: 1.5; }
+.guest-order-card ul { display: grid; gap: 12px; margin: 18px 0; padding: 0; list-style: none; }
+.guest-order-card li { display: grid; gap: 3px; }
+.guest-order-card li span { color: var(--muted-foreground); font-size: .8rem; }
+.guest-order-card .guest-order-card-total { margin-bottom: 0; color: var(--foreground); }
+.guest-order-card-total strong { color: var(--accent); }
+.guest-checkout { max-width: 680px; display: grid; gap: 24px; }
+.guest-checkout .guest-order-card { display: grid; gap: 16px; }
+.guest-checkout .guest-order-card p { margin: 0; }
+.guest-checkout .field { display: grid; gap: 7px; }
+.guest-cart-quantity { max-width: 190px; }
+.guest-checkout-summary { display: grid; grid-template-columns: 1fr auto; gap: 12px; padding-top: 20px; border-top: 1px solid var(--border); }
+.guest-checkout-summary strong { text-align: right; color: var(--accent); }
+.guest-checkout-hint { margin: -10px 0 0; color: var(--muted-foreground); font-size: .82rem; }
+.guest-order-confirmation { gap: 12px; }
+.guest-order-confirmation .back-link { margin-top: 8px; }
+.participant-active-orders { margin-top: 42px; }
+.participant-active-heading { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+.participant-active-heading h2 { font-family: var(--font-display); font-size: 1.8rem; }
+.participant-active-heading a { color: var(--accent); font-weight: 750; }
+.participant-active-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.participant-active-card { display: grid; gap: 8px; padding: 20px; border: 1px solid var(--border); border-radius: 18px; background: var(--surface); color: var(--foreground); text-decoration: none; }
+.participant-active-card span { color: var(--muted-foreground); font-size: .88rem; }
+.participant-active-card small { color: var(--accent); text-transform: capitalize; }
+@media (max-width: 580px) { .participant-active-list { grid-template-columns: 1fr; } .guest-order-card { padding: 18px; } }

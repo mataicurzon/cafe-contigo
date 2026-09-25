@@ -1,15 +1,36 @@
 package menu
 
 import (
+	"context"
+	"log/slog"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/mataicurzon/cafe-contigo/internal/domain"
+	"github.com/mataicurzon/cafe-contigo/internal/httpapi/participants"
 	"github.com/mataicurzon/cafe-contigo/internal/httpapi/response"
+	"github.com/mataicurzon/cafe-contigo/internal/service"
 )
 
-type Handler struct{}
+type MenuService interface {
+	ListSessionMenu(context.Context, service.AuthenticatedParticipant) ([]domain.MenuItem, error)
+	ListAdminMenu(context.Context, string, string) ([]domain.MenuItem, error)
+	CreateAdminMenuItem(context.Context, string, string, service.CreateAdminMenuItemInput) (domain.MenuItem, error)
+	UpdateAdminMenuItem(context.Context, string, string, string, domain.MenuItemChanges) (domain.MenuItem, error)
+	DeleteAdminMenuItem(context.Context, string, string, string) (*domain.MenuItem, error)
+}
 
-func NewHandler() *Handler { return &Handler{} }
+type Handler struct {
+	service MenuService
+	logger  *slog.Logger
+}
+
+func NewHandler(menuService MenuService, logger *slog.Logger) *Handler {
+	if logger == nil {
+		logger = slog.Default()
+	}
+	return &Handler{service: menuService, logger: logger}
+}
 
 func (h *Handler) RegisterParticipantRoutes(r chi.Router) {
 	r.Get("/menu", h.ListSessionMenu)
@@ -24,25 +45,25 @@ func (h *Handler) RegisterAdminRoutes(r chi.Router) {
 }
 
 func (h *Handler) ListSessionMenu(w http.ResponseWriter, r *http.Request) {
-	response.WriteNotImplemented(w, "menu.ListSessionMenu")
-}
-
-func (h *Handler) ListAdminMenu(w http.ResponseWriter, r *http.Request) {
-	response.WriteNotImplemented(w, "menu.ListAdminMenu")
-}
-
-func (h *Handler) CreateAdminMenuItem(w http.ResponseWriter, r *http.Request) {
-	response.WriteNotImplemented(w, "menu.CreateAdminMenuItem")
-}
-
-func (h *Handler) UpdateAdminMenuItem(w http.ResponseWriter, r *http.Request) {
-	response.WriteNotImplemented(w, "menu.UpdateAdminMenuItem")
+	identity, ok := participants.IdentityFromContext(r.Context())
+	if !ok {
+		writeAPIError(w, http.StatusUnauthorized, "UNAUTHENTICATED", "Invalid participant token")
+		return
+	}
+	if h.service == nil {
+		h.logger.Error("participant menu failed", "error", "menu service is not configured")
+		writeAPIError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Unable to load menu")
+		return
+	}
+	items, err := h.service.ListSessionMenu(r.Context(), identity)
+	if err != nil {
+		h.logger.Error("participant menu failed", "error", err)
+		writeAPIError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Unable to load menu")
+		return
+	}
+	response.WriteJSON(w, http.StatusOK, items)
 }
 
 func (h *Handler) UploadAdminMenuItemPhoto(w http.ResponseWriter, r *http.Request) {
 	response.WriteNotImplemented(w, "menu.UploadAdminMenuItemPhoto")
-}
-
-func (h *Handler) DeleteAdminMenuItem(w http.ResponseWriter, r *http.Request) {
-	response.WriteNotImplemented(w, "menu.DeleteAdminMenuItem")
 }

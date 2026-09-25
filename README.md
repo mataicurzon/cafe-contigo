@@ -164,14 +164,42 @@ or expired cookie can be recovered by entering the same name on the public link.
 New joins are offered only while the session is open.
 
 `GET /api/sessions/{sessionID}/me` reads that session's cookie and returns the
-session, participant, ledger-derived balance, and active order count (currently
-`0`, until orders are built). The dashboard refreshes this context about every
-five seconds while visible. The browser saves only the public slug and session
-ID in local storage to restore the dashboard route after a reload; the secret
-stays in the cookie. If the cookie is lost, the dashboard returns to that
+session, participant, ledger-derived balance, and active order count. Active
+orders have status `PLACED`, `IN_PROGRESS`, or `READY`. The participant can read
+their newest-first history with `GET /api/sessions/{sessionID}/orders/mine` and
+filter to active orders with `?active=true`; each order includes stored item
+names, prices, quantities, and customizations. The dashboard refreshes context
+about every five seconds while visible. The browser saves only the public slug
+and session ID in local storage to restore the dashboard route after a reload;
+the secret stays in the cookie. If the cookie is lost, the dashboard returns to that
 session's public join page.
 
 ## Verification
+
+For a fresh Milestone 4 ordering check, run this from the repository root:
+
+```sh
+make verify-milestone-4
+```
+
+This starts disposable Postgres, applies all migrations, runs the backend suite,
+then runs frontend lint, build, and UI tests. It also checks that Compose startup
+upgrades an older database through the menu and order migration. The command
+removes only its disposable containers. `TestMilestoneFourWithPostgres` follows
+admin menu creation, guest challenge earning, menu browse, customized checkout,
+balance and count refresh, order history, and the saved `PLACED` queue record.
+The order tests also cover insufficient funds, unavailable and foreign items,
+closed sessions, invalid choices, concurrent spending, rollback, and historical
+snapshots. Queue management and status polling are in Milestone 5; menu photos
+are in Milestone 7.
+
+For a manual browser check after `docker compose up --build`:
+
+1. Sign in at `/admin/login`, create a session, open **Manage menu**, and create an available item with a price and optional choices. Create a challenge whose reward covers the item price, then open the session.
+2. Follow its guest link, join, complete the challenge, and confirm the new balance on `/app/dashboard`. Open **Menu**, choose the item and any options, then add it to the cart.
+3. Open **Checkout**, place the order, and confirm `PLACED`, the charged total, and the lower balance. Open **Orders** and confirm the item, choices, and total; return to the dashboard and confirm one active order.
+4. Add the same item to the cart again. With too few credits left, confirm Checkout shows how many more are needed and disables **Place order**; Orders should still show only the first order.
+5. In the admin session, open **View participants** and confirm the guest's balance and order count. Edit the item's name and price, then delete it. Return to the guest's Checkout to confirm the cart item is unavailable and cannot be submitted; the earlier order in Orders should keep its original name and price.
 
 For a fresh Milestone 3 challenge-earning check, run this from the repository root:
 

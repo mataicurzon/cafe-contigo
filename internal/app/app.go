@@ -29,6 +29,8 @@ type App struct {
 	Sessions     *service.SessionService
 	Participants *service.ParticipantService
 	Challenges   *service.ChallengeService
+	Menu         *service.MenuService
+	Orders       *service.OrderService
 	pool         databasePool
 }
 
@@ -73,6 +75,8 @@ func (a *App) open(ctx context.Context, opener poolOpener) error {
 	a.Sessions = service.NewSessionService(a.Store)
 	a.Participants = service.NewParticipantService(a.Store)
 	a.Challenges = service.NewChallengeService(a.Store)
+	a.Menu = service.NewMenuService(a.Store)
+	a.Orders = service.NewOrderService(a.Store)
 	a.pool = pool
 
 	return nil

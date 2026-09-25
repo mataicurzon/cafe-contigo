@@ -117,6 +117,14 @@ func TestAdminParticipantSummariesWithPostgres(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	if _, err := pool.Exec(ctx, `INSERT INTO orders
+		(tenant_id, session_id, participant_id, status, total_amount, queue_position)
+		VALUES ($1, $2, $3, 'PLACED', 6, 1),
+		       ($1, $2, $3, 'SERVED', 4, 2),
+		       ($1, $2, $3, 'CANCELLED', 2, 3),
+		       ($1, $2, $4, 'PLACED', 1, 4)`, tenants[0], sessions[0], personA, personB); err != nil {
+		t.Fatal(err)
+	}
 	var challengeID string
 	if err := pool.QueryRow(ctx, `INSERT INTO challenges
 		(tenant_id, session_id, title, reward_amount, evidence_type, repeat_policy)
@@ -149,8 +157,8 @@ func TestAdminParticipantSummariesWithPostgres(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &result); err != nil {
 		t.Fatal(err)
 	}
-	if len(result) != 2 || result[0].ID != personA || result[0].Balance != 8 || result[0].ChallengeCompletionCount != 2 || result[0].OrderCount != 0 ||
-		result[0].JoinedAt.IsZero() || result[0].LastSeenAt.IsZero() || result[1].ID != personB || result[1].Balance != 0 || result[1].ChallengeCompletionCount != 0 {
+	if len(result) != 2 || result[0].ID != personA || result[0].Balance != 8 || result[0].ChallengeCompletionCount != 2 || result[0].OrderCount != 3 ||
+		result[0].JoinedAt.IsZero() || result[0].LastSeenAt.IsZero() || result[1].ID != personB || result[1].Balance != 0 || result[1].ChallengeCompletionCount != 0 || result[1].OrderCount != 1 {
 		t.Fatalf("participant summaries = %+v", result)
 	}
 	if w := request("GET", "/api/admin/sessions/"+sessions[1]+"/participants", "", cookieB); w.Code != 200 || strings.TrimSpace(w.Body.String()) != "[]" {

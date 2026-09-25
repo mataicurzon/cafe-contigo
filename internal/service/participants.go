@@ -27,6 +27,7 @@ type ParticipantRepository interface {
 	CreateParticipant(context.Context, string, string, store.CreateParticipantInput) (store.Participant, error)
 	RotateParticipantToken(context.Context, string, string, string, string) (store.Participant, error)
 	GetParticipantBalance(context.Context, string, string, string) (int64, error)
+	CountActiveParticipantOrders(context.Context, string, string, string) (int64, error)
 }
 
 func (s *ParticipantService) ListAdminParticipants(ctx context.Context, tenantID, sessionID string) ([]domain.ParticipantSummary, error) {
