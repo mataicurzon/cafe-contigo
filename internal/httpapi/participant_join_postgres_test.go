@@ -126,6 +126,13 @@ func TestParticipantJoinWithPostgres(t *testing.T) {
 		router.ServeHTTP(recorder, req)
 		return recorder
 	}
+	lookup := func(slug string) *httptest.ResponseRecorder {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodGet, "/api/public/sessions/"+slug, nil).WithContext(ctx)
+		recorder := httptest.NewRecorder()
+		router.ServeHTTP(recorder, req)
+		return recorder
+	}
 	assertMe := func(response *httptest.ResponseRecorder, participantID, state string, balance float64) {
 		t.Helper()
 		if response.Code != http.StatusOK {
@@ -149,6 +156,11 @@ func TestParticipantJoinWithPostgres(t *testing.T) {
 	}
 	slugA := "join-test-open-a-" + suffix
 	slugB := "join-test-open-b-" + suffix
+	if response := lookup(slugA); response.Code != http.StatusOK ||
+		!strings.Contains(response.Body.String(), `"publicSlug":"`+slugA+`"`) ||
+		!strings.Contains(response.Body.String(), `"state":"OPEN"`) {
+		t.Fatalf("public session lookup status=%d body=%s", response.Code, response.Body)
+	}
 	firstResponse, first := join(slugA, "  Alex   Doe ", nil)
 	if firstResponse.Code != 201 || first.Participant.ID == "" || first.Participant.DisplayName != "Alex Doe" ||
 		first.Session.ID != sessionA || first.Session.State != "OPEN" || first.Participant.JoinedAt.IsZero() {
@@ -196,6 +208,10 @@ func TestParticipantJoinWithPostgres(t *testing.T) {
 	if nameResponse.Code != 200 || nameResume.Participant.ID != first.Participant.ID ||
 		nameResponse.Result().Cookies()[0].Value == firstCookie.Value {
 		t.Fatalf("name resume status=%d response=%+v", nameResponse.Code, nameResume)
+	}
+	if response := me(sessionA, firstCookie); response.Code != http.StatusUnauthorized ||
+		!strings.Contains(response.Body.String(), `"code":"UNAUTHENTICATED"`) {
+		t.Fatalf("rotated token /me status=%d body=%s", response.Code, response.Body)
 	}
 	var count int
 	if err := pool.QueryRow(ctx, "SELECT count(*) FROM participants WHERE session_id = $1", sessionA).Scan(&count); err != nil || count != 1 {
