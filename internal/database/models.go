@@ -56,6 +56,47 @@ type CurrencyLedgerEntry struct {
 	CreatedAt             pgtype.Timestamptz
 }
 
+type MenuItem struct {
+	ID           pgtype.UUID
+	TenantID     pgtype.UUID
+	SessionID    pgtype.UUID
+	Name         string
+	Description  string
+	PriceAmount  int32
+	Category     string
+	SortOrder    int32
+	IsAvailable  bool
+	OptionSchema []byte
+	CreatedAt    pgtype.Timestamptz
+	UpdatedAt    pgtype.Timestamptz
+}
+
+type Order struct {
+	ID            pgtype.UUID
+	TenantID      pgtype.UUID
+	SessionID     pgtype.UUID
+	ParticipantID pgtype.UUID
+	Status        string
+	TotalAmount   int32
+	QueuePosition int32
+	Note          string
+	PlacedAt      pgtype.Timestamptz
+	UpdatedAt     pgtype.Timestamptz
+}
+
+type OrderItem struct {
+	ID              pgtype.UUID
+	TenantID        pgtype.UUID
+	SessionID       pgtype.UUID
+	OrderID         pgtype.UUID
+	MenuItemID      pgtype.UUID
+	Quantity        int32
+	Customizations  []byte
+	MenuItemName    string
+	UnitPriceAmount int32
+	CreatedAt       pgtype.Timestamptz
+}
+
 type Participant struct {
 	ID                    pgtype.UUID
 	TenantID              pgtype.UUID
