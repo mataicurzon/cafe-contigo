@@ -35,6 +35,25 @@
 .participant-state .eyebrow, .participant-state p { margin: 0; }
 .participant-state p:not(.eyebrow) { color: var(--muted-foreground); line-height: 1.6; }
 .participant-action { display: inline-flex; min-height: 44px; align-items: center; margin-top: 5px; padding: 0 18px; border-radius: 11px; background: var(--accent); color: var(--accent-foreground); font-size: .9rem; font-weight: 750; text-decoration: none; }
+.guest-challenges-heading { display: flex; justify-content: space-between; align-items: end; gap: 18px; margin: 20px 0 30px; }
+.guest-challenges-heading h1, .guest-challenge-detail h1 { margin: 0; font-family: var(--font-display); font-size: clamp(2.65rem, 8vw, 4.5rem); line-height: 1.05; letter-spacing: -.055em; }
+.guest-challenges-heading p, .guest-challenge-detail > p:not(.eyebrow, .success-notice, .guest-challenge-note) { color: var(--muted-foreground); line-height: 1.55; }
+.guest-challenges-heading .back-link { margin: 0; white-space: nowrap; }
+.guest-challenge-list { display: grid; gap: 14px; }
+.guest-challenge-card { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 20px; min-height: 105px; padding: 20px 24px; border: 1px solid var(--border); border-radius: 18px; background: var(--surface); color: var(--foreground); text-decoration: none; }
+.guest-challenge-card:hover, .guest-challenge-card:focus-visible { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.guest-challenge-card > span:first-child { min-width: 180px; flex: 1; }
+.guest-challenge-card strong, .guest-challenge-card small { display: block; }
+.guest-challenge-card strong { font-family: var(--font-display); font-size: 1.3rem; }
+.guest-challenge-card small { margin-top: 5px; color: var(--muted-foreground); font-size: .8rem; line-height: 1.4; }
+.guest-challenge-reward { color: var(--accent); font-size: .85rem; font-weight: 750; }
+.guest-challenge-done { color: var(--success); font-size: .8rem; font-weight: 750; }
+.guest-challenge-card > span:last-child { color: var(--accent); }
+.guest-challenge-detail { max-width: 680px; padding: clamp(28px, 6vw, 48px); border: 1px solid var(--border); border-radius: 24px; background: var(--surface); }
+.guest-challenge-detail .challenge-meta { margin-top: 24px; }
+.guest-challenge-detail .admin-form { padding-top: 24px; border-top: 1px solid var(--border); }
+.guest-challenge-detail .success-notice { margin-top: 24px; }
+.guest-challenge-note { margin: 24px 0; padding: 14px 18px; border-radius: 12px; background: var(--accent-soft); color: var(--foreground); font-size: .9rem; line-height: 1.5; }
 @media (max-width: 760px) { .participant-destinations { grid-template-columns: 1fr; } .participant-destination { min-height: 82px; } }
-@media (max-width: 580px) { .participant-header, .participant-main { width: min(100% - 32px, 460px); } .participant-header { min-height: 70px; } .participant-header-label { display: none; } .participant-hero-mark { display: none; } .participant-summary { grid-template-columns: 1fr; gap: 13px; margin-top: 34px; } .participant-stat { min-height: 160px; padding: 24px; } .participant-stat strong { font-size: 4rem; } .participant-explore { margin-top: 46px; } }
+@media (max-width: 580px) { .participant-header, .participant-main { width: min(100% - 32px, 460px); } .participant-header { min-height: 70px; } .participant-header-label { display: none; } .participant-hero-mark { display: none; } .participant-summary { grid-template-columns: 1fr; gap: 13px; margin-top: 34px; } .participant-stat { min-height: 160px; padding: 24px; } .participant-stat strong { font-size: 4rem; } .participant-explore { margin-top: 46px; } .guest-challenges-heading { align-items: start; flex-direction: column; } .guest-challenge-card { padding: 18px; } }
 @media (max-width: 580px) { .participant-main { padding-bottom: 110px; } .participant-footer { position: sticky; bottom: 0; z-index: 5; padding: 8px 12px max(8px, env(safe-area-inset-bottom)); background: var(--surface); box-shadow: 0 -8px 22px oklch(.29 .03 48 / 6%); } .participant-footer nav { width: 100%; justify-content: space-around; flex-wrap: nowrap; gap: 3px; } .participant-footer nav a { min-width: 0; min-height: 48px; justify-content: center; padding: 0 4px; font-size: .72rem; } .participant-footer > span { display: none; } }

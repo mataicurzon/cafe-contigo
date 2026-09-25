@@ -3,6 +3,7 @@ import App from './App'
 import { LoginPage, SessionDetailPage, SessionsPage, PublicSessionPage } from './AdminPages'
 import { AdminChallengesPage } from './AdminChallenges'
 import { GuestDashboardPage, GuestFeaturePage } from './GuestDashboard'
+import { GuestChallengesPage, GuestChallengeDetailPage } from './GuestChallenges'
 
 const rootRoute = createRootRoute({ component: () => <Outlet /> })
 
@@ -13,12 +14,13 @@ const sessionDetailRoute = createRoute({ getParentRoute: () => rootRoute, path: 
 const adminChallengesRoute = createRoute({ getParentRoute: () => rootRoute, path: '/admin/sessions/$sessionId/challenges', component: AdminChallengesPage })
 const publicSessionRoute = createRoute({ getParentRoute: () => rootRoute, path: '/s/$publicSlug', component: PublicSessionPage })
 const guestDashboardRoute = createRoute({ getParentRoute: () => rootRoute, path: '/app/dashboard', component: GuestDashboardPage })
-const guestChallengesRoute = createRoute({ getParentRoute: () => rootRoute, path: '/app/challenges', component: () => <GuestFeaturePage feature="Challenges" /> })
+const guestChallengesRoute = createRoute({ getParentRoute: () => rootRoute, path: '/app/challenges', component: GuestChallengesPage })
+const guestChallengeDetailRoute = createRoute({ getParentRoute: () => rootRoute, path: '/app/challenges/$challengeId', component: GuestChallengeDetailPage })
 const guestMenuRoute = createRoute({ getParentRoute: () => rootRoute, path: '/app/menu', component: () => <GuestFeaturePage feature="Menu" /> })
 const guestMetricsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/app/metrics', component: () => <GuestFeaturePage feature="Metrics" /> })
 
 export function createAppRouter(history?: RouterHistory) { return createRouter({
-  routeTree: rootRoute.addChildren([homeRoute, loginRoute, sessionsRoute, sessionDetailRoute, adminChallengesRoute, publicSessionRoute, guestDashboardRoute, guestChallengesRoute, guestMenuRoute, guestMetricsRoute]),
+  routeTree: rootRoute.addChildren([homeRoute, loginRoute, sessionsRoute, sessionDetailRoute, adminChallengesRoute, publicSessionRoute, guestDashboardRoute, guestChallengesRoute, guestChallengeDetailRoute, guestMenuRoute, guestMetricsRoute]),
   defaultPreload: 'intent',
   scrollRestoration: true,
   history,
