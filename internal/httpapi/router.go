@@ -30,6 +30,7 @@ type RouterDeps struct {
 	ParticipantJoin    public.ParticipantService
 	ParticipantAuth    participants.AuthService
 	ParticipantContext sessions.ParticipantContextService
+	Challenges         challenges.AdminChallengeService
 }
 
 func NewRouter(deps RouterDeps) http.Handler {
@@ -48,7 +49,7 @@ func NewRouter(deps RouterDeps) http.Handler {
 	r.Route("/api/sessions/{sessionID}", func(r chi.Router) {
 		participantAuth := participants.NewAuth(deps.ParticipantAuth, deps.Logger)
 		r.With(participantAuth.RequireParticipant).Get("/me", sessions.NewParticipantHandler(deps.ParticipantContext, deps.Logger).GetMe)
-		challenges.NewHandler().RegisterParticipantRoutes(r)
+		challenges.NewHandler(deps.Challenges, deps.Logger).RegisterParticipantRoutes(r)
 		menu.NewHandler().RegisterParticipantRoutes(r)
 		orders.NewHandler().RegisterParticipantRoutes(r)
 		metrics.NewHandler().RegisterParticipantRoutes(r)
@@ -61,7 +62,7 @@ func NewRouter(deps RouterDeps) http.Handler {
 			r.Use(authHandler.RequireAdmin)
 			r.Post("/logout", authHandler.AdminLogout)
 			sessions.NewHandler(deps.Sessions, deps.Logger).RegisterAdminRoutes(r)
-			challenges.NewHandler().RegisterAdminRoutes(r)
+			challenges.NewHandler(deps.Challenges, deps.Logger).RegisterAdminRoutes(r)
 			menu.NewHandler().RegisterAdminRoutes(r)
 			orders.NewHandler().RegisterAdminRoutes(r)
 			participants.NewHandler().RegisterAdminRoutes(r)
