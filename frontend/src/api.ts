@@ -159,6 +159,9 @@ export const api = {
   listParticipantChallenges: (sessionID: string) => request<ParticipantChallenge[]>(
     `/api/sessions/${encodeURIComponent(sessionID)}/challenges`,
   ),
+  listParticipantMenu: (sessionID: string) => request<MenuItem[]>(
+    `/api/sessions/${encodeURIComponent(sessionID)}/menu`,
+  ),
   completeChallenge: (sessionID: string, challengeID: string, response: { text?: string }) => request<ChallengeCompletion>(
     `/api/sessions/${encodeURIComponent(sessionID)}/challenges/${encodeURIComponent(challengeID)}/completions`,
     { method: 'POST', body: JSON.stringify({ response }) },
