@@ -18,15 +18,15 @@ WHERE tenant_id = $1 AND session_id = $2 AND id = $3;
 
 -- name: UpdateChallenge :one
 UPDATE challenges SET
-    title = $4,
-    description = $5,
-    reward_amount = $6,
-    evidence_type = $7,
-    repeat_policy = $8,
-    sort_order = $9,
-    is_active = $10,
+    title = COALESCE(sqlc.narg(title)::text, title),
+    description = COALESCE(sqlc.narg(description)::text, description),
+    reward_amount = COALESCE(sqlc.narg(reward_amount)::integer, reward_amount),
+    evidence_type = COALESCE(sqlc.narg(evidence_type)::text, evidence_type),
+    repeat_policy = COALESCE(sqlc.narg(repeat_policy)::text, repeat_policy),
+    sort_order = COALESCE(sqlc.narg(sort_order)::integer, sort_order),
+    is_active = COALESCE(sqlc.narg(is_active)::boolean, is_active),
     updated_at = statement_timestamp()
-WHERE tenant_id = $1 AND session_id = $2 AND id = $3
+WHERE tenant_id = sqlc.arg(tenant_id) AND session_id = sqlc.arg(session_id) AND id = sqlc.arg(id)
 RETURNING *;
 
 -- name: DeleteUnusedChallenge :execrows

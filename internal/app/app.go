@@ -26,6 +26,7 @@ type App struct {
 	AdminAuth    *service.AdminAuthService
 	Sessions     *service.SessionService
 	Participants *service.ParticipantService
+	Challenges   *service.ChallengeService
 	pool         databasePool
 }
 
@@ -69,6 +70,7 @@ func (a *App) open(ctx context.Context, opener poolOpener) error {
 	a.AdminAuth = service.NewAdminAuthService(a.Store)
 	a.Sessions = service.NewSessionService(a.Store)
 	a.Participants = service.NewParticipantService(a.Store)
+	a.Challenges = service.NewChallengeService(a.Store)
 	a.pool = pool
 
 	return nil

@@ -351,36 +351,33 @@ func (q *Queries) ListParticipantChallenges(ctx context.Context, arg ListPartici
 
 const updateChallenge = `-- name: UpdateChallenge :one
 UPDATE challenges SET
-    title = $4,
-    description = $5,
-    reward_amount = $6,
-    evidence_type = $7,
-    repeat_policy = $8,
-    sort_order = $9,
-    is_active = $10,
+    title = COALESCE($1::text, title),
+    description = COALESCE($2::text, description),
+    reward_amount = COALESCE($3::integer, reward_amount),
+    evidence_type = COALESCE($4::text, evidence_type),
+    repeat_policy = COALESCE($5::text, repeat_policy),
+    sort_order = COALESCE($6::integer, sort_order),
+    is_active = COALESCE($7::boolean, is_active),
     updated_at = statement_timestamp()
-WHERE tenant_id = $1 AND session_id = $2 AND id = $3
+WHERE tenant_id = $8 AND session_id = $9 AND id = $10
 RETURNING id, tenant_id, session_id, title, description, reward_amount, evidence_type, repeat_policy, sort_order, is_active, created_at, updated_at
 `
 
 type UpdateChallengeParams struct {
+	Title        pgtype.Text
+	Description  pgtype.Text
+	RewardAmount pgtype.Int4
+	EvidenceType pgtype.Text
+	RepeatPolicy pgtype.Text
+	SortOrder    pgtype.Int4
+	IsActive     pgtype.Bool
 	TenantID     pgtype.UUID
 	SessionID    pgtype.UUID
 	ID           pgtype.UUID
-	Title        string
-	Description  string
-	RewardAmount int32
-	EvidenceType string
-	RepeatPolicy string
-	SortOrder    int32
-	IsActive     bool
 }
 
 func (q *Queries) UpdateChallenge(ctx context.Context, arg UpdateChallengeParams) (Challenge, error) {
 	row := q.db.QueryRow(ctx, updateChallenge,
-		arg.TenantID,
-		arg.SessionID,
-		arg.ID,
 		arg.Title,
 		arg.Description,
 		arg.RewardAmount,
@@ -388,6 +385,9 @@ func (q *Queries) UpdateChallenge(ctx context.Context, arg UpdateChallengeParams
 		arg.RepeatPolicy,
 		arg.SortOrder,
 		arg.IsActive,
+		arg.TenantID,
+		arg.SessionID,
+		arg.ID,
 	)
 	var i Challenge
 	err := row.Scan(
