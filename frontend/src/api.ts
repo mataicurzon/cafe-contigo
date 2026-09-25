@@ -51,6 +51,21 @@ export type Challenge = {
 
 export type ChallengeFields = Pick<Challenge, 'title' | 'description' | 'rewardAmount' | 'evidenceType' | 'repeatPolicy' | 'sortOrder' | 'isActive'>
 
+export type MenuItem = {
+  id: string
+  name: string
+  description: string
+  priceAmount: number
+  category: string
+  sortOrder: number
+  isAvailable: boolean
+  optionSchema: Record<string, string[]>
+  createdAt: string
+  updatedAt: string
+}
+
+export type MenuItemFields = Pick<MenuItem, 'name' | 'description' | 'priceAmount' | 'category' | 'sortOrder' | 'isAvailable' | 'optionSchema'>
+
 export type ParticipantChallenge = Pick<Challenge, 'id' | 'title' | 'description' | 'rewardAmount' | 'evidenceType' | 'repeatPolicy'> & { completed: boolean }
 
 export type ChallengeCompletion = {
@@ -122,6 +137,16 @@ export const api = {
   ),
   updateAdminChallenge: (sessionID: string, challengeID: string, fields: Partial<ChallengeFields>) => request<Challenge>(
     `/api/admin/sessions/${encodeURIComponent(sessionID)}/challenges/${encodeURIComponent(challengeID)}`, { method: 'PATCH', body: JSON.stringify(fields) },
+  ),
+  listAdminMenu: (sessionID: string) => request<MenuItem[]>(`/api/admin/sessions/${encodeURIComponent(sessionID)}/menu`),
+  createAdminMenuItem: (sessionID: string, fields: MenuItemFields) => request<MenuItem>(
+    `/api/admin/sessions/${encodeURIComponent(sessionID)}/menu`, { method: 'POST', body: JSON.stringify(fields) },
+  ),
+  updateAdminMenuItem: (sessionID: string, itemID: string, fields: Partial<MenuItemFields>) => request<MenuItem>(
+    `/api/admin/sessions/${encodeURIComponent(sessionID)}/menu/${encodeURIComponent(itemID)}`, { method: 'PATCH', body: JSON.stringify(fields) },
+  ),
+  deleteAdminMenuItem: (sessionID: string, itemID: string) => request<MenuItem | undefined>(
+    `/api/admin/sessions/${encodeURIComponent(sessionID)}/menu/${encodeURIComponent(itemID)}`, { method: 'DELETE' },
   ),
   getPublicSession: (slug: string) => request<PublicSession>(`/api/public/sessions/${encodeURIComponent(slug)}`),
   joinParticipant: (slug: string, displayName: string) => request<JoinParticipantResult>(
