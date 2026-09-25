@@ -22,6 +22,22 @@ COPY pkg ./pkg
 
 RUN CGO_ENABLED=0 GOOS=linux go build -mod=vendor -trimpath -ldflags="-s -w" -o /out/cafe-contigo ./cmd/server
 
+FROM golang:1.26.1-alpine AS migrator-build
+
+RUN CGO_ENABLED=0 go install \
+    -tags='no_azuresql no_clickhouse no_libsql no_mssql no_mysql no_sqlite3 no_vertica no_ydb' \
+    github.com/pressly/goose/v3/cmd/goose@v3.28.0
+
+FROM alpine:3.22 AS migrator
+
+COPY --from=migrator-build /go/bin/goose /usr/local/bin/goose
+COPY db/migrations /migrations
+
+ENV GOOSE_DRIVER=postgres GOOSE_MIGRATION_DIR=/migrations
+USER 10001:10001
+ENTRYPOINT ["goose"]
+CMD ["up"]
+
 FROM alpine:3.22
 
 RUN apk add --no-cache ca-certificates \
