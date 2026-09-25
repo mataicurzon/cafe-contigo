@@ -173,6 +173,38 @@ session's public join page.
 
 ## Verification
 
+For a fresh Milestone 3 challenge-earning check, run this from the repository root:
+
+```sh
+make verify-milestone-3
+```
+
+This starts a disposable Postgres 17 database, applies all migrations, runs the
+backend integration suite, installs frontend dependencies, and runs frontend
+lint, build, and UI tests. It also verifies that Compose startup upgrades an
+existing database through the challenge migration. The command removes only
+its disposable containers and does not touch the normal Compose database.
+
+`TestMilestoneThreeWithPostgres` walks the API from admin login through draft
+session creation, challenge creation, session opening, guest joins, text
+completion, dashboard balance, and admin participant totals. It checks that a
+second one-shot submission and a closed-session submission fail, while the
+database has exactly one completion and one reward for the guest. Other
+Postgres tests cover concurrent duplicate attempts, tenant and session
+isolation, inactive challenges, and repeatable or zero-reward challenges. The
+frontend tests cover the admin and guest pages, including refreshed balance,
+completed state, validation, and recovery paths.
+
+For a manual browser check after `docker compose up --build`:
+
+1. Sign in at `/admin/login`, create a session, open **Manage challenges**, and create an active challenge with **Once per guest**, a positive point reward, and optionally **Text response**.
+2. Open the session and follow its guest link. Join as a guest, open **Challenges**, select the challenge, and complete it. For a text challenge, enter a response.
+3. Confirm the challenge shows **Completed**, its one-shot completion action is unavailable, and `/app/dashboard` shows the higher balance.
+4. Return to the admin session, open **View participants**, and confirm the guest's balance and completed challenge count. Use **Refresh** if the page was already open.
+
+Photo evidence and admin ledger adjustments are tracked in Milestones 7 and 6,
+respectively.
+
 For a fresh Milestone 2 guest-flow check, run this from the repository root:
 
 ```sh
