@@ -19,6 +19,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/mataicurzon/cafe-contigo/internal/database"
 	"github.com/mataicurzon/cafe-contigo/internal/httpapi"
+	"github.com/mataicurzon/cafe-contigo/internal/httpapi/admin"
 	"github.com/mataicurzon/cafe-contigo/internal/httpapi/public"
 	"github.com/mataicurzon/cafe-contigo/internal/service"
 	"github.com/mataicurzon/cafe-contigo/internal/store"
@@ -86,10 +87,13 @@ func TestParticipantJoinWithPostgres(t *testing.T) {
 	queries := database.New(pool)
 	repository := &store.Store{Queries: queries}
 	sessions := service.NewSessionService(repository)
+	participantService := service.NewParticipantService(repository)
 	router := httpapi.NewRouter(httpapi.RouterDeps{
 		Logger:   slog.New(slog.NewTextHandler(io.Discard, nil)),
 		Sessions: sessions, PublicSessions: sessions,
-		ParticipantJoin: service.NewParticipantService(repository),
+		ParticipantJoin:    participantService,
+		ParticipantAuth:    participantService,
+		ParticipantContext: participantService,
 	})
 	join := func(slug, name string, cookie *http.Cookie) (*httptest.ResponseRecorder, participantJoinResponse) {
 		t.Helper()
@@ -112,6 +116,37 @@ func TestParticipantJoinWithPostgres(t *testing.T) {
 		}
 		return recorder, result
 	}
+	me := func(sessionID string, cookie *http.Cookie) *httptest.ResponseRecorder {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodGet, "/api/sessions/"+sessionID+"/me", nil).WithContext(ctx)
+		if cookie != nil {
+			req.AddCookie(cookie)
+		}
+		recorder := httptest.NewRecorder()
+		router.ServeHTTP(recorder, req)
+		return recorder
+	}
+	assertMe := func(response *httptest.ResponseRecorder, participantID, state string, balance float64) {
+		t.Helper()
+		if response.Code != http.StatusOK {
+			t.Fatalf("/me status=%d body=%s", response.Code, response.Body)
+		}
+		var body map[string]any
+		if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
+			t.Fatal(err)
+		}
+		if len(body) != 4 || body["balance"] != balance || body["activeOrderCount"] != float64(0) {
+			t.Fatalf("/me fields = %#v", body)
+		}
+		session, ok := body["session"].(map[string]any)
+		if !ok || len(session) != 3 || session["id"] != sessionA || session["name"] != "Guest test session" || session["state"] != state {
+			t.Fatalf("/me session = %#v", body["session"])
+		}
+		participant, ok := body["participant"].(map[string]any)
+		if !ok || len(participant) != 2 || participant["id"] != participantID || participant["displayName"] != "Alex Doe" {
+			t.Fatalf("/me participant = %#v", body["participant"])
+		}
+	}
 	slugA := "join-test-open-a-" + suffix
 	slugB := "join-test-open-b-" + suffix
 	firstResponse, first := join(slugA, "  Alex   Doe ", nil)
@@ -125,6 +160,25 @@ func TestParticipantJoinWithPostgres(t *testing.T) {
 		t.Fatalf("first join cookie = %+v", cookies)
 	}
 	firstCookie := cookies[0]
+	if response := me(sessionA, nil); response.Code != 401 ||
+		!strings.Contains(response.Body.String(), `"code":"UNAUTHENTICATED"`) {
+		t.Fatalf("missing participant cookie status=%d body=%s", response.Code, response.Body)
+	}
+	invalidCookie := &http.Cookie{Name: public.ParticipantCookieName(sessionA), Value: "invalid-token"}
+	if response := me(sessionA, invalidCookie); response.Code != 401 ||
+		!strings.Contains(response.Body.String(), `"code":"UNAUTHENTICATED"`) {
+		t.Fatalf("invalid participant cookie status=%d body=%s", response.Code, response.Body)
+	}
+	if response := me(sessionA, &http.Cookie{Name: admin.CookieName, Value: firstCookie.Value}); response.Code != 401 ||
+		!strings.Contains(response.Body.String(), `"code":"UNAUTHENTICATED"`) {
+		t.Fatalf("admin cookie on participant route status=%d body=%s", response.Code, response.Body)
+	}
+	assertMe(me(sessionA, firstCookie), first.Participant.ID, "OPEN", 0)
+	foreignMeCookie := &http.Cookie{Name: public.ParticipantCookieName(sessionB), Value: firstCookie.Value}
+	if response := me(sessionB, foreignMeCookie); response.Code != 401 ||
+		strings.Contains(response.Body.String(), first.Participant.ID) {
+		t.Fatalf("cross-session /me status=%d body=%s", response.Code, response.Body)
+	}
 	tokenHash := sha256.Sum256([]byte(firstCookie.Value))
 	var storedHash string
 	if err := pool.QueryRow(ctx, "SELECT browser_token_hash FROM participants WHERE id = $1", first.Participant.ID).Scan(&storedHash); err != nil {
@@ -147,6 +201,14 @@ func TestParticipantJoinWithPostgres(t *testing.T) {
 	if err := pool.QueryRow(ctx, "SELECT count(*) FROM participants WHERE session_id = $1", sessionA).Scan(&count); err != nil || count != 1 {
 		t.Fatalf("session A participant count = %d, %v", count, err)
 	}
+	for _, amount := range []int{5, -2} {
+		if _, err := pool.Exec(ctx, `INSERT INTO currency_ledger_entries
+			(tenant_id, session_id, participant_id, amount, reason)
+			VALUES ($1, $2, $3, $4, 'ADMIN_ADJUSTMENT')`, tenantA, sessionA, first.Participant.ID, amount); err != nil {
+			t.Fatal(err)
+		}
+	}
+	assertMe(me(sessionA, nameResponse.Result().Cookies()[0]), first.Participant.ID, "OPEN", 3)
 	// A token copied into another session's cookie cannot identify the first participant.
 	foreignCookie := &http.Cookie{Name: public.ParticipantCookieName(sessionB), Value: firstCookie.Value}
 	otherResponse, other := join(slugB, "Alex Doe", foreignCookie)
@@ -162,6 +224,7 @@ func TestParticipantJoinWithPostgres(t *testing.T) {
 	if _, err := pool.Exec(ctx, "UPDATE sessions SET state = 'CLOSED' WHERE id = $1", sessionA); err != nil {
 		t.Fatal(err)
 	}
+	assertMe(me(sessionA, nameResponse.Result().Cookies()[0]), first.Participant.ID, "CLOSED", 3)
 	if response, resumed := join(slugA, "Alex Doe", nameResponse.Result().Cookies()[0]); response.Code != 200 ||
 		resumed.Participant.ID != first.Participant.ID || resumed.Session.State != "CLOSED" {
 		t.Fatalf("closed session resume status=%d response=%+v", response.Code, resumed)

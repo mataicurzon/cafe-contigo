@@ -12,16 +12,23 @@ import (
 )
 
 type participantRepositoryStub struct {
-	session store.ParticipantJoinSession
+	session store.ParticipantSession
 	person  store.Participant
 	hash    string
 	creates int
 	rotates int
+	balance int64
 }
 
-func (r *participantRepositoryStub) GetParticipantJoinSession(_ context.Context, slug string) (store.ParticipantJoinSession, error) {
+func (r *participantRepositoryStub) GetParticipantJoinSession(_ context.Context, slug string) (store.ParticipantSession, error) {
 	if slug != "cafe-night" {
-		return store.ParticipantJoinSession{}, store.ErrNotFound
+		return store.ParticipantSession{}, store.ErrNotFound
+	}
+	return r.session, nil
+}
+func (r *participantRepositoryStub) GetParticipantSessionByID(_ context.Context, id string) (store.ParticipantSession, error) {
+	if id != r.session.ID {
+		return store.ParticipantSession{}, store.ErrNotFound
 	}
 	return r.session, nil
 }
@@ -55,10 +62,16 @@ func (r *participantRepositoryStub) RotateParticipantToken(_ context.Context, te
 	r.hash = hash
 	return r.person, nil
 }
+func (r *participantRepositoryStub) GetParticipantBalance(_ context.Context, tenantID, sessionID, participantID string) (int64, error) {
+	if tenantID != r.session.TenantID || sessionID != r.session.ID || participantID != r.person.ID {
+		return 0, store.ErrNotFound
+	}
+	return r.balance, nil
+}
 
 func newParticipantTestService() (*ParticipantService, *participantRepositoryStub) {
-	repository := &participantRepositoryStub{session: store.ParticipantJoinSession{
-		ID: "session-1", TenantID: "tenant-1", Name: "Cafe Night", State: domain.SessionStateOpen,
+	repository := &participantRepositoryStub{session: store.ParticipantSession{
+		ID: "00000000-0000-0000-0000-000000000001", TenantID: "tenant-1", Name: "Cafe Night", State: domain.SessionStateOpen,
 	}}
 	return NewParticipantService(repository), repository
 }
@@ -90,7 +103,7 @@ func TestParticipantJoinAndResume(t *testing.T) {
 	}
 }
 
-func TestParticipantJoinSessionStates(t *testing.T) {
+func TestParticipantSessionStates(t *testing.T) {
 	svc, repo := newParticipantTestService()
 	ctx := context.Background()
 	joined, err := svc.JoinOrResumeParticipant(ctx, JoinOrResumeParticipantInput{PublicSlug: "cafe-night", DisplayName: "Alex"})
@@ -137,5 +150,38 @@ func TestParticipantJoinValidationAndMissingSlug(t *testing.T) {
 		PublicSlug: "missing", DisplayName: "Alex",
 	}); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("missing slug = %v, want not found", err)
+	}
+}
+
+func TestParticipantSessionContext(t *testing.T) {
+	svc, repo := newParticipantTestService()
+	ctx := context.Background()
+	joined, err := svc.JoinOrResumeParticipant(ctx, JoinOrResumeParticipantInput{PublicSlug: "cafe-night", DisplayName: "Alex"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, input := range [][2]string{{repo.session.ID, ""}, {repo.session.ID, "bad-token"}, {"00000000-0000-0000-0000-000000000009", joined.Token}} {
+		if _, err := svc.AuthenticateParticipant(ctx, input[0], input[1]); !errors.Is(err, ErrParticipantUnauthenticated) {
+			t.Fatalf("AuthenticateParticipant(%q, token) = %v, want unauthenticated", input[0], err)
+		}
+	}
+	identity, err := svc.AuthenticateParticipant(ctx, repo.session.ID, joined.Token)
+	if err != nil || identity.ParticipantID != joined.Participant.ID {
+		t.Fatalf("AuthenticateParticipant = %+v, %v", identity, err)
+	}
+	result, err := svc.GetParticipantSessionContext(ctx, identity)
+	if err != nil || result.Session.Name != "Cafe Night" || result.Participant.DisplayName != "Alex" ||
+		result.Balance != 0 || result.ActiveOrderCount != 0 {
+		t.Fatalf("empty context = %+v, %v", result, err)
+	}
+	repo.balance = -3
+	result, err = svc.GetParticipantSessionContext(ctx, identity)
+	if err != nil || result.Balance != -3 {
+		t.Fatalf("signed context = %+v, %v", result, err)
+	}
+	repo.session.State = domain.SessionStateClosed
+	identity, err = svc.AuthenticateParticipant(ctx, repo.session.ID, joined.Token)
+	if err != nil || identity.SessionState != domain.SessionStateClosed {
+		t.Fatalf("closed session auth = %+v, %v", identity, err)
 	}
 }
