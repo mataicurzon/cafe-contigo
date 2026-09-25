@@ -1,6 +1,9 @@
 -- name: GetParticipantJoinSession :one
 SELECT id, tenant_id, name, state FROM sessions WHERE public_slug = $1;
 
+-- name: GetParticipantSessionByID :one
+SELECT id, tenant_id, name, state FROM sessions WHERE id = $1;
+
 -- name: CreateParticipant :one
 INSERT INTO participants (
     tenant_id, session_id, display_name, normalized_display_name, browser_token_hash

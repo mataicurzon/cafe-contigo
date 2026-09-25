@@ -38,10 +38,6 @@ func NewHandler(sessions SessionService, logger *slog.Logger) *Handler {
 	return &Handler{sessions: sessions, logger: logger}
 }
 
-func (h *Handler) RegisterParticipantRoutes(r chi.Router) {
-	r.Get("/me", h.GetParticipantSessionContext)
-}
-
 func (h *Handler) RegisterAdminRoutes(r chi.Router) {
 	r.Get("/sessions", h.ListAdminSessions)
 	r.Post("/sessions", h.CreateAdminSession)
@@ -49,10 +45,6 @@ func (h *Handler) RegisterAdminRoutes(r chi.Router) {
 	r.Patch("/sessions/{sessionID}", h.UpdateAdminSession)
 	r.Post("/sessions/{sessionID}/open", h.OpenAdminSession)
 	r.Post("/sessions/{sessionID}/close", h.CloseAdminSession)
-}
-
-func (h *Handler) GetParticipantSessionContext(w http.ResponseWriter, r *http.Request) {
-	response.WriteNotImplemented(w, "sessions.GetParticipantSessionContext")
 }
 
 func (h *Handler) ListAdminSessions(w http.ResponseWriter, r *http.Request) {

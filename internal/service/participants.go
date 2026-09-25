@@ -19,10 +19,12 @@ import (
 
 type ParticipantRepository interface {
 	GetParticipantJoinSession(context.Context, string) (store.ParticipantJoinSession, error)
+	GetParticipantSessionByID(context.Context, string) (store.ParticipantJoinSession, error)
 	GetParticipantByTokenHash(context.Context, string, string, string) (store.Participant, error)
 	GetParticipantByName(context.Context, string, string, string) (store.Participant, error)
 	CreateParticipant(context.Context, string, string, store.CreateParticipantInput) (store.Participant, error)
 	RotateParticipantToken(context.Context, string, string, string, string) (store.Participant, error)
+	GetParticipantBalance(context.Context, string, string, string) (int64, error)
 }
 
 type ParticipantService struct{ repository ParticipantRepository }

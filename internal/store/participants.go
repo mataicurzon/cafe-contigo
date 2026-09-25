@@ -35,6 +35,24 @@ func (s *Store) GetParticipantJoinSession(ctx context.Context, publicSlug string
 	}, nil
 }
 
+func (s *Store) GetParticipantSessionByID(ctx context.Context, sessionID string) (ParticipantJoinSession, error) {
+	id, err := sessionUUID(sessionID)
+	if err != nil {
+		return ParticipantJoinSession{}, err
+	}
+	row, err := s.Queries.GetParticipantSessionByID(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ParticipantJoinSession{}, ErrNotFound
+	}
+	if err != nil {
+		return ParticipantJoinSession{}, err
+	}
+	return ParticipantJoinSession{
+		ID: row.ID.String(), TenantID: row.TenantID.String(), Name: row.Name,
+		State: domain.SessionState(row.State),
+	}, nil
+}
+
 // Participant omits the persisted token hash so callers cannot expose it by
 // serializing a database row.
 type Participant struct {

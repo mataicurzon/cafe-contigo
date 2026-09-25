@@ -152,6 +152,29 @@ func (q *Queries) GetParticipantJoinSession(ctx context.Context, publicSlug stri
 	return i, err
 }
 
+const getParticipantSessionByID = `-- name: GetParticipantSessionByID :one
+SELECT id, tenant_id, name, state FROM sessions WHERE id = $1
+`
+
+type GetParticipantSessionByIDRow struct {
+	ID       pgtype.UUID
+	TenantID pgtype.UUID
+	Name     string
+	State    string
+}
+
+func (q *Queries) GetParticipantSessionByID(ctx context.Context, id pgtype.UUID) (GetParticipantSessionByIDRow, error) {
+	row := q.db.QueryRow(ctx, getParticipantSessionByID, id)
+	var i GetParticipantSessionByIDRow
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.Name,
+		&i.State,
+	)
+	return i, err
+}
+
 const rotateParticipantToken = `-- name: RotateParticipantToken :one
 UPDATE participants SET
     browser_token_hash = $4,
