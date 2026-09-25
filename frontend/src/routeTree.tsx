@@ -1,6 +1,7 @@
 import { createRootRoute, createRoute, createRouter, Outlet, type RouterHistory } from '@tanstack/react-router'
 import App from './App'
 import { LoginPage, SessionDetailPage, SessionsPage, PublicSessionPage } from './AdminPages'
+import { AdminChallengesPage } from './AdminChallenges'
 import { GuestDashboardPage, GuestFeaturePage } from './GuestDashboard'
 
 const rootRoute = createRootRoute({ component: () => <Outlet /> })
@@ -9,6 +10,7 @@ const homeRoute = createRoute({ getParentRoute: () => rootRoute, path: '/', comp
 const loginRoute = createRoute({ getParentRoute: () => rootRoute, path: '/admin/login', component: LoginPage })
 const sessionsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/admin/sessions', component: SessionsPage })
 const sessionDetailRoute = createRoute({ getParentRoute: () => rootRoute, path: '/admin/sessions/$sessionId', component: SessionDetailPage })
+const adminChallengesRoute = createRoute({ getParentRoute: () => rootRoute, path: '/admin/sessions/$sessionId/challenges', component: AdminChallengesPage })
 const publicSessionRoute = createRoute({ getParentRoute: () => rootRoute, path: '/s/$publicSlug', component: PublicSessionPage })
 const guestDashboardRoute = createRoute({ getParentRoute: () => rootRoute, path: '/app/dashboard', component: GuestDashboardPage })
 const guestChallengesRoute = createRoute({ getParentRoute: () => rootRoute, path: '/app/challenges', component: () => <GuestFeaturePage feature="Challenges" /> })
@@ -16,7 +18,7 @@ const guestMenuRoute = createRoute({ getParentRoute: () => rootRoute, path: '/ap
 const guestMetricsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/app/metrics', component: () => <GuestFeaturePage feature="Metrics" /> })
 
 export function createAppRouter(history?: RouterHistory) { return createRouter({
-  routeTree: rootRoute.addChildren([homeRoute, loginRoute, sessionsRoute, sessionDetailRoute, publicSessionRoute, guestDashboardRoute, guestChallengesRoute, guestMenuRoute, guestMetricsRoute]),
+  routeTree: rootRoute.addChildren([homeRoute, loginRoute, sessionsRoute, sessionDetailRoute, adminChallengesRoute, publicSessionRoute, guestDashboardRoute, guestChallengesRoute, guestMenuRoute, guestMetricsRoute]),
   defaultPreload: 'intent',
   scrollRestoration: true,
   history,

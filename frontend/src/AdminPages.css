@@ -36,9 +36,9 @@
 .admin-form { display: grid; gap: 18px; margin-top: 25px; }
 .field { min-width: 0; display: grid; gap: 7px; color: var(--foreground); font-size: .85rem; font-weight: 700; }
 .field b { color: var(--accent); }
-.field input, .field textarea { width: 100%; min-height: 48px; padding: 11px 13px; border: 1px solid var(--border); border-radius: 11px; outline: none; color: var(--foreground); background: var(--surface); font: 500 .93rem/1.4 var(--font-sans); }
+.field input, .field textarea, .field select { width: 100%; min-height: 48px; padding: 11px 13px; border: 1px solid var(--border); border-radius: 11px; outline: none; color: var(--foreground); background: var(--surface); font: 500 .93rem/1.4 var(--font-sans); }
 .field textarea { resize: vertical; }
-.field input:focus, .field textarea:focus, .slug-input:focus-within { border-color: var(--focus); box-shadow: 0 0 0 3px oklch(.58 .12 53 / 16%); }
+.field input:focus, .field textarea:focus, .field select:focus, .slug-input:focus-within { border-color: var(--focus); box-shadow: 0 0 0 3px oklch(.58 .12 53 / 16%); }
 .field input::placeholder, .field textarea::placeholder { color: color-mix(in oklab, var(--muted-foreground) 70%, transparent); }
 .field small { color: var(--muted-foreground); font-size: .75rem; font-weight: 500; line-height: 1.4; }
 .field input[readonly] { color: var(--accent); font-size: .81rem; background: var(--surface-secondary); }
@@ -63,6 +63,16 @@
 .state-badge--closed { background: oklch(.92 .012 280); color: oklch(.43 .025 280); }
 .state-badge--archived { background: var(--surface-secondary); color: var(--muted-foreground); }
 .back-link { display: inline-flex; margin-bottom: 20px; color: var(--accent); font-size: .86rem; font-weight: 750; text-decoration: none; }
+.session-tools { display: flex; gap: 14px; margin: -12px 0 28px; }
+.session-tools a { color: var(--accent); font-size: .9rem; font-weight: 750; text-decoration: none; }
+.challenge-list { display: grid; gap: 14px; }
+.challenge-card { padding: 22px 24px; background: var(--surface); border: 1px solid var(--border); border-radius: 19px; }
+.challenge-card h3 { margin: 0; font-family: var(--font-display); font-size: 1.35rem; }
+.challenge-card p { color: var(--muted-foreground); font-size: .86rem; line-height: 1.5; }
+.challenge-meta { display: flex; flex-wrap: wrap; gap: 8px 16px; color: var(--muted-foreground); font-size: .76rem; }
+.challenge-actions, .challenge-form-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 18px; }
+.challenge-active { display: flex; align-items: center; gap: 9px; font-size: .85rem; font-weight: 700; }
+.challenge-active input { width: 18px; height: 18px; }
 .detail-heading { align-items: center; }
 .title-with-state { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
 .detail-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, .65fr); gap: 28px; align-items: start; }
