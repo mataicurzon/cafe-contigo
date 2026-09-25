@@ -24,7 +24,9 @@ make migrate-down
 
 The migration targets use `DATABASE_URL` when it is set and otherwise connect to
 the Postgres instance defined by `compose.yaml`. Run `make migrate-status` to see
-which migrations have been applied.
+which migrations have been applied. `docker compose up --build` also runs the
+migrations automatically before starting the app, including when an existing
+Compose database volume needs a newer migration.
 
 Create a new migration with a descriptive snake-case name:
 
@@ -59,6 +61,22 @@ docker compose up --build
 ```
 
 The app is then available at <http://localhost:3000>.
+Compose waits for the one-shot `migrate` service to finish successfully before
+starting the app. It does not reset the database volume.
+
+To inspect the running database without installing another app:
+
+```sh
+docker compose exec db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+```
+
+At the `psql` prompt, use `\dt` to list tables, `\d participants` to inspect
+the participant schema, or `SELECT version_id, is_applied FROM goose_db_version
+ORDER BY id;` to see migration history. Type `\q` to exit. For a graphical view,
+connect [pgAdmin](https://www.pgadmin.org/download/) or another PostgreSQL client
+to `localhost:5432` using `POSTGRES_DB`, `POSTGRES_USER`, and `POSTGRES_PASSWORD`
+from your `.env` file (or the Compose defaults in `compose.yaml`). The database
+host is `db` only when the client itself runs inside the Compose network.
 
 For a direct Go server run, first load the ignored `.env` into the shell (the Go
 process does not read the file itself), start Postgres, and apply migrations:
@@ -74,10 +92,10 @@ go run ./cmd/server
 
 Open <http://localhost:3000/admin/login>, enter the configured tenant slug and
 passcode, create a draft cafe, open it, and follow its `/s/{publicSlug}` guest
-link. The public endpoint returns `id`, `publicSlug`, `name`, `description`, and
-`state`; an open cafe reports `"state":"OPEN"`. Return to the admin detail to
-close the cafe, then log out. This walkthrough assumes the tenant was created
-with the passcode you are entering on the first startup of this database.
+link. Enter a display name to join and reach `/app/dashboard`. Return to the
+admin detail to close the cafe, then log out. This walkthrough assumes the
+tenant was created with the passcode you are entering on the first startup of
+this database.
 
 ## Admin authentication
 
@@ -132,7 +150,52 @@ Lookup is exact and returns the current state for draft, open, closed, or archiv
 sessions. Unknown slugs return the common `404` response. Tenant identity,
 credentials, planned times, and internal timestamps are never included.
 
+## Guest join and dashboard
+
+The public link `/s/{publicSlug}` looks up a session without admin credentials.
+An open session offers a name form. `POST /api/public/sessions/{publicSlug}/participants`
+creates a participant or resumes the same normalized name; a duplicate name in
+one session keeps the same participant ID. The browser receives a session-specific
+`cafe_participant_{sessionID}` cookie. It is HttpOnly, host-only, `SameSite=Lax`,
+scoped to `/api`, and lasts 30 days. Production uses `Secure`; development can
+use it over local HTTP. The response never exposes the raw token, and Postgres
+stores only its SHA-256 hash. A name-based resume rotates the token, so a lost
+or expired cookie can be recovered by entering the same name on the public link.
+New joins are offered only while the session is open.
+
+`GET /api/sessions/{sessionID}/me` reads that session's cookie and returns the
+session, participant, ledger-derived balance, and active order count (currently
+`0`, until orders are built). The dashboard refreshes this context about every
+five seconds while visible. The browser saves only the public slug and session
+ID in local storage to restore the dashboard route after a reload; the secret
+stays in the cookie. If the cookie is lost, the dashboard returns to that
+session's public join page.
+
 ## Verification
+
+For a fresh Milestone 2 guest-flow check, run this from the repository root:
+
+```sh
+make verify-milestone-2
+```
+
+This starts a disposable Postgres 17 container, applies migrations, runs the
+backend suite against it, then installs and checks the frontend with lint,
+build, and UI tests. It also starts an isolated Compose project at migration 1
+and verifies that app startup applies migration 2 before a real guest join. The
+HTTP integration test exercises public lookup, first join, `/me`, cookie reuse,
+name recovery after token loss, token rotation,
+cross-session isolation, ledger balance, and concurrent same-name joins. The UI
+tests exercise the public link through dashboard navigation, refresh recovery,
+and a balance change visible on the dashboard within one polling interval. The
+command stops its own containers and does not touch the normal Compose database.
+
+For a manual browser check after `docker compose up --build`, sign in at
+`/admin/login`, create and open a session, visit its `/s/{publicSlug}` link in
+the same browser, enter a name, and confirm `/app/dashboard` shows that name,
+the session, `0` credits, and `0` active orders. Reload the dashboard and revisit
+the public link to check automatic resume. Clear the participant cookie, revisit
+the public link, and enter the same name to recover the participant.
 
 For a fresh, repeatable Milestone 1 check, run this from the repository root:
 

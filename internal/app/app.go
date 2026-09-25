@@ -21,11 +21,12 @@ type poolOpener func(context.Context, string) (databasePool, error)
 
 // App is the composition root for long-lived application dependencies.
 type App struct {
-	Config    Config
-	Store     *store.Store
-	AdminAuth *service.AdminAuthService
-	Sessions  *service.SessionService
-	pool      databasePool
+	Config       Config
+	Store        *store.Store
+	AdminAuth    *service.AdminAuthService
+	Sessions     *service.SessionService
+	Participants *service.ParticipantService
+	pool         databasePool
 }
 
 // Open initializes and verifies the application's database dependencies.
@@ -67,6 +68,7 @@ func (a *App) open(ctx context.Context, opener poolOpener) error {
 	a.Store = &databaseStore
 	a.AdminAuth = service.NewAdminAuthService(a.Store)
 	a.Sessions = service.NewSessionService(a.Store)
+	a.Participants = service.NewParticipantService(a.Store)
 	a.pool = pool
 
 	return nil

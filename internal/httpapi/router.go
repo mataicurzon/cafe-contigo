@@ -21,12 +21,15 @@ import (
 )
 
 type RouterDeps struct {
-	Logger         *slog.Logger
-	FrontendAssets fs.FS
-	AdminAuth      admin.AuthService
-	SecureCookies  bool
-	Sessions       sessions.SessionService
-	PublicSessions public.SessionService
+	Logger             *slog.Logger
+	FrontendAssets     fs.FS
+	AdminAuth          admin.AuthService
+	SecureCookies      bool
+	Sessions           sessions.SessionService
+	PublicSessions     public.SessionService
+	ParticipantJoin    public.ParticipantService
+	ParticipantAuth    participants.AuthService
+	ParticipantContext sessions.ParticipantContextService
 }
 
 func NewRouter(deps RouterDeps) http.Handler {
@@ -39,12 +42,12 @@ func NewRouter(deps RouterDeps) http.Handler {
 	r.Get("/api/healthz", Healthz)
 
 	r.Route("/api/public", func(r chi.Router) {
-		public.NewHandler(deps.PublicSessions, deps.Logger).RegisterRoutes(r)
+		public.NewHandler(deps.PublicSessions, deps.ParticipantJoin, deps.SecureCookies, deps.Logger).RegisterRoutes(r)
 	})
 
 	r.Route("/api/sessions/{sessionID}", func(r chi.Router) {
-		// TODO: add participant auth middleware before implementing participant endpoints.
-		sessions.NewHandler(deps.Sessions, deps.Logger).RegisterParticipantRoutes(r)
+		participantAuth := participants.NewAuth(deps.ParticipantAuth, deps.Logger)
+		r.With(participantAuth.RequireParticipant).Get("/me", sessions.NewParticipantHandler(deps.ParticipantContext, deps.Logger).GetMe)
 		challenges.NewHandler().RegisterParticipantRoutes(r)
 		menu.NewHandler().RegisterParticipantRoutes(r)
 		orders.NewHandler().RegisterParticipantRoutes(r)

@@ -16,6 +16,18 @@ export type Session = {
 
 export type PublicSession = Pick<Session, 'id' | 'name' | 'description' | 'publicSlug' | 'state'>
 
+export type ParticipantContext = {
+  session: Pick<Session, 'id' | 'name' | 'state'>
+  participant: { id: string; displayName: string }
+  balance: number
+  activeOrderCount: number
+}
+
+export type JoinParticipantResult = {
+  session: ParticipantContext['session']
+  participant: ParticipantContext['participant'] & { joinedAt: string }
+}
+
 export type SessionFields = {
   name: string
   description: string
@@ -46,7 +58,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 
   if (!response.ok) {
     const body = await response.json().catch(() => null) as { error?: { message?: string } } | null
-    if (response.status === 401 && path !== '/api/admin/login') {
+    if (response.status === 401 && path.startsWith('/api/admin/') && path !== '/api/admin/login') {
       window.dispatchEvent(new Event('admin-auth-expired'))
     }
     throw new ApiError(response.status, body?.error?.message || `Request failed (${response.status})`)
@@ -71,6 +83,13 @@ export const api = {
   openSession: (id: string) => request<Session>(`/api/admin/sessions/${encodeURIComponent(id)}/open`, { method: 'POST' }),
   closeSession: (id: string) => request<Session>(`/api/admin/sessions/${encodeURIComponent(id)}/close`, { method: 'POST' }),
   getPublicSession: (slug: string) => request<PublicSession>(`/api/public/sessions/${encodeURIComponent(slug)}`),
+  joinParticipant: (slug: string, displayName: string) => request<JoinParticipantResult>(
+    `/api/public/sessions/${encodeURIComponent(slug)}/participants`,
+    { method: 'POST', body: JSON.stringify({ displayName }) },
+  ),
+  getParticipantContext: (sessionID: string) => request<ParticipantContext>(
+    `/api/sessions/${encodeURIComponent(sessionID)}/me`,
+  ),
 }
 
 export function errorMessage(error: unknown): string {

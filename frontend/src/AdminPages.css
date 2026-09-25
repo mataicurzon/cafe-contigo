@@ -95,6 +95,10 @@
 .guest-card p:not(.eyebrow) { color: var(--muted-foreground); line-height: 1.55; }
 .guest-card .state-badge { margin-top: 20px; }
 .guest-message { margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--border); }
+.guest-join-form { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--border); }
+.guest-form-heading { margin: 0; color: var(--foreground) !important; font-family: var(--font-display); font-size: 1.5rem; font-weight: 700; }
+.guest-form-hint { margin: -5px 0 0; font-size: .8rem; }
+.guest-join-form > .button { width: 100%; min-height: 48px; }
 @media (max-width: 820px) {
   .sessions-layout, .detail-layout { grid-template-columns: 1fr; }
   .login-page { width: min(100% - 40px, 540px); grid-template-columns: 1fr; gap: 26px; align-content: start; }

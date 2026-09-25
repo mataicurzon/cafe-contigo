@@ -24,6 +24,7 @@ function page(path: string) {
 }
 
 beforeEach(() => {
+  window.localStorage.clear()
   requests = []
   reply = () => ({ status: 404, body: { error: { message: 'Not found' } } })
   vi.stubGlobal('fetch', vi.fn(async (input: string, init?: RequestInit) => {
@@ -115,13 +116,106 @@ describe('admin workflow', () => {
     expect(await screen.findByRole('heading', { name: 'Host sign in' })).toBeInTheDocument()
   })
 
-  it('shows a public landing page from the slug without admin credentials', async () => {
+  it('shows an open public cafe with a name form after a missing participant cookie', async () => {
     reply = (path) => path === '/api/public/sessions/sunday-cafe'
       ? { body: { id: draft.id, publicSlug: draft.publicSlug, name: draft.name, description: draft.description, state: 'OPEN' } }
-      : { status: 404 }
+      : { status: 401, body: { error: { message: 'Invalid participant token' } } }
     page('/s/sunday-cafe')
     const heading = await screen.findByRole('heading', { name: 'Sunday Cafe' })
-    expect(within(heading.closest('section')!).getByText('The cafe is open. Guest sign-in is coming soon.')).toBeInTheDocument()
+    expect(await within(heading.closest('section')!).findByRole('button', { name: 'Join this cafe' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Your name')).toBeInTheDocument()
     expect(requests[0].path).toBe('/api/public/sessions/sunday-cafe')
+  })
+})
+
+describe('guest join', () => {
+  const open = { id: draft.id, publicSlug: draft.publicSlug, name: draft.name, description: draft.description, state: 'OPEN' }
+  const joined = { session: { id: draft.id, name: draft.name, state: 'OPEN' }, participant: { id: 'participant-1', displayName: 'Alex Doe', joinedAt: '2026-09-25T00:00:00Z' } }
+
+  it('joins and reaches the dashboard with session metadata saved', async () => {
+    const user = userEvent.setup()
+    let authenticated = false
+    reply = (path, method) => {
+      if (path === '/api/public/sessions/sunday-cafe') return { body: open }
+      if (path.endsWith('/me')) return authenticated
+        ? { body: { session: joined.session, participant: joined.participant, balance: 0, activeOrderCount: 0 } }
+        : { status: 401, body: { error: { message: 'Invalid participant token' } } }
+      if (method === 'POST') { authenticated = true; return { status: 201, body: joined } }
+      return { status: 404 }
+    }
+    const { router } = page('/s/sunday-cafe')
+    await user.type(await screen.findByLabelText('Your name'), ' Alex   Doe ')
+    await user.click(screen.getByRole('button', { name: 'Join this cafe' }))
+    expect(await screen.findByRole('heading', { name: 'Sunday Cafe' })).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/app/dashboard')
+    expect(requests.find((request) => request.method === 'POST')).toMatchObject({
+      path: '/api/public/sessions/sunday-cafe/participants', body: { displayName: 'Alex Doe' },
+    })
+    expect(JSON.parse(window.localStorage.getItem('cafe_contigo_guest_session')!)).toEqual({ sessionID: draft.id, publicSlug: draft.publicSlug })
+  })
+
+  it('automatically resumes an existing participant without a name', async () => {
+    reply = (path) => path === '/api/public/sessions/sunday-cafe' ? { body: open } : {
+      body: { session: joined.session, participant: { id: 'participant-1', displayName: 'Alex Doe' }, balance: 0, activeOrderCount: 0 },
+    }
+    const { router } = page('/s/sunday-cafe')
+    expect(await screen.findByRole('heading', { name: 'Sunday Cafe' })).toBeInTheDocument()
+    await waitFor(() => expect(router.state.location.pathname).toBe('/app/dashboard'))
+    expect(requests.map((request) => request.method)).not.toContain('POST')
+  })
+
+  it('falls back to a normalized name after token loss and does not expire admin auth', async () => {
+    const user = userEvent.setup()
+    const expired = vi.fn()
+    window.addEventListener('admin-auth-expired', expired)
+    let authenticated = false
+    reply = (path, method) => {
+      if (path === '/api/public/sessions/sunday-cafe') return { body: open }
+      if (path.endsWith('/me')) return authenticated
+        ? { body: { session: joined.session, participant: joined.participant, balance: 0, activeOrderCount: 0 } }
+        : { status: 401, body: { error: { message: 'Invalid participant token' } } }
+      if (method === 'POST') { authenticated = true; return { body: joined } }
+      return { status: 404 }
+    }
+    page('/s/sunday-cafe')
+    await user.type(await screen.findByLabelText('Your name'), 'alex   doe')
+    await user.click(screen.getByRole('button', { name: 'Join this cafe' }))
+    expect(await screen.findByRole('heading', { name: 'Sunday Cafe' })).toBeInTheDocument()
+    expect(requests.find((request) => request.method === 'POST')?.body).toEqual({ displayName: 'alex doe' })
+    expect(expired).not.toHaveBeenCalled()
+    window.removeEventListener('admin-auth-expired', expired)
+  })
+
+  it('validates the name and shows a join API failure', async () => {
+    const user = userEvent.setup()
+    reply = (path, method) => path === '/api/public/sessions/sunday-cafe' ? { body: open }
+      : method === 'POST' ? { status: 500, body: { error: { message: 'Please try again later' } } }
+      : { status: 401 }
+    page('/s/sunday-cafe')
+    const button = await screen.findByRole('button', { name: 'Join this cafe' })
+    await user.click(button)
+    expect(screen.getByRole('alert')).toHaveTextContent('Enter a display name')
+    expect(requests.filter((request) => request.method === 'POST')).toHaveLength(0)
+    await user.type(screen.getByLabelText('Your name'), 'Alex')
+    await user.click(button)
+    expect(await screen.findByRole('alert')).toHaveTextContent('Please try again later')
+  })
+
+  it.each(['DRAFT', 'CLOSED'] as const)('keeps %s sessions unavailable for new joins', async (state) => {
+    reply = (path) => path === '/api/public/sessions/sunday-cafe'
+      ? { body: { ...open, state } }
+      : { status: 401, body: { error: { message: 'Invalid participant token' } } }
+    page('/s/sunday-cafe')
+    expect(await screen.findByRole('heading', { name: 'Sunday Cafe' })).toBeInTheDocument()
+    if (state === 'CLOSED') await screen.findByText('This cafe has finished for now.')
+    expect(screen.queryByRole('button', { name: 'Join this cafe' })).not.toBeInTheDocument()
+    expect(requests.filter((request) => request.method === 'POST')).toHaveLength(0)
+  })
+
+  it('shows a useful lookup failure for an unknown slug', async () => {
+    reply = () => ({ status: 404, body: { error: { message: 'Session not found' } } })
+    page('/s/unknown')
+    expect(await screen.findByText('Check the link with your host and try again.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Join this cafe' })).not.toBeInTheDocument()
   })
 })

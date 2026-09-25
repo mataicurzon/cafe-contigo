@@ -27,15 +27,6 @@ func NewSessionService(repository SessionRepository) *SessionService {
 	return &SessionService{repository: repository}
 }
 
-type GetParticipantSessionContextInput struct {
-	SessionID     string
-	ParticipantID string
-}
-
-func (s *SessionService) GetParticipantSessionContext(ctx context.Context, in GetParticipantSessionContextInput) error {
-	return ErrNotImplemented
-}
-
 type CreateSessionInput struct {
 	Name        string     `json:"name"`
 	Description string     `json:"description"`

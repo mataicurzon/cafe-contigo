@@ -9,9 +9,49 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/mataicurzon/cafe-contigo/internal/database"
+	"github.com/mataicurzon/cafe-contigo/internal/domain"
 )
 
 var ErrParticipantNameConflict = errors.New("participant name is already in use in this session")
+
+type ParticipantSession struct {
+	ID       string
+	TenantID string
+	Name     string
+	State    domain.SessionState
+}
+
+func (s *Store) GetParticipantJoinSession(ctx context.Context, publicSlug string) (ParticipantSession, error) {
+	row, err := s.Queries.GetParticipantJoinSession(ctx, publicSlug)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ParticipantSession{}, ErrNotFound
+	}
+	if err != nil {
+		return ParticipantSession{}, err
+	}
+	return ParticipantSession{
+		ID: row.ID.String(), TenantID: row.TenantID.String(), Name: row.Name,
+		State: domain.SessionState(row.State),
+	}, nil
+}
+
+func (s *Store) GetParticipantSessionByID(ctx context.Context, sessionID string) (ParticipantSession, error) {
+	id, err := sessionUUID(sessionID)
+	if err != nil {
+		return ParticipantSession{}, err
+	}
+	row, err := s.Queries.GetParticipantSessionByID(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ParticipantSession{}, ErrNotFound
+	}
+	if err != nil {
+		return ParticipantSession{}, err
+	}
+	return ParticipantSession{
+		ID: row.ID.String(), TenantID: row.TenantID.String(), Name: row.Name,
+		State: domain.SessionState(row.State),
+	}, nil
+}
 
 // Participant omits the persisted token hash so callers cannot expose it by
 // serializing a database row.
