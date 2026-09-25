@@ -1,7 +1,7 @@
 import { createRootRoute, createRoute, createRouter, Outlet, type RouterHistory } from '@tanstack/react-router'
 import App from './App'
 import { LoginPage, SessionDetailPage, SessionsPage, PublicSessionPage } from './AdminPages'
-import { GuestDashboardPage } from './GuestDashboard'
+import { GuestDashboardPage, GuestFeaturePage } from './GuestDashboard'
 
 const rootRoute = createRootRoute({ component: () => <Outlet /> })
 
@@ -11,9 +11,12 @@ const sessionsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/adm
 const sessionDetailRoute = createRoute({ getParentRoute: () => rootRoute, path: '/admin/sessions/$sessionId', component: SessionDetailPage })
 const publicSessionRoute = createRoute({ getParentRoute: () => rootRoute, path: '/s/$publicSlug', component: PublicSessionPage })
 const guestDashboardRoute = createRoute({ getParentRoute: () => rootRoute, path: '/app/dashboard', component: GuestDashboardPage })
+const guestChallengesRoute = createRoute({ getParentRoute: () => rootRoute, path: '/app/challenges', component: () => <GuestFeaturePage feature="Challenges" /> })
+const guestMenuRoute = createRoute({ getParentRoute: () => rootRoute, path: '/app/menu', component: () => <GuestFeaturePage feature="Menu" /> })
+const guestMetricsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/app/metrics', component: () => <GuestFeaturePage feature="Metrics" /> })
 
 export function createAppRouter(history?: RouterHistory) { return createRouter({
-  routeTree: rootRoute.addChildren([homeRoute, loginRoute, sessionsRoute, sessionDetailRoute, publicSessionRoute, guestDashboardRoute]),
+  routeTree: rootRoute.addChildren([homeRoute, loginRoute, sessionsRoute, sessionDetailRoute, publicSessionRoute, guestDashboardRoute, guestChallengesRoute, guestMenuRoute, guestMetricsRoute]),
   defaultPreload: 'intent',
   scrollRestoration: true,
   history,

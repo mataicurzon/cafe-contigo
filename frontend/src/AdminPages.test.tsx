@@ -134,16 +134,19 @@ describe('guest join', () => {
 
   it('joins and reaches the dashboard with session metadata saved', async () => {
     const user = userEvent.setup()
+    let authenticated = false
     reply = (path, method) => {
       if (path === '/api/public/sessions/sunday-cafe') return { body: open }
-      if (path.endsWith('/me')) return { status: 401, body: { error: { message: 'Invalid participant token' } } }
-      if (method === 'POST') return { status: 201, body: joined }
+      if (path.endsWith('/me')) return authenticated
+        ? { body: { session: joined.session, participant: joined.participant, balance: 0, activeOrderCount: 0 } }
+        : { status: 401, body: { error: { message: 'Invalid participant token' } } }
+      if (method === 'POST') { authenticated = true; return { status: 201, body: joined } }
       return { status: 404 }
     }
     const { router } = page('/s/sunday-cafe')
     await user.type(await screen.findByLabelText('Your name'), ' Alex   Doe ')
     await user.click(screen.getByRole('button', { name: 'Join this cafe' }))
-    expect(await screen.findByRole('heading', { name: 'Your cafe' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Sunday Cafe' })).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/app/dashboard')
     expect(requests.find((request) => request.method === 'POST')).toMatchObject({
       path: '/api/public/sessions/sunday-cafe/participants', body: { displayName: 'Alex Doe' },
@@ -156,8 +159,8 @@ describe('guest join', () => {
       body: { session: joined.session, participant: { id: 'participant-1', displayName: 'Alex Doe' }, balance: 0, activeOrderCount: 0 },
     }
     const { router } = page('/s/sunday-cafe')
-    expect(await screen.findByRole('heading', { name: 'Your cafe' })).toBeInTheDocument()
-    expect(router.state.location.pathname).toBe('/app/dashboard')
+    expect(await screen.findByRole('heading', { name: 'Sunday Cafe' })).toBeInTheDocument()
+    await waitFor(() => expect(router.state.location.pathname).toBe('/app/dashboard'))
     expect(requests.map((request) => request.method)).not.toContain('POST')
   })
 
@@ -165,16 +168,19 @@ describe('guest join', () => {
     const user = userEvent.setup()
     const expired = vi.fn()
     window.addEventListener('admin-auth-expired', expired)
+    let authenticated = false
     reply = (path, method) => {
       if (path === '/api/public/sessions/sunday-cafe') return { body: open }
-      if (path.endsWith('/me')) return { status: 401, body: { error: { message: 'Invalid participant token' } } }
-      if (method === 'POST') return { body: joined }
+      if (path.endsWith('/me')) return authenticated
+        ? { body: { session: joined.session, participant: joined.participant, balance: 0, activeOrderCount: 0 } }
+        : { status: 401, body: { error: { message: 'Invalid participant token' } } }
+      if (method === 'POST') { authenticated = true; return { body: joined } }
       return { status: 404 }
     }
     page('/s/sunday-cafe')
     await user.type(await screen.findByLabelText('Your name'), 'alex   doe')
     await user.click(screen.getByRole('button', { name: 'Join this cafe' }))
-    expect(await screen.findByRole('heading', { name: 'Your cafe' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Sunday Cafe' })).toBeInTheDocument()
     expect(requests.find((request) => request.method === 'POST')?.body).toEqual({ displayName: 'alex doe' })
     expect(expired).not.toHaveBeenCalled()
     window.removeEventListener('admin-auth-expired', expired)
