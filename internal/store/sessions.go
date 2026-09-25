@@ -55,6 +55,20 @@ func (s *Store) GetSession(ctx context.Context, tenantID, sessionID string) (dom
 	return sessionFromRow(row), sessionStoreError(err)
 }
 
+func (s *Store) GetPublicSession(ctx context.Context, publicSlug string) (domain.PublicSession, error) {
+	row, err := s.Queries.GetPublicSession(ctx, publicSlug)
+	if err != nil {
+		return domain.PublicSession{}, sessionStoreError(err)
+	}
+	return domain.PublicSession{
+		ID:          row.ID.String(),
+		PublicSlug:  row.PublicSlug,
+		Name:        row.Name,
+		Description: row.Description,
+		State:       domain.SessionState(row.State),
+	}, nil
+}
+
 func (s *Store) UpdateSession(ctx context.Context, tenantID, sessionID string, in domain.SessionChanges) (domain.Session, error) {
 	tenant, id, err := sessionIDs(tenantID, sessionID)
 	if err != nil {

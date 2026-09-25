@@ -16,6 +16,7 @@ type SessionRepository interface {
 	ListSessions(context.Context, string) ([]domain.Session, error)
 	CreateSession(context.Context, string, domain.Session) (domain.Session, error)
 	GetSession(context.Context, string, string) (domain.Session, error)
+	GetPublicSession(context.Context, string) (domain.PublicSession, error)
 	UpdateSession(context.Context, string, string, domain.SessionChanges) (domain.Session, error)
 	TransitionSession(context.Context, string, string, domain.SessionState, domain.SessionState) (domain.Session, error)
 }
@@ -74,6 +75,17 @@ func (s *SessionService) GetSession(ctx context.Context, tenantID, sessionID str
 	}
 	session, err := s.repository.GetSession(ctx, tenantID, sessionID)
 	return session, sessionError(err)
+}
+
+func (s *SessionService) GetPublicSession(ctx context.Context, publicSlug string) (domain.PublicSession, error) {
+	session, err := s.repository.GetPublicSession(ctx, publicSlug)
+	if errors.Is(err, store.ErrNotFound) {
+		return domain.PublicSession{}, ErrNotFound
+	}
+	if err != nil {
+		return domain.PublicSession{}, fmt.Errorf("get public session: %w", err)
+	}
+	return session, nil
 }
 
 func (s *SessionService) UpdateSession(ctx context.Context, tenantID, sessionID string, in domain.SessionChanges) (domain.Session, error) {

@@ -17,6 +17,7 @@ type Querier interface {
 	DeleteAdminSession(ctx context.Context, tokenHash string) error
 	GetAdminCredentials(ctx context.Context, slug string) (GetAdminCredentialsRow, error)
 	GetAdminSession(ctx context.Context, tokenHash string) (GetAdminSessionRow, error)
+	GetPublicSession(ctx context.Context, publicSlug string) (GetPublicSessionRow, error)
 	GetSession(ctx context.Context, arg GetSessionParams) (Session, error)
 	ListSessions(ctx context.Context, tenantID pgtype.UUID) ([]Session, error)
 	Ping(ctx context.Context) (int32, error)

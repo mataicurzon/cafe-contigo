@@ -104,6 +104,12 @@ return `400`; missing and other tenants' session IDs both return `404`.
 Every read and mutation is tenant-scoped. State transitions and partial updates
 are atomic, including when multiple admin browsers submit requests concurrently.
 
+`GET /api/public/sessions/{publicSlug}` requires no cookie and returns the
+session landing fields `id`, `publicSlug`, `name`, `description`, and `state`.
+Lookup is exact and returns the current state for draft, open, closed, or archived
+sessions. Unknown slugs return the common `404` response. Tenant identity,
+credentials, planned times, and internal timestamps are never included.
+
 ## Verification
 
 Run the Go tests with:

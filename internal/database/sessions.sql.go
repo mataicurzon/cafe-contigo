@@ -53,6 +53,33 @@ func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) (S
 	return i, err
 }
 
+const getPublicSession = `-- name: GetPublicSession :one
+SELECT id, public_slug, name, description, state
+FROM sessions
+WHERE public_slug = $1
+`
+
+type GetPublicSessionRow struct {
+	ID          pgtype.UUID
+	PublicSlug  string
+	Name        string
+	Description string
+	State       string
+}
+
+func (q *Queries) GetPublicSession(ctx context.Context, publicSlug string) (GetPublicSessionRow, error) {
+	row := q.db.QueryRow(ctx, getPublicSession, publicSlug)
+	var i GetPublicSessionRow
+	err := row.Scan(
+		&i.ID,
+		&i.PublicSlug,
+		&i.Name,
+		&i.Description,
+		&i.State,
+	)
+	return i, err
+}
+
 const getSession = `-- name: GetSession :one
 SELECT id, tenant_id, public_slug, name, description, state, starts_at, ends_at, opened_at, closed_at, created_at, updated_at FROM sessions WHERE tenant_id = $1 AND id = $2
 `

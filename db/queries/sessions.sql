@@ -11,6 +11,11 @@ RETURNING *;
 -- name: GetSession :one
 SELECT * FROM sessions WHERE tenant_id = $1 AND id = $2;
 
+-- name: GetPublicSession :one
+SELECT id, public_slug, name, description, state
+FROM sessions
+WHERE public_slug = $1;
+
 -- name: UpdateSession :one
 UPDATE sessions SET
     name = COALESCE(sqlc.narg(name)::text, name),

@@ -42,6 +42,19 @@ func (r *sessionRepository) GetSession(_ context.Context, tenantID, id string) (
 	r.sessionID = id
 	return r.result, r.err
 }
+func (r *sessionRepository) GetPublicSession(_ context.Context, slug string) (domain.PublicSession, error) {
+	r.calls = append(r.calls, "get public")
+	if r.err != nil {
+		return domain.PublicSession{}, r.err
+	}
+	return domain.PublicSession{
+		ID:          r.result.ID,
+		PublicSlug:  slug,
+		Name:        r.result.Name,
+		Description: r.result.Description,
+		State:       r.result.State,
+	}, nil
+}
 func (r *sessionRepository) UpdateSession(_ context.Context, tenantID, id string, in domain.SessionChanges) (domain.Session, error) {
 	r.calls = append(r.calls, "update")
 	r.tenantID = tenantID
@@ -203,5 +216,33 @@ func TestSessionErrorsAndEmptyList(t *testing.T) {
 	repo.err = failure
 	if _, err := svc.CreateSession(context.Background(), testTenantID, CreateSessionInput{Name: "Coffee", PublicSlug: "coffee"}); !errors.Is(err, failure) {
 		t.Fatalf("database failure=%v", err)
+	}
+}
+
+func TestGetPublicSession(t *testing.T) {
+	want := domain.PublicSession{
+		ID:          testSessionID,
+		PublicSlug:  "cafe-night",
+		Name:        "Cafe Night",
+		Description: "Coffee with friends",
+		State:       domain.SessionStateOpen,
+	}
+	repo := &sessionRepository{result: domain.Session{
+		ID: want.ID, Name: want.Name, Description: want.Description, State: want.State,
+	}}
+	got, err := NewSessionService(repo).GetPublicSession(context.Background(), want.PublicSlug)
+	if err != nil || got != want || !reflect.DeepEqual(repo.calls, []string{"get public"}) {
+		t.Fatalf("GetPublicSession() = %+v, %v; calls = %v", got, err, repo.calls)
+	}
+
+	repo.err = store.ErrNotFound
+	if _, err := NewSessionService(repo).GetPublicSession(context.Background(), "missing"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("missing public session error = %v", err)
+	}
+
+	databaseErr := errors.New("database unavailable")
+	repo.err = databaseErr
+	if _, err := NewSessionService(repo).GetPublicSession(context.Background(), "cafe-night"); !errors.Is(err, databaseErr) {
+		t.Fatalf("database error = %v", err)
 	}
 }
