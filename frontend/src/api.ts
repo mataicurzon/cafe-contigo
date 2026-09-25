@@ -59,6 +59,16 @@ export type ChallengeCompletion = {
   balance: number
 }
 
+export type ParticipantSummary = {
+  id: string
+  displayName: string
+  balance: number
+  challengeCompletionCount: number
+  orderCount: number
+  joinedAt: string
+  lastSeenAt: string
+}
+
 export class ApiError extends Error {
   status: number
 
@@ -106,6 +116,7 @@ export const api = {
   openSession: (id: string) => request<Session>(`/api/admin/sessions/${encodeURIComponent(id)}/open`, { method: 'POST' }),
   closeSession: (id: string) => request<Session>(`/api/admin/sessions/${encodeURIComponent(id)}/close`, { method: 'POST' }),
   listAdminChallenges: (sessionID: string) => request<Challenge[]>(`/api/admin/sessions/${encodeURIComponent(sessionID)}/challenges`),
+  listAdminParticipants: (sessionID: string) => request<ParticipantSummary[]>(`/api/admin/sessions/${encodeURIComponent(sessionID)}/participants`),
   createAdminChallenge: (sessionID: string, fields: ChallengeFields) => request<Challenge>(
     `/api/admin/sessions/${encodeURIComponent(sessionID)}/challenges`, { method: 'POST', body: JSON.stringify(fields) },
   ),

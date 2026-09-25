@@ -199,6 +199,50 @@ describe('admin challenges', () => {
   })
 })
 
+describe('admin participants', () => {
+  const path = `/api/admin/sessions/${draft.id}/participants`
+  const guest = {
+    id: '33333333-3333-3333-3333-333333333333', displayName: 'Alex Doe', balance: 0,
+    challengeCompletionCount: 0, orderCount: 0,
+    joinedAt: '2026-09-25T00:00:00Z', lastSeenAt: '2026-09-25T01:00:00Z',
+  }
+
+  it('shows zero activity, refreshes rewards, and reloads the latest summary', async () => {
+    const user = userEvent.setup()
+    let current = guest
+    reply = (requestPath) => requestPath === path ? { body: [current] } : { status: 404 }
+    page(`/admin/sessions/${draft.id}/participants`)
+    const card = await screen.findByRole('heading', { name: 'Alex Doe' })
+    expect(within(card.closest('article')!).getByText('Balance').nextElementSibling).toHaveTextContent('0')
+    expect(within(card.closest('article')!).getByText('Challenges completed').nextElementSibling).toHaveTextContent('0')
+    current = { ...guest, balance: 5, challengeCompletionCount: 1 }
+    await user.click(screen.getByRole('button', { name: 'Refresh' }))
+    await waitFor(() => expect(within(screen.getByText('Balance').closest('div')!).getByText('5')).toBeInTheDocument())
+    expect(within(screen.getByText('Challenges completed').closest('div')!).getByText('1')).toBeInTheDocument()
+    cleanup()
+    page(`/admin/sessions/${draft.id}/participants`)
+    const balanceLabel = await screen.findByText('Balance')
+    expect(within(balanceLabel.closest('div')!).getByText('5')).toBeInTheDocument()
+    expect(requests.filter((request) => request.path === path)).toHaveLength(3)
+  })
+
+  it('shows empty, service error, and expired admin states', async () => {
+    reply = (requestPath) => requestPath === path ? { body: [] } : { status: 404 }
+    page(`/admin/sessions/${draft.id}/participants`)
+    expect(await screen.findByRole('heading', { name: 'No participants yet' })).toBeInTheDocument()
+    cleanup()
+    reply = () => ({ status: 500, body: { error: { message: 'Service unavailable' } } })
+    page(`/admin/sessions/${draft.id}/participants`)
+    expect(await screen.findByText('Service unavailable')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: '← Session details' })).toBeInTheDocument()
+    cleanup()
+    reply = () => ({ status: 401, body: { error: { message: 'Invalid session' } } })
+    page(`/admin/sessions/${draft.id}/participants`)
+    expect(await screen.findByRole('heading', { name: 'Host sign in' })).toBeInTheDocument()
+  })
+})
+
 describe('guest join', () => {
   const open = { id: draft.id, publicSlug: draft.publicSlug, name: draft.name, description: draft.description, state: 'OPEN' }
   const joined = { session: { id: draft.id, name: draft.name, state: 'OPEN' }, participant: { id: 'participant-1', displayName: 'Alex Doe', joinedAt: '2026-09-25T00:00:00Z' } }

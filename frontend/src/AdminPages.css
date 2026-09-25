@@ -63,8 +63,14 @@
 .state-badge--closed { background: oklch(.92 .012 280); color: oklch(.43 .025 280); }
 .state-badge--archived { background: var(--surface-secondary); color: var(--muted-foreground); }
 .back-link { display: inline-flex; margin-bottom: 20px; color: var(--accent); font-size: .86rem; font-weight: 750; text-decoration: none; }
-.session-tools { display: flex; gap: 14px; margin: -12px 0 28px; }
+.session-tools { display: flex; flex-wrap: wrap; gap: 14px; margin: -12px 0 28px; }
 .session-tools a { color: var(--accent); font-size: .9rem; font-weight: 750; text-decoration: none; }
+.participant-admin-list { display: grid; gap: 14px; }
+.participant-admin-card { padding: 23px 26px; border: 1px solid var(--border); border-radius: 19px; background: var(--surface); }
+.participant-admin-card h2 { margin: 0 0 18px; font-size: 1.4rem; }
+.participant-admin-card dl { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin: 0; }
+.participant-admin-card dt { color: var(--muted-foreground); font-size: .75rem; }
+.participant-admin-card dd { margin: 5px 0 0; font-size: .88rem; font-weight: 750; }
 .challenge-list { display: grid; gap: 14px; }
 .challenge-card { padding: 22px 24px; background: var(--surface); border: 1px solid var(--border); border-radius: 19px; }
 .challenge-card h3 { margin: 0; font-family: var(--font-display); font-size: 1.35rem; }
@@ -111,6 +117,7 @@
 .guest-join-form > .button { width: 100%; min-height: 48px; }
 @media (max-width: 820px) {
   .sessions-layout, .detail-layout { grid-template-columns: 1fr; }
+  .participant-admin-card dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .login-page { width: min(100% - 40px, 540px); grid-template-columns: 1fr; gap: 26px; align-content: start; }
   .login-heading .admin-brand { margin-bottom: 52px; }
   .login-card { width: 100%; }
