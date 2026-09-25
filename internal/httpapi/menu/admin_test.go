@@ -39,6 +39,10 @@ type menuServiceStub struct {
 	patch  domain.MenuItemChanges
 }
 
+func (s *menuServiceStub) ListSessionMenu(context.Context, service.AuthenticatedParticipant) ([]domain.MenuItem, error) {
+	return []domain.MenuItem{}, nil
+}
+
 func (s *menuServiceStub) ListAdminMenu(_ context.Context, tenant, session string) ([]domain.MenuItem, error) {
 	s.calls = append(s.calls, "list:"+tenant+":"+session)
 	return []domain.MenuItem{}, nil
