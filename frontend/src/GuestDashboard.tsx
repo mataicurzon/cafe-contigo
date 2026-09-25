@@ -61,7 +61,7 @@ export function GuestDashboardPage() {
       <div className="participant-stat participant-stat--balance"><span className="participant-stat-label">Your balance</span><strong>{balance}</strong><span>credits</span></div>
       <div className="participant-stat"><span className="participant-stat-label">Active orders</span><strong>{activeOrderCount}</strong><span>{activeOrderCount === 0 ? 'Nothing in the queue yet' : 'In the queue'}</span></div>
     </section>
-    <section className="participant-explore"><div><p className="eyebrow">Explore together</p><h2>Explore your cafe</h2></div><div className="participant-destinations">{destinations.map((destination) => <Link key={destination.path} to={destination.path} className="participant-destination"><span className="participant-destination-icon" aria-hidden="true">{destination.icon}</span><span><strong>{destination.name}</strong><small>{destination.detail}{destination.name === 'Challenges' ? '' : ' · Coming soon'}</small></span><span aria-hidden="true">→</span></Link>)}</div></section>
+    <section className="participant-explore"><div><p className="eyebrow">Explore together</p><h2>Explore your cafe</h2></div><div className="participant-destinations">{destinations.map((destination) => <Link key={destination.path} to={destination.path} className="participant-destination"><span className="participant-destination-icon" aria-hidden="true">{destination.icon}</span><span><strong>{destination.name}</strong><small>{destination.detail}{destination.name === 'Metrics' ? ' · Coming soon' : ''}</small></span><span aria-hidden="true">→</span></Link>)}</div></section>
   </GuestShell>
 }
 
