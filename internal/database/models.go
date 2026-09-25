@@ -16,6 +16,32 @@ type AdminSession struct {
 	CreatedAt pgtype.Timestamptz
 }
 
+type CurrencyLedgerEntry struct {
+	ID                    pgtype.UUID
+	TenantID              pgtype.UUID
+	SessionID             pgtype.UUID
+	ParticipantID         pgtype.UUID
+	Amount                int32
+	Reason                string
+	ChallengeCompletionID pgtype.UUID
+	OrderID               pgtype.UUID
+	AdminNote             string
+	CreatedAt             pgtype.Timestamptz
+}
+
+type Participant struct {
+	ID                    pgtype.UUID
+	TenantID              pgtype.UUID
+	SessionID             pgtype.UUID
+	DisplayName           string
+	NormalizedDisplayName string
+	BrowserTokenHash      pgtype.Text
+	JoinedAt              pgtype.Timestamptz
+	LastSeenAt            pgtype.Timestamptz
+	CreatedAt             pgtype.Timestamptz
+	UpdatedAt             pgtype.Timestamptz
+}
+
 type Session struct {
 	ID          pgtype.UUID
 	TenantID    pgtype.UUID
