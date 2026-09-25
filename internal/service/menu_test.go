@@ -29,6 +29,10 @@ func (r *menuRepositoryStub) ListAdminMenuItems(_ context.Context, tenantID, ses
 	r.calls = append(r.calls, "list:"+tenantID+":"+sessionID)
 	return nil, r.err
 }
+func (r *menuRepositoryStub) ListAvailableMenuItems(_ context.Context, tenantID, sessionID string) ([]domain.MenuItem, error) {
+	r.calls = append(r.calls, "list-available:"+tenantID+":"+sessionID)
+	return nil, r.err
+}
 func (r *menuRepositoryStub) CreateMenuItem(_ context.Context, tenantID, sessionID string, item domain.MenuItem) (domain.MenuItem, error) {
 	r.calls = append(r.calls, "create:"+tenantID+":"+sessionID)
 	r.item = item

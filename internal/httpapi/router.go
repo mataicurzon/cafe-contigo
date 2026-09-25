@@ -32,7 +32,7 @@ type RouterDeps struct {
 	ParticipantContext sessions.ParticipantContextService
 	AdminParticipants  participants.AdminParticipantService
 	Challenges         challenges.ChallengeService
-	Menu               menu.AdminMenuService
+	Menu               menu.MenuService
 }
 
 func NewRouter(deps RouterDeps) http.Handler {
@@ -54,8 +54,8 @@ func NewRouter(deps RouterDeps) http.Handler {
 		r.Group(func(r chi.Router) {
 			r.Use(participantAuth.RequireParticipant)
 			challenges.NewHandler(deps.Challenges, deps.Logger).RegisterParticipantRoutes(r)
+			menu.NewHandler(deps.Menu, deps.Logger).RegisterParticipantRoutes(r)
 		})
-		menu.NewHandler(deps.Menu, deps.Logger).RegisterParticipantRoutes(r)
 		orders.NewHandler().RegisterParticipantRoutes(r)
 		metrics.NewHandler().RegisterParticipantRoutes(r)
 	})

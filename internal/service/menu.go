@@ -14,6 +14,7 @@ import (
 type MenuRepository interface {
 	GetSession(context.Context, string, string) (domain.Session, error)
 	ListAdminMenuItems(context.Context, string, string) ([]domain.MenuItem, error)
+	ListAvailableMenuItems(context.Context, string, string) ([]domain.MenuItem, error)
 	CreateMenuItem(context.Context, string, string, domain.MenuItem) (domain.MenuItem, error)
 	GetMenuItem(context.Context, string, string, string) (domain.MenuItem, error)
 	UpdateMenuItem(context.Context, string, string, string, domain.MenuItemChanges) (domain.MenuItem, error)
@@ -24,6 +25,14 @@ type MenuService struct{ repository MenuRepository }
 
 func NewMenuService(repository MenuRepository) *MenuService {
 	return &MenuService{repository: repository}
+}
+
+func (s *MenuService) ListSessionMenu(ctx context.Context, identity AuthenticatedParticipant) ([]domain.MenuItem, error) {
+	items, err := s.repository.ListAvailableMenuItems(ctx, identity.TenantID, identity.SessionID)
+	if items == nil {
+		items = []domain.MenuItem{}
+	}
+	return items, err
 }
 
 type CreateAdminMenuItemInput struct {
