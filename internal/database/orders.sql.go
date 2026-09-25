@@ -11,6 +11,25 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const countActiveParticipantOrders = `-- name: CountActiveParticipantOrders :one
+SELECT count(*)::bigint AS active_order_count FROM orders
+WHERE tenant_id = $1 AND session_id = $2 AND participant_id = $3
+    AND status IN ('PLACED', 'IN_PROGRESS', 'READY')
+`
+
+type CountActiveParticipantOrdersParams struct {
+	TenantID      pgtype.UUID
+	SessionID     pgtype.UUID
+	ParticipantID pgtype.UUID
+}
+
+func (q *Queries) CountActiveParticipantOrders(ctx context.Context, arg CountActiveParticipantOrdersParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countActiveParticipantOrders, arg.TenantID, arg.SessionID, arg.ParticipantID)
+	var active_order_count int64
+	err := row.Scan(&active_order_count)
+	return active_order_count, err
+}
+
 const insertOrder = `-- name: InsertOrder :one
 INSERT INTO orders (tenant_id, session_id, participant_id, total_amount, queue_position, note)
 VALUES ($1, $2, $3, $4, $5, $6)

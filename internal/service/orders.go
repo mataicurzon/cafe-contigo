@@ -15,6 +15,8 @@ import (
 
 type OrderRepository interface {
 	PlaceOrder(context.Context, store.PlaceOrderInput) (store.PlacedOrder, error)
+	ListParticipantOrders(context.Context, string, string, string, bool) ([]domain.Order, error)
+	ListOrderItems(context.Context, string, string, string) ([]domain.OrderItem, error)
 }
 
 type OrderService struct{ repository OrderRepository }
@@ -46,6 +48,49 @@ type PlacedOrderSummary struct {
 	TotalAmount   int32              `json:"totalAmount"`
 	QueuePosition int32              `json:"queuePosition"`
 	PlacedAt      time.Time          `json:"placedAt"`
+}
+
+type MyOrder struct {
+	ID            string             `json:"id"`
+	Status        domain.OrderStatus `json:"status"`
+	TotalAmount   int32              `json:"totalAmount"`
+	QueuePosition int32              `json:"queuePosition"`
+	PlacedAt      time.Time          `json:"placedAt"`
+	Items         []MyOrderItem      `json:"items"`
+}
+
+type MyOrderItem struct {
+	MenuItemName    string          `json:"menuItemName"`
+	UnitPriceAmount int32           `json:"unitPriceAmount"`
+	Quantity        int32           `json:"quantity"`
+	Customizations  json.RawMessage `json:"customizations"`
+}
+
+func (s *OrderService) ListMyOrders(ctx context.Context, identity AuthenticatedParticipant, activeOnly bool) ([]MyOrder, error) {
+	orders, err := s.repository.ListParticipantOrders(ctx, identity.TenantID, identity.SessionID, identity.ParticipantID, activeOnly)
+	if err != nil {
+		return nil, fmt.Errorf("list participant orders: %w", err)
+	}
+	result := make([]MyOrder, 0, len(orders))
+	for _, order := range orders {
+		items, err := s.repository.ListOrderItems(ctx, identity.TenantID, identity.SessionID, order.ID)
+		if err != nil {
+			return nil, fmt.Errorf("list order items: %w", err)
+		}
+		listed := MyOrder{
+			ID: order.ID, Status: order.Status, TotalAmount: order.TotalAmount,
+			QueuePosition: order.QueuePosition, PlacedAt: order.PlacedAt,
+			Items: make([]MyOrderItem, 0, len(items)),
+		}
+		for _, item := range items {
+			listed.Items = append(listed.Items, MyOrderItem{
+				MenuItemName: item.MenuItemName, UnitPriceAmount: item.UnitPriceAmount,
+				Quantity: item.Quantity, Customizations: item.Customizations,
+			})
+		}
+		result = append(result, listed)
+	}
+	return result, nil
 }
 
 type UpdateOrderStatusInput struct {
