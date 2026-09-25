@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate, useParams } from '@tanstack/react-router'
 import { api, errorMessage, isUnauthorized, type MenuItem } from './api'
 import { GuestShell } from './GuestDashboard'
+import { addCartLine, readCart } from './guestCart'
 import { readGuestSession } from './guestSession'
 import './GuestMenu.css'
 
@@ -53,7 +54,7 @@ function GuestMenuScreen({ menuItemID }: { menuItemID?: string }) {
     const item = available.find((entry) => entry.id === menuItemID)
     return <GuestShell>
       <Link to="/app/menu" className="back-link">← All menu items</Link>
-      {!item ? <section className="participant-state"><h1>Item unavailable</h1><p>This item is no longer on the menu. See what’s available now.</p><Link to="/app/menu" className="participant-action">All menu items</Link></section> : <MenuItemDetail key={`${item.id}:${item.updatedAt}`} item={item} open={open} />}
+      {!item ? <section className="participant-state"><h1>Item unavailable</h1><p>This item is no longer on the menu. See what’s available now.</p><Link to="/app/menu" className="participant-action">All menu items</Link></section> : <MenuItemDetail key={`${item.id}:${item.updatedAt}`} item={item} open={open} sessionID={session.sessionID} />}
     </GuestShell>
   }
 
@@ -66,7 +67,7 @@ function GuestMenuScreen({ menuItemID }: { menuItemID?: string }) {
 
   return <GuestShell>
     <div className="participant-kicker"><span className="eyebrow">Your cafe</span><span className={`state-badge state-badge--${context.data.session.state.toLowerCase()}`}>{context.data.session.state.toLowerCase()}</span></div>
-    <div className="guest-menu-heading"><h1>Menu</h1><p>Find something good to enjoy.</p></div>
+    <div className="guest-menu-heading"><h1>Menu</h1><p>Find something good to enjoy.</p><Link to="/app/checkout" className="back-link">Checkout ({readCart(session.sessionID).lines.length}) →</Link></div>
     {!open && <p className="guest-menu-note">This cafe is closed. You can view the menu, but can’t order now.</p>}
     {available.length === 0 ? <section className="participant-state"><h2>No items available</h2><p>Your host hasn’t added any available menu items yet.</p></section> : <div className="guest-menu-groups">{Array.from(categories, ([category, items]) => <section key={category} aria-label={category} className="guest-menu-group">
       <h2>{category}</h2>
@@ -78,12 +79,13 @@ function GuestMenuScreen({ menuItemID }: { menuItemID?: string }) {
   </GuestShell>
 }
 
-function MenuItemDetail({ item, open }: { item: MenuItem; open: boolean }) {
+function MenuItemDetail({ item, open, sessionID }: { item: MenuItem; open: boolean; sessionID: string }) {
   const options = Object.entries(item.optionSchema)
-  const [choices, setChoices] = useState<Record<string, string>>(() => Object.fromEntries(options.map(([name, values]) => [name, values[0] ?? ''])))
+  const [choices, setChoices] = useState<Record<string, string>>(() => Object.fromEntries(options.filter(([, values]) => values.length > 0).map(([name, values]) => [name, values[0]])))
   const [quantity, setQuantity] = useState('1')
+  const [added, setAdded] = useState(false)
   const count = Number(quantity)
-  const validQuantity = /^[1-9]\d*$/.test(quantity) && Number.isSafeInteger(count) && Number.isSafeInteger(item.priceAmount * count)
+  const validQuantity = /^[1-9]\d*$/.test(quantity) && Number.isSafeInteger(count) && count <= 2147483647 && Number.isSafeInteger(item.priceAmount * count)
 
   return <section className="guest-menu-detail">
     <p className="eyebrow">{item.category}</p><h1>{item.name}</h1>
@@ -95,7 +97,8 @@ function MenuItemDetail({ item, open }: { item: MenuItem; open: boolean }) {
     </div>)}</div>}
     {open && <div className="guest-menu-quantity"><label className="field"><span>Quantity</span><input type="number" min="1" step="1" inputMode="numeric" value={quantity} onChange={(event) => setQuantity(event.target.value)} aria-invalid={!validQuantity} /></label>
       {!validQuantity && <p role="alert">Enter a whole number greater than zero.</p>}
-      <div className="guest-menu-total"><span>Selection total</span><strong>{validQuantity ? credits(item.priceAmount * count) : '—'}</strong></div>
+      <div className="guest-menu-total"><span>Estimated selection total</span><strong>{validQuantity ? credits(item.priceAmount * count) : '—'}</strong></div>
+      <div className="guest-menu-actions"><Button isDisabled={!validQuantity} onPress={() => { addCartLine(sessionID, { menuItemID: item.id, name: item.name, quantity: count, customizations: choices }); setAdded(true) }}>Add to cart</Button>{added && <Link to="/app/checkout" className="participant-action">Checkout →</Link>}</div>
     </div>}
   </section>
 }

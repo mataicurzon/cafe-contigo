@@ -10,6 +10,7 @@ import './GuestDashboard.css'
 const destinations = [
   { name: 'Challenges', path: '/app/challenges', detail: 'Earn credits together', icon: '✦' },
   { name: 'Menu', path: '/app/menu', detail: 'See what’s brewing', icon: '☕' },
+  { name: 'Orders', path: '/app/orders', detail: 'Your cafe orders', icon: '▤' },
   { name: 'Metrics', path: '/app/metrics', detail: 'Explore the gathering', icon: '◈' },
 ] as const
 
@@ -34,12 +35,18 @@ export function GuestDashboardPage() {
     refetchInterval: 5000, refetchIntervalInBackground: false,
   })
   const { refetch } = context
+  const activeOrders = useQuery({
+    queryKey: ['participant', 'orders', session?.sessionID, 'active'],
+    queryFn: () => api.listMyOrders(session!.sessionID, true),
+    enabled: Boolean(session) && context.isSuccess && context.data.activeOrderCount > 0,
+    retry: false,
+  })
 
   useEffect(() => {
-    if (session && context.isError && isUnauthorized(context.error)) {
+    if (session && [context.error, activeOrders.error].some(isUnauthorized)) {
       void navigate({ to: '/s/$publicSlug', params: { publicSlug: session.publicSlug }, replace: true })
     }
-  }, [context.error, context.isError, navigate, session])
+  }, [activeOrders.error, context.error, navigate, session])
 
   useEffect(() => {
     const refreshWhenVisible = () => {
@@ -61,6 +68,11 @@ export function GuestDashboardPage() {
       <div className="participant-stat participant-stat--balance"><span className="participant-stat-label">Your balance</span><strong>{balance}</strong><span>credits</span></div>
       <div className="participant-stat"><span className="participant-stat-label">Active orders</span><strong>{activeOrderCount}</strong><span>{activeOrderCount === 0 ? 'Nothing in the queue yet' : 'In the queue'}</span></div>
     </section>
+    {activeOrderCount > 0 && <section className="participant-active-orders" aria-label="Your active orders"><div className="participant-active-heading"><h2>In the queue</h2><Link to="/app/orders">All orders →</Link></div>
+      {activeOrders.isPending && <p role="status">Loading your orders…</p>}
+      {activeOrders.isError && !isUnauthorized(activeOrders.error) && <p>We couldn’t load your active orders. <Button variant="secondary" onPress={() => void activeOrders.refetch()}>Try again</Button></p>}
+      {activeOrders.data && <div className="participant-active-list">{activeOrders.data.map((order) => <Link key={order.id} to="/app/orders" className="participant-active-card"><strong>Order #{order.queuePosition}</strong><span>{order.items.map((item) => `${item.quantity} × ${item.menuItemName}`).join(', ')}</span><small>{order.status.toLowerCase().replace('_', ' ')} · {order.totalAmount} credits</small></Link>)}</div>}
+    </section>}
     <section className="participant-explore"><div><p className="eyebrow">Explore together</p><h2>Explore your cafe</h2></div><div className="participant-destinations">{destinations.map((destination) => <Link key={destination.path} to={destination.path} className="participant-destination"><span className="participant-destination-icon" aria-hidden="true">{destination.icon}</span><span><strong>{destination.name}</strong><small>{destination.detail}{destination.name === 'Metrics' ? ' · Coming soon' : ''}</small></span><span aria-hidden="true">→</span></Link>)}</div></section>
   </GuestShell>
 }
