@@ -40,6 +40,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 it('shows the session, participant, empty balance, active orders, and usable future destinations on a narrow viewport', async () => {
   window.innerWidth = 375
   rememberGuestSession(reference)
+  reply = (path) => ({ body: path.endsWith('/challenges') ? [] : context })
   const user = userEvent.setup()
   const { router } = page()
   expect(await screen.findByRole('heading', { name: 'Sunday Cafe' })).toBeInTheDocument()
@@ -51,8 +52,8 @@ it('shows the session, participant, empty balance, active orders, and usable fut
   expect(within(navigation).getByRole('link', { name: 'Menu' })).toBeInTheDocument()
   expect(within(navigation).getByRole('link', { name: 'Metrics' })).toBeInTheDocument()
   await user.click(within(navigation).getByRole('link', { name: 'Challenges' }))
-  expect(await screen.findByRole('heading', { name: 'Challenges are coming soon' })).toBeInTheDocument()
-  await user.click(screen.getByRole('link', { name: 'Back to dashboard' }))
+  expect(await screen.findByRole('heading', { name: 'No challenges yet' })).toBeInTheDocument()
+  await user.click(screen.getByRole('link', { name: 'Your balance: 0' }))
   expect(await screen.findByRole('heading', { name: 'Sunday Cafe' })).toBeInTheDocument()
   expect(router.state.location.pathname).toBe('/app/dashboard')
 })

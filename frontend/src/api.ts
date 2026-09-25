@@ -51,6 +51,14 @@ export type Challenge = {
 
 export type ChallengeFields = Pick<Challenge, 'title' | 'description' | 'rewardAmount' | 'evidenceType' | 'repeatPolicy' | 'sortOrder' | 'isActive'>
 
+export type ParticipantChallenge = Pick<Challenge, 'id' | 'title' | 'description' | 'rewardAmount' | 'evidenceType' | 'repeatPolicy'> & { completed: boolean }
+
+export type ChallengeCompletion = {
+  completion: { id: string; completedAt: string }
+  ledgerEntry: { id: string; amount: number } | null
+  balance: number
+}
+
 export class ApiError extends Error {
   status: number
 
@@ -111,6 +119,13 @@ export const api = {
   ),
   getParticipantContext: (sessionID: string) => request<ParticipantContext>(
     `/api/sessions/${encodeURIComponent(sessionID)}/me`,
+  ),
+  listParticipantChallenges: (sessionID: string) => request<ParticipantChallenge[]>(
+    `/api/sessions/${encodeURIComponent(sessionID)}/challenges`,
+  ),
+  completeChallenge: (sessionID: string, challengeID: string, response: { text?: string }) => request<ChallengeCompletion>(
+    `/api/sessions/${encodeURIComponent(sessionID)}/challenges/${encodeURIComponent(challengeID)}/completions`,
+    { method: 'POST', body: JSON.stringify({ response }) },
   ),
 }
 
