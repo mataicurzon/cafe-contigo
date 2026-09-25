@@ -21,12 +21,13 @@ import (
 )
 
 type RouterDeps struct {
-	Logger         *slog.Logger
-	FrontendAssets fs.FS
-	AdminAuth      admin.AuthService
-	SecureCookies  bool
-	Sessions       sessions.SessionService
-	PublicSessions public.SessionService
+	Logger          *slog.Logger
+	FrontendAssets  fs.FS
+	AdminAuth       admin.AuthService
+	SecureCookies   bool
+	Sessions        sessions.SessionService
+	PublicSessions  public.SessionService
+	ParticipantJoin public.ParticipantService
 }
 
 func NewRouter(deps RouterDeps) http.Handler {
@@ -39,7 +40,7 @@ func NewRouter(deps RouterDeps) http.Handler {
 	r.Get("/api/healthz", Healthz)
 
 	r.Route("/api/public", func(r chi.Router) {
-		public.NewHandler(deps.PublicSessions, deps.Logger).RegisterRoutes(r)
+		public.NewHandler(deps.PublicSessions, deps.ParticipantJoin, deps.SecureCookies, deps.Logger).RegisterRoutes(r)
 	})
 
 	r.Route("/api/sessions/{sessionID}", func(r chi.Router) {

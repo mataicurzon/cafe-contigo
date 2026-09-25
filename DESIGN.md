@@ -277,6 +277,17 @@ Creates or resumes a participant for an open session.
 - Else create a new participant if the session is `OPEN`.
 - Closed sessions reject new joins.
 
+Display names are trimmed, internal whitespace is collapsed, and the resulting
+name is lowercased for session-scoped exact-name resume.
+
+Participant tokens are carried in a session-specific `cafe_participant_{sessionID}`
+cookie with `Path=/api`, `HttpOnly`, `SameSite=Lax`, a 30-day max age, and
+`Secure` in production. The join response never includes the raw token in JSON;
+the database stores only its SHA-256 hash. The browser can retain cookies for
+multiple sessions. Resuming by name rotates the token and invalidates the old
+cookie for that participant; participant API routes, including `/me`, use the
+cookie named for the requested session.
+
 ---
 
 ## Participant session API

@@ -21,6 +21,7 @@ type Querier interface {
 	GetParticipantBalance(ctx context.Context, arg GetParticipantBalanceParams) (int64, error)
 	GetParticipantByName(ctx context.Context, arg GetParticipantByNameParams) (Participant, error)
 	GetParticipantByTokenHash(ctx context.Context, arg GetParticipantByTokenHashParams) (Participant, error)
+	GetParticipantJoinSession(ctx context.Context, publicSlug string) (GetParticipantJoinSessionRow, error)
 	GetPublicSession(ctx context.Context, publicSlug string) (GetPublicSessionRow, error)
 	GetSession(ctx context.Context, arg GetSessionParams) (Session, error)
 	ListSessions(ctx context.Context, tenantID pgtype.UUID) ([]Session, error)

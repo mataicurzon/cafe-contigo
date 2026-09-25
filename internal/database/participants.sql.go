@@ -14,7 +14,9 @@ import (
 const createParticipant = `-- name: CreateParticipant :one
 INSERT INTO participants (
     tenant_id, session_id, display_name, normalized_display_name, browser_token_hash
-) VALUES ($1, $2, $3, $4, $5)
+) SELECT $1, $2, $3, $4, $5 FROM sessions
+WHERE tenant_id = $1 AND id = $2 AND state = 'OPEN'
+FOR SHARE
 RETURNING id, tenant_id, session_id, display_name, normalized_display_name, browser_token_hash, joined_at, last_seen_at, created_at, updated_at
 `
 
@@ -123,6 +125,29 @@ func (q *Queries) GetParticipantByTokenHash(ctx context.Context, arg GetParticip
 		&i.LastSeenAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getParticipantJoinSession = `-- name: GetParticipantJoinSession :one
+SELECT id, tenant_id, name, state FROM sessions WHERE public_slug = $1
+`
+
+type GetParticipantJoinSessionRow struct {
+	ID       pgtype.UUID
+	TenantID pgtype.UUID
+	Name     string
+	State    string
+}
+
+func (q *Queries) GetParticipantJoinSession(ctx context.Context, publicSlug string) (GetParticipantJoinSessionRow, error) {
+	row := q.db.QueryRow(ctx, getParticipantJoinSession, publicSlug)
+	var i GetParticipantJoinSessionRow
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.Name,
+		&i.State,
 	)
 	return i, err
 }

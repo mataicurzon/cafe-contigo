@@ -2,9 +2,14 @@ package public
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
+	"mime"
 	"net/http"
+	"strings"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/mataicurzon/cafe-contigo/internal/domain"
@@ -16,16 +21,27 @@ type SessionService interface {
 	GetPublicSession(context.Context, string) (domain.PublicSession, error)
 }
 
-type Handler struct {
-	sessions SessionService
-	logger   *slog.Logger
+type ParticipantService interface {
+	JoinOrResumeParticipant(context.Context, service.JoinOrResumeParticipantInput) (service.JoinOrResumeParticipantResult, error)
 }
 
-func NewHandler(sessions SessionService, logger *slog.Logger) *Handler {
+const ParticipantCookieLifetime = 30 * 24 * time.Hour
+
+// ParticipantCookieName lets each browser retain an identity per session.
+func ParticipantCookieName(sessionID string) string { return "cafe_participant_" + sessionID }
+
+type Handler struct {
+	sessions      SessionService
+	participants  ParticipantService
+	secureCookies bool
+	logger        *slog.Logger
+}
+
+func NewHandler(sessions SessionService, participants ParticipantService, secureCookies bool, logger *slog.Logger) *Handler {
 	if logger == nil {
 		logger = slog.Default()
 	}
-	return &Handler{sessions: sessions, logger: logger}
+	return &Handler{sessions: sessions, participants: participants, secureCookies: secureCookies, logger: logger}
 }
 
 func (h *Handler) RegisterRoutes(r chi.Router) {
@@ -53,7 +69,72 @@ func (h *Handler) GetPublicSession(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) JoinOrResumeParticipant(w http.ResponseWriter, r *http.Request) {
-	response.WriteNotImplemented(w, "public.JoinOrResumeParticipant")
+	w.Header().Set("Cache-Control", "no-store")
+	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if err != nil || mediaType != "application/json" {
+		writeError(w, http.StatusUnsupportedMediaType, "UNSUPPORTED_MEDIA_TYPE", "Content-Type must be application/json")
+		return
+	}
+	var input struct {
+		DisplayName string `json:"displayName"`
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 4096)
+	decoder := json.NewDecoder(r.Body)
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&input); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_REQUEST", "Expected a JSON object with displayName")
+		return
+	}
+	if err := decoder.Decode(new(any)); err != io.EOF {
+		writeError(w, http.StatusBadRequest, "INVALID_REQUEST", "Expected a single JSON object")
+		return
+	}
+	if h.sessions == nil || h.participants == nil {
+		h.logger.Error("participant join failed", "error", "participant join is not configured")
+		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Unable to join session")
+		return
+	}
+	slug := chi.URLParam(r, "publicSlug")
+	session, err := h.sessions.GetPublicSession(r.Context(), slug)
+	if err != nil {
+		h.writeJoinError(w, err)
+		return
+	}
+	var existingToken string
+	if cookie, err := r.Cookie(ParticipantCookieName(session.ID)); err == nil {
+		existingToken = cookie.Value
+	}
+	result, err := h.participants.JoinOrResumeParticipant(r.Context(), service.JoinOrResumeParticipantInput{
+		PublicSlug: slug, DisplayName: input.DisplayName, ExistingToken: existingToken,
+	})
+	if err != nil {
+		h.writeJoinError(w, err)
+		return
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name: ParticipantCookieName(result.Session.ID), Value: result.Token, Path: "/api",
+		MaxAge: int(ParticipantCookieLifetime.Seconds()), HttpOnly: true,
+		Secure: h.secureCookies, SameSite: http.SameSiteLaxMode,
+	})
+	status := http.StatusOK
+	if result.Created {
+		status = http.StatusCreated
+	}
+	response.WriteJSON(w, status, result)
+}
+
+func (h *Handler) writeJoinError(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, service.ErrInvalidInput):
+		writeError(w, http.StatusBadRequest, "INVALID_REQUEST", strings.TrimPrefix(err.Error(), service.ErrInvalidInput.Error()+": "))
+	case errors.Is(err, service.ErrNotFound):
+		writeError(w, http.StatusNotFound, "NOT_FOUND", "Session not found")
+	case errors.Is(err, service.ErrConflict):
+		writeError(w, http.StatusConflict, "CONFLICT", "Session is not accepting new participants")
+	default:
+		h.logger.Error("participant join failed", "error", err)
+		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Unable to join session")
+	}
 }
 
 func writeError(w http.ResponseWriter, status int, code, message string) {

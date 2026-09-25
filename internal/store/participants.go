@@ -9,9 +9,31 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/mataicurzon/cafe-contigo/internal/database"
+	"github.com/mataicurzon/cafe-contigo/internal/domain"
 )
 
 var ErrParticipantNameConflict = errors.New("participant name is already in use in this session")
+
+type ParticipantJoinSession struct {
+	ID       string
+	TenantID string
+	Name     string
+	State    domain.SessionState
+}
+
+func (s *Store) GetParticipantJoinSession(ctx context.Context, publicSlug string) (ParticipantJoinSession, error) {
+	row, err := s.Queries.GetParticipantJoinSession(ctx, publicSlug)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ParticipantJoinSession{}, ErrNotFound
+	}
+	if err != nil {
+		return ParticipantJoinSession{}, err
+	}
+	return ParticipantJoinSession{
+		ID: row.ID.String(), TenantID: row.TenantID.String(), Name: row.Name,
+		State: domain.SessionState(row.State),
+	}, nil
+}
 
 // Participant omits the persisted token hash so callers cannot expose it by
 // serializing a database row.

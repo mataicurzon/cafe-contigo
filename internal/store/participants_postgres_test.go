@@ -56,8 +56,8 @@ func TestParticipantStoreWithPostgres(t *testing.T) {
 	newSession := func(tenantID, slug string) string {
 		t.Helper()
 		var id string
-		err := pool.QueryRow(ctx, `INSERT INTO sessions (tenant_id, public_slug, name)
-			VALUES ($1, $2, 'Participant test session') RETURNING id::text`, tenantID, slug).Scan(&id)
+		err := pool.QueryRow(ctx, `INSERT INTO sessions (tenant_id, public_slug, name, state)
+			VALUES ($1, $2, 'Participant test session', 'OPEN') RETURNING id::text`, tenantID, slug).Scan(&id)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -199,5 +199,13 @@ func TestParticipantStoreWithPostgres(t *testing.T) {
 		(tenant_id, session_id, participant_id, amount, reason)
 		VALUES ($1, $2, $3, 1, 'ADMIN_ADJUSTMENT')`, tenantA, sessionB, person.ID); err == nil {
 		t.Fatal("ledger entry with mismatched participant/session succeeded")
+	}
+	if _, err := pool.Exec(ctx, "UPDATE sessions SET state = 'CLOSED' WHERE id = $1", sessionB); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repository.CreateParticipant(ctx, tenantA, sessionB, store.CreateParticipantInput{
+		DisplayName: "Late guest", NormalizedDisplayName: "late guest",
+	}); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("create participant after close = %v, want no row", err)
 	}
 }
