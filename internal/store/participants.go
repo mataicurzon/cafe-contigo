@@ -138,6 +138,29 @@ func (s *Store) GetParticipantBalance(ctx context.Context, tenantID, sessionID, 
 	})
 }
 
+func (s *Store) ListAdminParticipants(ctx context.Context, tenantID, sessionID string) ([]domain.ParticipantSummary, error) {
+	tenant, session, err := sessionIDs(tenantID, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.Queries.ListAdminParticipants(ctx, database.ListAdminParticipantsParams{
+		TenantID: tenant, SessionID: session,
+	})
+	if err != nil {
+		return nil, err
+	}
+	result := make([]domain.ParticipantSummary, 0, len(rows))
+	for _, row := range rows {
+		result = append(result, domain.ParticipantSummary{
+			ID: row.ID.String(), DisplayName: row.DisplayName,
+			Balance: row.Balance, ChallengeCompletionCount: row.ChallengeCompletionCount,
+			OrderCount: row.OrderCount, JoinedAt: row.JoinedAt.Time.UTC(),
+			LastSeenAt: row.LastSeenAt.Time.UTC(),
+		})
+	}
+	return result, nil
+}
+
 func participantTokenHash(hash string) pgtype.Text {
 	return pgtype.Text{String: hash, Valid: hash != ""}
 }

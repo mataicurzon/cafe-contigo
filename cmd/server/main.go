@@ -38,6 +38,7 @@ func main() {
 		ParticipantJoin:    application.Participants,
 		ParticipantAuth:    application.Participants,
 		ParticipantContext: application.Participants,
+		AdminParticipants:  application.Participants,
 		Challenges:         application.Challenges,
 		SecureCookies:      cfg.SecureCookies(),
 	})

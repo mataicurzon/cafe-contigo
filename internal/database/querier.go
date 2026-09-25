@@ -34,6 +34,7 @@ type Querier interface {
 	InsertChallengeCompletion(ctx context.Context, arg InsertChallengeCompletionParams) (ChallengeCompletion, error)
 	InsertChallengeReward(ctx context.Context, arg InsertChallengeRewardParams) (CurrencyLedgerEntry, error)
 	ListAdminChallenges(ctx context.Context, arg ListAdminChallengesParams) ([]Challenge, error)
+	ListAdminParticipants(ctx context.Context, arg ListAdminParticipantsParams) ([]ListAdminParticipantsRow, error)
 	ListParticipantChallenges(ctx context.Context, arg ListParticipantChallengesParams) ([]ListParticipantChallengesRow, error)
 	ListSessions(ctx context.Context, tenantID pgtype.UUID) ([]Session, error)
 	LockChallengeForCompletion(ctx context.Context, arg LockChallengeForCompletionParams) (LockChallengeForCompletionRow, error)
