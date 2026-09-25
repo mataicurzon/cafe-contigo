@@ -164,11 +164,14 @@ or expired cookie can be recovered by entering the same name on the public link.
 New joins are offered only while the session is open.
 
 `GET /api/sessions/{sessionID}/me` reads that session's cookie and returns the
-session, participant, ledger-derived balance, and active order count (currently
-`0`, until orders are built). The dashboard refreshes this context about every
-five seconds while visible. The browser saves only the public slug and session
-ID in local storage to restore the dashboard route after a reload; the secret
-stays in the cookie. If the cookie is lost, the dashboard returns to that
+session, participant, ledger-derived balance, and active order count. Active
+orders have status `PLACED`, `IN_PROGRESS`, or `READY`. The participant can read
+their newest-first history with `GET /api/sessions/{sessionID}/orders/mine` and
+filter to active orders with `?active=true`; each order includes stored item
+names, prices, quantities, and customizations. The dashboard refreshes context
+about every five seconds while visible. The browser saves only the public slug
+and session ID in local storage to restore the dashboard route after a reload;
+the secret stays in the cookie. If the cookie is lost, the dashboard returns to that
 session's public join page.
 
 ## Verification

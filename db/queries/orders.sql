@@ -35,6 +35,11 @@ SELECT * FROM order_items
 WHERE tenant_id = $1 AND session_id = $2 AND order_id = $3
 ORDER BY created_at, id;
 
+-- name: CountActiveParticipantOrders :one
+SELECT count(*)::bigint AS active_order_count FROM orders
+WHERE tenant_id = $1 AND session_id = $2 AND participant_id = $3
+    AND status IN ('PLACED', 'IN_PROGRESS', 'READY');
+
 -- name: ListActiveSessionOrders :many
 SELECT o.*, p.display_name AS participant_display_name
 FROM orders o

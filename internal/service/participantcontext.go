@@ -63,6 +63,10 @@ func (s *ParticipantService) GetParticipantSessionContext(ctx context.Context, i
 	if err != nil {
 		return ParticipantSessionContext{}, fmt.Errorf("get participant balance: %w", err)
 	}
+	activeOrderCount, err := s.repository.CountActiveParticipantOrders(ctx, identity.TenantID, identity.SessionID, identity.ParticipantID)
+	if err != nil {
+		return ParticipantSessionContext{}, fmt.Errorf("count active participant orders: %w", err)
+	}
 	var result ParticipantSessionContext
 	result.Session.ID = identity.SessionID
 	result.Session.Name = identity.SessionName
@@ -70,7 +74,6 @@ func (s *ParticipantService) GetParticipantSessionContext(ctx context.Context, i
 	result.Participant.ID = identity.ParticipantID
 	result.Participant.DisplayName = identity.DisplayName
 	result.Balance = balance
-	// Milestone 4 adds orders; until then the contract requires a numeric zero.
-	result.ActiveOrderCount = 0
+	result.ActiveOrderCount = activeOrderCount
 	return result, nil
 }

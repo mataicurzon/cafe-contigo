@@ -13,6 +13,7 @@ import (
 type Querier interface {
 	BootstrapTenant(ctx context.Context, arg BootstrapTenantParams) error
 	CountAcceptedChallengesByParticipant(ctx context.Context, arg CountAcceptedChallengesByParticipantParams) (int64, error)
+	CountActiveParticipantOrders(ctx context.Context, arg CountActiveParticipantOrdersParams) (int64, error)
 	CreateAdminSession(ctx context.Context, arg CreateAdminSessionParams) error
 	CreateChallenge(ctx context.Context, arg CreateChallengeParams) (Challenge, error)
 	CreateMenuItem(ctx context.Context, arg CreateMenuItemParams) (MenuItem, error)

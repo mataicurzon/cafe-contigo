@@ -12,12 +12,13 @@ import (
 )
 
 type participantRepositoryStub struct {
-	session store.ParticipantSession
-	person  store.Participant
-	hash    string
-	creates int
-	rotates int
-	balance int64
+	session          store.ParticipantSession
+	person           store.Participant
+	hash             string
+	creates          int
+	rotates          int
+	balance          int64
+	activeOrderCount int64
 }
 
 func (r *participantRepositoryStub) GetSession(_ context.Context, tenantID, sessionID string) (domain.Session, error) {
@@ -78,6 +79,12 @@ func (r *participantRepositoryStub) GetParticipantBalance(_ context.Context, ten
 		return 0, store.ErrNotFound
 	}
 	return r.balance, nil
+}
+func (r *participantRepositoryStub) CountActiveParticipantOrders(_ context.Context, tenantID, sessionID, participantID string) (int64, error) {
+	if tenantID != r.session.TenantID || sessionID != r.session.ID || participantID != r.person.ID {
+		return 0, store.ErrNotFound
+	}
+	return r.activeOrderCount, nil
 }
 
 func newParticipantTestService() (*ParticipantService, *participantRepositoryStub) {
@@ -186,8 +193,9 @@ func TestParticipantSessionContext(t *testing.T) {
 		t.Fatalf("empty context = %+v, %v", result, err)
 	}
 	repo.balance = -3
+	repo.activeOrderCount = 2
 	result, err = svc.GetParticipantSessionContext(ctx, identity)
-	if err != nil || result.Balance != -3 {
+	if err != nil || result.Balance != -3 || result.ActiveOrderCount != 2 {
 		t.Fatalf("signed context = %+v, %v", result, err)
 	}
 	repo.session.State = domain.SessionStateClosed

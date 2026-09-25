@@ -139,6 +139,20 @@ func (s *Store) ListOrderItems(ctx context.Context, tenantID, sessionID, orderID
 	return result, nil
 }
 
+func (s *Store) CountActiveParticipantOrders(ctx context.Context, tenantID, sessionID, participantID string) (int64, error) {
+	tenant, session, err := sessionIDs(tenantID, sessionID)
+	if err != nil {
+		return 0, err
+	}
+	participant, err := sessionUUID(participantID)
+	if err != nil {
+		return 0, err
+	}
+	return s.Queries.CountActiveParticipantOrders(ctx, database.CountActiveParticipantOrdersParams{
+		TenantID: tenant, SessionID: session, ParticipantID: participant,
+	})
+}
+
 func (s *Store) ListActiveSessionOrders(ctx context.Context, tenantID, sessionID string) ([]domain.QueuedOrder, error) {
 	tenant, session, err := sessionIDs(tenantID, sessionID)
 	if err != nil {

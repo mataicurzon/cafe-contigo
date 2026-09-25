@@ -7,6 +7,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strings"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/mataicurzon/cafe-contigo/internal/httpapi/participants"
@@ -16,6 +17,7 @@ import (
 
 type OrderService interface {
 	PlaceOrder(context.Context, service.PlaceOrderInput) (service.PlaceOrderResult, error)
+	ListMyOrders(context.Context, service.AuthenticatedParticipant, bool) ([]service.MyOrder, error)
 }
 
 type Handler struct {
@@ -75,7 +77,31 @@ func (h *Handler) PlaceOrder(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) ListMyOrders(w http.ResponseWriter, r *http.Request) {
-	response.WriteNotImplemented(w, "orders.ListMyOrders")
+	identity, ok := participants.IdentityFromContext(r.Context())
+	if !ok {
+		writeAPIError(w, http.StatusUnauthorized, "UNAUTHENTICATED", "Invalid participant token")
+		return
+	}
+	if h.service == nil {
+		h.logger.Error("list participant orders failed", "error", "order service is not configured")
+		writeAPIError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Unable to list orders")
+		return
+	}
+	activeOnly := false
+	if values, exists := r.URL.Query()["active"]; exists {
+		if len(values) != 1 || len(values[0]) == 0 || strings.ToLower(values[0]) != "true" && strings.ToLower(values[0]) != "false" {
+			writeAPIError(w, http.StatusBadRequest, "INVALID_REQUEST", "active must be true or false")
+			return
+		}
+		activeOnly = strings.EqualFold(values[0], "true")
+	}
+	result, err := h.service.ListMyOrders(r.Context(), identity, activeOnly)
+	if err != nil {
+		h.logger.Error("list participant orders failed", "error", err)
+		writeAPIError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Unable to list orders")
+		return
+	}
+	response.WriteJSON(w, http.StatusOK, result)
 }
 
 func (h *Handler) ListAdminOrders(w http.ResponseWriter, r *http.Request) {
