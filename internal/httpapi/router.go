@@ -26,6 +26,7 @@ type RouterDeps struct {
 	AdminAuth      admin.AuthService
 	SecureCookies  bool
 	Sessions       sessions.SessionService
+	PublicSessions public.SessionService
 }
 
 func NewRouter(deps RouterDeps) http.Handler {
@@ -38,7 +39,7 @@ func NewRouter(deps RouterDeps) http.Handler {
 	r.Get("/api/healthz", Healthz)
 
 	r.Route("/api/public", func(r chi.Router) {
-		public.NewHandler().RegisterRoutes(r)
+		public.NewHandler(deps.PublicSessions, deps.Logger).RegisterRoutes(r)
 	})
 
 	r.Route("/api/sessions/{sessionID}", func(r chi.Router) {

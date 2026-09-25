@@ -25,6 +25,17 @@ type Session struct {
 	UpdatedAt   time.Time    `json:"updatedAt"`
 }
 
+// PublicSession is the intentionally small landing-page contract. Keeping it
+// separate from Session prevents tenant IDs and internal timestamps from being
+// exposed when the public API evolves.
+type PublicSession struct {
+	ID          string       `json:"id"`
+	PublicSlug  string       `json:"publicSlug"`
+	Name        string       `json:"name"`
+	Description string       `json:"description"`
+	State       SessionState `json:"state"`
+}
+
 // SessionChanges preserves omitted fields and distinguishes clearing a planned
 // timestamp from leaving it unchanged.
 type SessionChanges struct {

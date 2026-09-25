@@ -34,6 +34,7 @@ func main() {
 		FrontendAssets: os.DirFS("frontend/dist"),
 		AdminAuth:      application.AdminAuth,
 		Sessions:       application.Sessions,
+		PublicSessions: application.Sessions,
 		SecureCookies:  cfg.SecureCookies(),
 	})
 
