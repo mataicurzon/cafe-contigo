@@ -18,6 +18,8 @@ import (
 )
 
 type ParticipantRepository interface {
+	GetSession(context.Context, string, string) (domain.Session, error)
+	ListAdminParticipants(context.Context, string, string) ([]domain.ParticipantSummary, error)
 	GetParticipantJoinSession(context.Context, string) (store.ParticipantSession, error)
 	GetParticipantSessionByID(context.Context, string) (store.ParticipantSession, error)
 	GetParticipantByTokenHash(context.Context, string, string, string) (store.Participant, error)
@@ -25,6 +27,20 @@ type ParticipantRepository interface {
 	CreateParticipant(context.Context, string, string, store.CreateParticipantInput) (store.Participant, error)
 	RotateParticipantToken(context.Context, string, string, string, string) (store.Participant, error)
 	GetParticipantBalance(context.Context, string, string, string) (int64, error)
+}
+
+func (s *ParticipantService) ListAdminParticipants(ctx context.Context, tenantID, sessionID string) ([]domain.ParticipantSummary, error) {
+	if err := validateSessionID(sessionID); err != nil {
+		return nil, err
+	}
+	if _, err := s.repository.GetSession(ctx, tenantID, sessionID); err != nil {
+		return nil, sessionError(err)
+	}
+	result, err := s.repository.ListAdminParticipants(ctx, tenantID, sessionID)
+	if result == nil {
+		result = []domain.ParticipantSummary{}
+	}
+	return result, err
 }
 
 type ParticipantService struct{ repository ParticipantRepository }
