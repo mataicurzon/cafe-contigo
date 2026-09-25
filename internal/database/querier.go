@@ -12,12 +12,17 @@ import (
 
 type Querier interface {
 	BootstrapTenant(ctx context.Context, arg BootstrapTenantParams) error
+	CountAcceptedChallengesByParticipant(ctx context.Context, arg CountAcceptedChallengesByParticipantParams) (int64, error)
 	CreateAdminSession(ctx context.Context, arg CreateAdminSessionParams) error
+	CreateChallenge(ctx context.Context, arg CreateChallengeParams) (Challenge, error)
 	CreateParticipant(ctx context.Context, arg CreateParticipantParams) (Participant, error)
 	CreateSession(ctx context.Context, arg CreateSessionParams) (Session, error)
+	DeactivateChallenge(ctx context.Context, arg DeactivateChallengeParams) (Challenge, error)
 	DeleteAdminSession(ctx context.Context, tokenHash string) error
+	DeleteUnusedChallenge(ctx context.Context, arg DeleteUnusedChallengeParams) (int64, error)
 	GetAdminCredentials(ctx context.Context, slug string) (GetAdminCredentialsRow, error)
 	GetAdminSession(ctx context.Context, tokenHash string) (GetAdminSessionRow, error)
+	GetChallenge(ctx context.Context, arg GetChallengeParams) (Challenge, error)
 	GetParticipantBalance(ctx context.Context, arg GetParticipantBalanceParams) (int64, error)
 	GetParticipantByName(ctx context.Context, arg GetParticipantByNameParams) (Participant, error)
 	GetParticipantByTokenHash(ctx context.Context, arg GetParticipantByTokenHashParams) (Participant, error)
@@ -25,10 +30,15 @@ type Querier interface {
 	GetParticipantSessionByID(ctx context.Context, id pgtype.UUID) (GetParticipantSessionByIDRow, error)
 	GetPublicSession(ctx context.Context, publicSlug string) (GetPublicSessionRow, error)
 	GetSession(ctx context.Context, arg GetSessionParams) (Session, error)
+	InsertChallengeCompletion(ctx context.Context, arg InsertChallengeCompletionParams) (ChallengeCompletion, error)
+	InsertChallengeReward(ctx context.Context, arg InsertChallengeRewardParams) (CurrencyLedgerEntry, error)
+	ListAdminChallenges(ctx context.Context, arg ListAdminChallengesParams) ([]Challenge, error)
+	ListParticipantChallenges(ctx context.Context, arg ListParticipantChallengesParams) ([]ListParticipantChallengesRow, error)
 	ListSessions(ctx context.Context, tenantID pgtype.UUID) ([]Session, error)
 	Ping(ctx context.Context) (int32, error)
 	RotateParticipantToken(ctx context.Context, arg RotateParticipantTokenParams) (Participant, error)
 	TransitionSession(ctx context.Context, arg TransitionSessionParams) (Session, error)
+	UpdateChallenge(ctx context.Context, arg UpdateChallengeParams) (Challenge, error)
 	UpdateSession(ctx context.Context, arg UpdateSessionParams) (Session, error)
 }
 

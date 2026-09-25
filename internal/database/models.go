@@ -16,6 +16,33 @@ type AdminSession struct {
 	CreatedAt pgtype.Timestamptz
 }
 
+type Challenge struct {
+	ID           pgtype.UUID
+	TenantID     pgtype.UUID
+	SessionID    pgtype.UUID
+	Title        string
+	Description  string
+	RewardAmount int32
+	EvidenceType string
+	RepeatPolicy string
+	SortOrder    int32
+	IsActive     bool
+	CreatedAt    pgtype.Timestamptz
+	UpdatedAt    pgtype.Timestamptz
+}
+
+type ChallengeCompletion struct {
+	ID            pgtype.UUID
+	TenantID      pgtype.UUID
+	SessionID     pgtype.UUID
+	ChallengeID   pgtype.UUID
+	ParticipantID pgtype.UUID
+	Response      []byte
+	Status        string
+	CompletedAt   pgtype.Timestamptz
+	CreatedAt     pgtype.Timestamptz
+}
+
 type CurrencyLedgerEntry struct {
 	ID                    pgtype.UUID
 	TenantID              pgtype.UUID
