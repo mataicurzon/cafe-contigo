@@ -403,6 +403,8 @@ Self-reports a challenge completion and awards currency.
 
 Validate session/challenge/repeat policy, store asset metadata if any, insert completion, link asset if any, and insert `CHALLENGE_REWARD` ledger entry in one domain operation.
 
+A challenge with `rewardAmount: 0` still records a completion. It inserts no ledger entry, returns `ledgerEntry: null`, and leaves the balance unchanged because ledger amounts cannot be zero.
+
 ### ListSessionMenu
 
 `GET /api/sessions/{sessionID}/menu`

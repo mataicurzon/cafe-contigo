@@ -2,8 +2,11 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
+	"time"
 
 	"github.com/mataicurzon/cafe-contigo/internal/domain"
 	"github.com/mataicurzon/cafe-contigo/internal/store"
@@ -17,6 +20,7 @@ type ChallengeRepository interface {
 	GetChallenge(context.Context, string, string, string) (domain.Challenge, error)
 	UpdateChallenge(context.Context, string, string, string, domain.ChallengeChanges) (domain.Challenge, error)
 	DeleteChallenge(context.Context, string, string, string) (*domain.Challenge, error)
+	CompleteChallenge(context.Context, store.CompleteChallengeInput) (store.CompletedChallenge, error)
 }
 
 type ChallengeService struct{ repository ChallengeRepository }
@@ -159,9 +163,25 @@ func challengeError(err error) error {
 }
 
 type CompleteChallengeInput struct {
-	SessionID     string
-	ChallengeID   string
-	ParticipantID string
+	Identity    AuthenticatedParticipant
+	ChallengeID string
+	Response    json.RawMessage
+}
+
+type ChallengeCompletionResult struct {
+	Completion  CompletionSummary `json:"completion"`
+	LedgerEntry *RewardSummary    `json:"ledgerEntry"`
+	Balance     int64             `json:"balance"`
+}
+
+type CompletionSummary struct {
+	ID          string    `json:"id"`
+	CompletedAt time.Time `json:"completedAt"`
+}
+
+type RewardSummary struct {
+	ID     string `json:"id"`
+	Amount int32  `json:"amount"`
 }
 
 func (s *ChallengeService) ListChallenges(ctx context.Context, identity AuthenticatedParticipant) ([]domain.ParticipantChallenge, error) {
@@ -172,6 +192,34 @@ func (s *ChallengeService) ListChallenges(ctx context.Context, identity Authenti
 	return result, err
 }
 
-func (s *ChallengeService) CompleteChallenge(ctx context.Context, in CompleteChallengeInput) error {
-	return ErrNotImplemented
+func (s *ChallengeService) CompleteChallenge(ctx context.Context, in CompleteChallengeInput) (ChallengeCompletionResult, error) {
+	if err := validateSessionID(in.ChallengeID); err != nil {
+		return ChallengeCompletionResult{}, invalidInput("challengeID must be a UUID")
+	}
+	completed, err := s.repository.CompleteChallenge(ctx, store.CompleteChallengeInput{
+		TenantID: in.Identity.TenantID, SessionID: in.Identity.SessionID,
+		ParticipantID: in.Identity.ParticipantID, ChallengeID: in.ChallengeID,
+		Response: in.Response,
+	})
+	if err != nil {
+		switch {
+		case errors.Is(err, store.ErrNotFound):
+			return ChallengeCompletionResult{}, ErrNotFound
+		case errors.Is(err, store.ErrChallengeRule):
+			return ChallengeCompletionResult{}, fmt.Errorf("%w: %s", ErrRuleViolation,
+				strings.TrimPrefix(err.Error(), store.ErrChallengeRule.Error()+": "))
+		case errors.Is(err, store.ErrInvalidChallengeResponse):
+			return ChallengeCompletionResult{}, invalidInput(err.Error())
+		default:
+			return ChallengeCompletionResult{}, err
+		}
+	}
+	var result ChallengeCompletionResult
+	result.Completion.ID = completed.ID
+	result.Completion.CompletedAt = completed.CompletedAt
+	if completed.LedgerID != "" {
+		result.LedgerEntry = &RewardSummary{ID: completed.LedgerID, Amount: completed.RewardAmount}
+	}
+	result.Balance = completed.Balance
+	return result, nil
 }

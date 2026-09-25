@@ -1,12 +1,15 @@
 package challenges
 
 import (
+	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/mataicurzon/cafe-contigo/internal/httpapi/participants"
 	"github.com/mataicurzon/cafe-contigo/internal/httpapi/response"
+	"github.com/mataicurzon/cafe-contigo/internal/service"
 )
 
 type Handler struct {
@@ -54,5 +57,27 @@ func (h *Handler) ListSessionChallenges(w http.ResponseWriter, r *http.Request) 
 }
 
 func (h *Handler) CompleteChallenge(w http.ResponseWriter, r *http.Request) {
-	response.WriteNotImplemented(w, "challenges.CompleteChallenge")
+	identity, ok := participants.IdentityFromContext(r.Context())
+	if !ok {
+		writeAPIError(w, http.StatusUnauthorized, "UNAUTHENTICATED", "Invalid participant token")
+		return
+	}
+	if h.service == nil {
+		h.writeError(w, errors.New("challenge service is not configured"))
+		return
+	}
+	var input struct {
+		Response json.RawMessage `json:"response"`
+	}
+	if !decodeJSON(w, r, &input) {
+		return
+	}
+	result, err := h.service.CompleteChallenge(r.Context(), service.CompleteChallengeInput{
+		Identity: identity, ChallengeID: chi.URLParam(r, "challengeID"), Response: input.Response,
+	})
+	if err != nil {
+		h.writeError(w, err)
+		return
+	}
+	response.WriteJSON(w, http.StatusCreated, result)
 }

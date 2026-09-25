@@ -25,6 +25,7 @@ type AdminChallengeService interface {
 type ChallengeService interface {
 	AdminChallengeService
 	ListChallenges(context.Context, service.AuthenticatedParticipant) ([]domain.ParticipantChallenge, error)
+	CompleteChallenge(context.Context, service.CompleteChallengeInput) (service.ChallengeCompletionResult, error)
 }
 
 func (h *Handler) listAdminChallenges(w http.ResponseWriter, r *http.Request) {
@@ -173,6 +174,8 @@ func (h *Handler) writeError(w http.ResponseWriter, err error) {
 		writeAPIError(w, http.StatusNotFound, "NOT_FOUND", "Challenge or session not found")
 	case errors.Is(err, service.ErrConflict):
 		writeAPIError(w, http.StatusConflict, "CONFLICT", err.Error())
+	case errors.Is(err, service.ErrRuleViolation):
+		writeAPIError(w, http.StatusUnprocessableEntity, "RULE_VIOLATION", err.Error())
 	default:
 		h.logger.Error("challenge operation failed", "error", err)
 		writeAPIError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Unable to process challenge request")

@@ -64,6 +64,20 @@ INSERT INTO challenge_completions (
 ) VALUES ($1, $2, $3, $4, $5)
 RETURNING *;
 
+-- name: LockChallengeForCompletion :one
+SELECT c.id, c.tenant_id, c.session_id, c.reward_amount, c.evidence_type,
+    c.repeat_policy, c.is_active, s.state AS session_state
+FROM challenges c
+JOIN sessions s ON s.id = c.session_id AND s.tenant_id = c.tenant_id
+WHERE c.tenant_id = $1 AND c.session_id = $2 AND c.id = $3
+FOR UPDATE OF c, s;
+
+-- name: HasAcceptedChallengeCompletion :one
+SELECT EXISTS (
+    SELECT 1 FROM challenge_completions
+    WHERE challenge_id = $1 AND participant_id = $2 AND status = 'ACCEPTED'
+);
+
 -- name: InsertChallengeReward :one
 INSERT INTO currency_ledger_entries (
     tenant_id, session_id, participant_id, amount, reason, challenge_completion_id
