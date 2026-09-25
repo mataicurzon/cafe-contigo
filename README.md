@@ -40,14 +40,17 @@ if the stack will be reachable by anyone else:
 ```dotenv
 APP_ENV=development
 ADMIN_TENANT_SLUG=home
-ADMIN_TENANT_NAME=Home Cafe
-ADMIN_PASSCODE=change-me-for-local-development
+ADMIN_TENANT_NAME="Home Cafe"
+ADMIN_PASSCODE=replace-with-a-private-local-passcode
 ```
 
 On first startup, the app creates the tenant configured by
 `ADMIN_TENANT_SLUG`, `ADMIN_TENANT_NAME`, and `ADMIN_PASSCODE`. The passcode is
 stored only as a bcrypt hash. Later restarts leave an existing tenant and its
-credential unchanged.
+credential unchanged: changing `ADMIN_PASSCODE` in the environment does **not**
+rotate a passcode already stored for that slug. The server still requires a
+nonblank value at startup. Use a fresh database for a new local tenant; passcode
+rotation for an existing tenant needs a separate supported operation.
 
 Run the complete local stack with:
 
@@ -56,6 +59,25 @@ docker compose up --build
 ```
 
 The app is then available at <http://localhost:3000>.
+
+For a direct Go server run, first load the ignored `.env` into the shell (the Go
+process does not read the file itself), start Postgres, and apply migrations:
+
+```sh
+set -a
+. ./.env
+set +a
+docker compose up -d db
+make migrate-up
+go run ./cmd/server
+```
+
+Open <http://localhost:3000/admin/login>, enter the configured tenant slug and
+passcode, create a draft cafe, open it, and follow its `/s/{publicSlug}` guest
+link. The public endpoint returns `id`, `publicSlug`, `name`, `description`, and
+`state`; an open cafe reports `"state":"OPEN"`. Return to the admin detail to
+close the cafe, then log out. This walkthrough assumes the tenant was created
+with the passcode you are entering on the first startup of this database.
 
 ## Admin authentication
 
@@ -112,13 +134,43 @@ credentials, planned times, and internal timestamps are never included.
 
 ## Verification
 
-Run the Go tests with:
+For a fresh, repeatable Milestone 1 check, run this from the repository root:
+
+```sh
+make verify-milestone-1
+```
+
+This requires a running Docker daemon, Make, Go, Node.js, and npm. The command starts
+a disposable `postgres:17-alpine` container on a random loopback port, migrates
+its empty database, runs the backend suite with `TEST_DATABASE_URL`, then runs
+`npm ci`, frontend lint, build, and UI tests. It stops and removes only its own
+container when finished; it does not touch the Compose database or its volume.
+The integration test starts the real app, verifies tenant bootstrap and hashed
+passcode storage, then uses HTTP and a browser-style cookie jar for login, draft
+creation, open, unauthenticated public lookup, close, logout, and rejected
+post-logout access. It also checks that the stored admin token is not plaintext.
+All credentials used by this command are disposable local test values.
+
+For routine checks without a disposable database, run:
 
 ```sh
 make test
+npm --prefix frontend ci
+npm --prefix frontend run lint
+npm --prefix frontend run build
+npm --prefix frontend run test
 ```
 
-To run the session API integration test against a migrated Postgres database:
+Without `TEST_DATABASE_URL`, the Postgres integration tests are skipped by
+`make test`. To run just the Milestone 1 flow against an already migrated test
+database:
+
+```sh
+TEST_DATABASE_URL='postgres://test_user:test_password@localhost:5432/test_db?sslmode=disable' \
+  go test ./internal/httpapi -run TestMilestoneOneWithPostgres -count=1
+```
+
+The separate session API integration test can be run the same way:
 
 ```sh
 TEST_DATABASE_URL='postgres://cafe_contigo:cafe_contigo@localhost:5432/cafe_contigo?sslmode=disable' \

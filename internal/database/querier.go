@@ -13,14 +13,19 @@ import (
 type Querier interface {
 	BootstrapTenant(ctx context.Context, arg BootstrapTenantParams) error
 	CreateAdminSession(ctx context.Context, arg CreateAdminSessionParams) error
+	CreateParticipant(ctx context.Context, arg CreateParticipantParams) (Participant, error)
 	CreateSession(ctx context.Context, arg CreateSessionParams) (Session, error)
 	DeleteAdminSession(ctx context.Context, tokenHash string) error
 	GetAdminCredentials(ctx context.Context, slug string) (GetAdminCredentialsRow, error)
 	GetAdminSession(ctx context.Context, tokenHash string) (GetAdminSessionRow, error)
+	GetParticipantBalance(ctx context.Context, arg GetParticipantBalanceParams) (int64, error)
+	GetParticipantByName(ctx context.Context, arg GetParticipantByNameParams) (Participant, error)
+	GetParticipantByTokenHash(ctx context.Context, arg GetParticipantByTokenHashParams) (Participant, error)
 	GetPublicSession(ctx context.Context, publicSlug string) (GetPublicSessionRow, error)
 	GetSession(ctx context.Context, arg GetSessionParams) (Session, error)
 	ListSessions(ctx context.Context, tenantID pgtype.UUID) ([]Session, error)
 	Ping(ctx context.Context) (int32, error)
+	RotateParticipantToken(ctx context.Context, arg RotateParticipantTokenParams) (Participant, error)
 	TransitionSession(ctx context.Context, arg TransitionSessionParams) (Session, error)
 	UpdateSession(ctx context.Context, arg UpdateSessionParams) (Session, error)
 }
