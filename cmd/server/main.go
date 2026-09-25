@@ -41,6 +41,7 @@ func main() {
 		AdminParticipants:  application.Participants,
 		Challenges:         application.Challenges,
 		Menu:               application.Menu,
+		Orders:             application.Orders,
 		SecureCookies:      cfg.SecureCookies(),
 	})
 
