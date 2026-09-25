@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/mataicurzon/cafe-contigo/internal/auth"
 	"github.com/mataicurzon/cafe-contigo/internal/database"
@@ -13,6 +14,7 @@ import (
 
 type databasePool interface {
 	database.DBTX
+	Begin(context.Context) (pgx.Tx, error)
 	Ping(context.Context) error
 	Close()
 }
@@ -26,6 +28,7 @@ type App struct {
 	AdminAuth    *service.AdminAuthService
 	Sessions     *service.SessionService
 	Participants *service.ParticipantService
+	Challenges   *service.ChallengeService
 	pool         databasePool
 }
 
@@ -50,7 +53,7 @@ func (a *App) open(ctx context.Context, opener poolOpener) error {
 	}
 
 	queries := database.New(pool)
-	databaseStore := store.Store{Queries: queries}
+	databaseStore := store.Store{Queries: queries, Beginner: pool}
 	passcodeHash, err := auth.HashPasscode(a.Config.AdminPasscode)
 	if err != nil {
 		pool.Close()
@@ -69,6 +72,7 @@ func (a *App) open(ctx context.Context, opener poolOpener) error {
 	a.AdminAuth = service.NewAdminAuthService(a.Store)
 	a.Sessions = service.NewSessionService(a.Store)
 	a.Participants = service.NewParticipantService(a.Store)
+	a.Challenges = service.NewChallengeService(a.Store)
 	a.pool = pool
 
 	return nil

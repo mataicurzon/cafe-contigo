@@ -20,6 +20,17 @@ type participantRepositoryStub struct {
 	balance int64
 }
 
+func (r *participantRepositoryStub) GetSession(_ context.Context, tenantID, sessionID string) (domain.Session, error) {
+	if tenantID != r.session.TenantID || sessionID != r.session.ID {
+		return domain.Session{}, store.ErrNotFound
+	}
+	return domain.Session{ID: sessionID}, nil
+}
+
+func (r *participantRepositoryStub) ListAdminParticipants(context.Context, string, string) ([]domain.ParticipantSummary, error) {
+	return []domain.ParticipantSummary{}, nil
+}
+
 func (r *participantRepositoryStub) GetParticipantJoinSession(_ context.Context, slug string) (store.ParticipantSession, error) {
 	if slug != "cafe-night" {
 		return store.ParticipantSession{}, store.ErrNotFound

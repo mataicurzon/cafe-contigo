@@ -31,7 +31,7 @@ function StateBadge({ state }: { state: SessionState }) {
   return <span className={`state-badge state-badge--${state.toLowerCase()}`}>{state.toLowerCase()}</span>
 }
 
-function Notice({ children }: { children: ReactNode }) {
+export function Notice({ children }: { children: ReactNode }) {
   return <p className="form-notice" role="alert">{children}</p>
 }
 
@@ -39,7 +39,7 @@ function Brand() {
   return <Link to="/" className="admin-brand"><span className="admin-brand-mark" aria-hidden="true">☕</span><span>Cafe Contigo</span></Link>
 }
 
-function AdminLayout({ children }: { children: ReactNode }) {
+export function AdminLayout({ children }: { children: ReactNode }) {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const [logoutError, setLogoutError] = useState('')
@@ -65,11 +65,11 @@ function AdminLayout({ children }: { children: ReactNode }) {
   </div>
 }
 
-function Loading({ label }: { label: string }) {
+export function Loading({ label }: { label: string }) {
   return <div className="loading-panel" role="status"><span className="loading-dot" aria-hidden="true" />{label}</div>
 }
 
-function LoadError({ error, retry }: { error: unknown; retry: () => void }) {
+export function LoadError({ error, retry }: { error: unknown; retry: () => void }) {
   if (isUnauthorized(error)) return <Loading label="Returning to sign in…" />
   return <div className="empty-panel"><h2>We couldn't load this page.</h2><p>{errorMessage(error)}</p><Button variant="secondary" onPress={retry}>Try again</Button></div>
 }
@@ -223,6 +223,7 @@ function SessionDetailScreen({ sessionId }: { sessionId: string }) {
     <Link to="/admin/sessions" className="back-link">← All sessions</Link>
     <div className="page-heading detail-heading"><div><div className="title-with-state"><h1>{current.name}</h1><StateBadge state={current.state} /></div><p>{current.description || 'Add a few words about this gathering.'}</p></div>{action && <Button variant={action === 'open' ? 'primary' : 'secondary'} size="lg" onPress={() => transition.mutate(action)} isDisabled={transition.isPending}>{transition.isPending ? 'Updating…' : action === 'open' ? current.state === 'CLOSED' ? 'Reopen session' : 'Open session' : 'Close session'}</Button>}</div>
     {transition.isError && <Notice>{errorMessage(transition.error)}</Notice>}
+    <nav className="session-tools" aria-label="Session tools"><Link to="/admin/sessions/$sessionId/challenges" params={{ sessionId }}>Manage challenges →</Link><Link to="/admin/sessions/$sessionId/participants" params={{ sessionId }}>View participants →</Link></nav>
     <div className="detail-layout"><section className="form-card" aria-labelledby="details-title"><p className="eyebrow">Session setup</p><h2 id="details-title">Details</h2><p className="subtle-copy">Changes to the public slug will also change the guest link.</p><form className="admin-form" onSubmit={submit}>
       <label className="field"><span>Session name</span><input value={displayedFields.name} onChange={(e) => setFields({ ...displayedFields, name: e.target.value })} /></label>
       <label className="field"><span>Public link slug</span><div className="slug-input"><span>/s/</span><input value={displayedFields.publicSlug} onChange={(e) => setFields({ ...displayedFields, publicSlug: e.target.value })} autoCapitalize="none" spellCheck={false} /></div></label>

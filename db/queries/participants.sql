@@ -32,3 +32,21 @@ RETURNING *;
 SELECT COALESCE(SUM(amount), 0)::bigint AS balance
 FROM currency_ledger_entries
 WHERE tenant_id = $1 AND session_id = $2 AND participant_id = $3;
+
+-- name: ListAdminParticipants :many
+SELECT p.id, p.display_name, p.joined_at, p.last_seen_at,
+    COALESCE(ledger.balance, 0)::bigint AS balance,
+    COALESCE(completions.challenge_completion_count, 0)::bigint AS challenge_completion_count,
+    0::bigint AS order_count
+FROM participants p
+LEFT JOIN LATERAL (
+    SELECT SUM(amount) AS balance FROM currency_ledger_entries
+    WHERE tenant_id = p.tenant_id AND session_id = p.session_id AND participant_id = p.id
+) ledger ON true
+LEFT JOIN LATERAL (
+    SELECT count(*) AS challenge_completion_count FROM challenge_completions
+    WHERE tenant_id = p.tenant_id AND session_id = p.session_id
+        AND participant_id = p.id AND status = 'ACCEPTED'
+) completions ON true
+WHERE p.tenant_id = $1 AND p.session_id = $2
+ORDER BY p.joined_at, p.id;

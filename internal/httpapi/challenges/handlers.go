@@ -1,15 +1,28 @@
 package challenges
 
 import (
+	"encoding/json"
+	"errors"
+	"log/slog"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/mataicurzon/cafe-contigo/internal/httpapi/participants"
 	"github.com/mataicurzon/cafe-contigo/internal/httpapi/response"
+	"github.com/mataicurzon/cafe-contigo/internal/service"
 )
 
-type Handler struct{}
+type Handler struct {
+	service ChallengeService
+	logger  *slog.Logger
+}
 
-func NewHandler() *Handler { return &Handler{} }
+func NewHandler(service ChallengeService, logger *slog.Logger) *Handler {
+	if logger == nil {
+		logger = slog.Default()
+	}
+	return &Handler{service: service, logger: logger}
+}
 
 func (h *Handler) RegisterParticipantRoutes(r chi.Router) {
 	r.Get("/challenges", h.ListSessionChallenges)
@@ -17,32 +30,54 @@ func (h *Handler) RegisterParticipantRoutes(r chi.Router) {
 }
 
 func (h *Handler) RegisterAdminRoutes(r chi.Router) {
-	r.Get("/sessions/{sessionID}/challenges", h.ListAdminChallenges)
-	r.Post("/sessions/{sessionID}/challenges", h.CreateAdminChallenge)
-	r.Patch("/sessions/{sessionID}/challenges/{challengeID}", h.UpdateAdminChallenge)
-	r.Delete("/sessions/{sessionID}/challenges/{challengeID}", h.DeleteAdminChallenge)
+	r.Get("/sessions/{sessionID}/challenges", h.listAdminChallenges)
+	r.Post("/sessions/{sessionID}/challenges", h.createAdminChallenge)
+	r.Patch("/sessions/{sessionID}/challenges/{challengeID}", h.updateAdminChallenge)
+	r.Delete("/sessions/{sessionID}/challenges/{challengeID}", h.deleteAdminChallenge)
 }
 
 func (h *Handler) ListSessionChallenges(w http.ResponseWriter, r *http.Request) {
-	response.WriteNotImplemented(w, "challenges.ListSessionChallenges")
+	identity, ok := participants.IdentityFromContext(r.Context())
+	if !ok {
+		writeAPIError(w, http.StatusUnauthorized, "UNAUTHENTICATED", "Invalid participant token")
+		return
+	}
+	if h.service == nil {
+		h.logger.Error("participant challenges failed", "error", "challenge service is not configured")
+		writeAPIError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Unable to load challenges")
+		return
+	}
+	result, err := h.service.ListChallenges(r.Context(), identity)
+	if err != nil {
+		h.logger.Error("participant challenges failed", "error", err)
+		writeAPIError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Unable to load challenges")
+		return
+	}
+	response.WriteJSON(w, http.StatusOK, result)
 }
 
 func (h *Handler) CompleteChallenge(w http.ResponseWriter, r *http.Request) {
-	response.WriteNotImplemented(w, "challenges.CompleteChallenge")
-}
-
-func (h *Handler) ListAdminChallenges(w http.ResponseWriter, r *http.Request) {
-	response.WriteNotImplemented(w, "challenges.ListAdminChallenges")
-}
-
-func (h *Handler) CreateAdminChallenge(w http.ResponseWriter, r *http.Request) {
-	response.WriteNotImplemented(w, "challenges.CreateAdminChallenge")
-}
-
-func (h *Handler) UpdateAdminChallenge(w http.ResponseWriter, r *http.Request) {
-	response.WriteNotImplemented(w, "challenges.UpdateAdminChallenge")
-}
-
-func (h *Handler) DeleteAdminChallenge(w http.ResponseWriter, r *http.Request) {
-	response.WriteNotImplemented(w, "challenges.DeleteAdminChallenge")
+	identity, ok := participants.IdentityFromContext(r.Context())
+	if !ok {
+		writeAPIError(w, http.StatusUnauthorized, "UNAUTHENTICATED", "Invalid participant token")
+		return
+	}
+	if h.service == nil {
+		h.writeError(w, errors.New("challenge service is not configured"))
+		return
+	}
+	var input struct {
+		Response json.RawMessage `json:"response"`
+	}
+	if !decodeJSON(w, r, &input) {
+		return
+	}
+	result, err := h.service.CompleteChallenge(r.Context(), service.CompleteChallengeInput{
+		Identity: identity, ChallengeID: chi.URLParam(r, "challengeID"), Response: input.Response,
+	})
+	if err != nil {
+		h.writeError(w, err)
+		return
+	}
+	response.WriteJSON(w, http.StatusCreated, result)
 }

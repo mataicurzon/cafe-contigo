@@ -55,6 +55,10 @@ func (p *testPool) QueryRow(context.Context, string, ...any) pgx.Row {
 	return nil
 }
 
+func (p *testPool) Begin(context.Context) (pgx.Tx, error) {
+	return nil, errTestPool
+}
+
 func (p *testPool) Ping(context.Context) error {
 	return p.pingErr
 }

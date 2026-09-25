@@ -4,7 +4,7 @@ import { createMemoryHistory, RouterProvider } from '@tanstack/react-router'
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createAppRouter } from './routeTree'
-import type { Session } from './api'
+import type { Challenge, Session } from './api'
 
 const draft: Session = {
   id: '11111111-1111-1111-1111-111111111111', name: 'Sunday Cafe', description: 'Coffee with friends',
@@ -125,6 +125,121 @@ describe('admin workflow', () => {
     expect(await within(heading.closest('section')!).findByRole('button', { name: 'Join this cafe' })).toBeInTheDocument()
     expect(screen.getByLabelText('Your name')).toBeInTheDocument()
     expect(requests[0].path).toBe('/api/public/sessions/sunday-cafe')
+  })
+})
+
+describe('admin challenges', () => {
+  const challenge: Challenge = {
+    id: '22222222-2222-2222-2222-222222222222', title: 'Say hello', description: 'Meet another guest',
+    rewardAmount: 5, evidenceType: 'NONE', repeatPolicy: 'ONCE_PER_PARTICIPANT', sortOrder: 0,
+    isActive: true, createdAt: '2026-09-25T00:00:00Z', updatedAt: '2026-09-25T00:00:00Z',
+  }
+  const path = `/api/admin/sessions/${draft.id}/challenges`
+
+  it('creates, edits, and deactivates a challenge without deleting history', async () => {
+    const user = userEvent.setup()
+    let list: Challenge[] = []
+    reply = (requestPath, method, body) => {
+      if (requestPath === path && method === 'GET') return { body: list }
+      if (requestPath === path && method === 'POST') {
+        list = [{ ...challenge, ...(body as object) }]
+        return { status: 201, body: list[0] }
+      }
+      if (requestPath === `${path}/${challenge.id}` && method === 'PATCH') {
+        list = [{ ...list[0], ...(body as object) }]
+        return { body: list[0] }
+      }
+      return { status: 404 }
+    }
+    page(`/admin/sessions/${draft.id}/challenges`)
+    expect(await screen.findByText('No challenges yet.')).toBeInTheDocument()
+    await user.type(screen.getByLabelText('Title *'), 'Say hello')
+    await user.clear(screen.getByLabelText('Reward points *'))
+    await user.type(screen.getByLabelText('Reward points *'), '5')
+    await user.click(screen.getByRole('button', { name: 'Create challenge' }))
+    expect(await screen.findByRole('heading', { name: 'Say hello' })).toBeInTheDocument()
+    expect(screen.getByText('5 points')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Edit' }))
+    expect(screen.getByRole('heading', { name: 'Edit challenge' })).toBeInTheDocument()
+    await user.clear(screen.getByLabelText('Reward points *'))
+    await user.type(screen.getByLabelText('Reward points *'), '8')
+    await user.selectOptions(screen.getByLabelText('Response required'), 'TEXT')
+    await user.click(screen.getByRole('button', { name: 'Save challenge' }))
+    expect(await screen.findByText('8 points')).toBeInTheDocument()
+    expect(within(screen.getByRole('article')).getByText('Text response')).toBeInTheDocument()
+    expect(requests.filter((request) => request.method === 'PATCH')[0].body).toEqual({
+      title: 'Say hello', description: '', rewardAmount: 8, evidenceType: 'TEXT',
+      repeatPolicy: 'ONCE_PER_PARTICIPANT', sortOrder: 0, isActive: true,
+    })
+    await user.click(screen.getByRole('button', { name: 'Deactivate' }))
+    expect(await screen.findByText('Inactive')).toBeInTheDocument()
+    expect(requests.filter((request) => request.method === 'DELETE')).toHaveLength(0)
+    expect(requests.filter((request) => request.method === 'PATCH').at(-1)?.body).toEqual({ isActive: false })
+  })
+
+  it('validates fields and shows API errors', async () => {
+    const user = userEvent.setup()
+    reply = (requestPath, method) => requestPath === path && method === 'GET' ? { body: [] }
+      : { status: 422, body: { error: { message: 'Challenge could not be saved' } } }
+    page(`/admin/sessions/${draft.id}/challenges`)
+    await screen.findByText('No challenges yet.')
+    await user.click(screen.getByRole('button', { name: 'Create challenge' }))
+    expect(screen.getByRole('alert')).toHaveTextContent('Add a challenge title')
+    expect(requests.filter((request) => request.method === 'POST')).toHaveLength(0)
+    await user.type(screen.getByLabelText('Title *'), 'Say hello')
+    await user.clear(screen.getByLabelText('Reward points *'))
+    await user.type(screen.getByLabelText('Reward points *'), '-1')
+    await user.click(screen.getByRole('button', { name: 'Create challenge' }))
+    expect(screen.getByRole('alert')).toHaveTextContent('non-negative whole number')
+    expect(requests.filter((request) => request.method === 'POST')).toHaveLength(0)
+    await user.clear(screen.getByLabelText('Reward points *'))
+    await user.type(screen.getByLabelText('Reward points *'), '5')
+    await user.click(screen.getByRole('button', { name: 'Create challenge' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Challenge could not be saved')
+  })
+})
+
+describe('admin participants', () => {
+  const path = `/api/admin/sessions/${draft.id}/participants`
+  const guest = {
+    id: '33333333-3333-3333-3333-333333333333', displayName: 'Alex Doe', balance: 0,
+    challengeCompletionCount: 0, orderCount: 0,
+    joinedAt: '2026-09-25T00:00:00Z', lastSeenAt: '2026-09-25T01:00:00Z',
+  }
+
+  it('shows zero activity, refreshes rewards, and reloads the latest summary', async () => {
+    const user = userEvent.setup()
+    let current = guest
+    reply = (requestPath) => requestPath === path ? { body: [current] } : { status: 404 }
+    page(`/admin/sessions/${draft.id}/participants`)
+    const card = await screen.findByRole('heading', { name: 'Alex Doe' })
+    expect(within(card.closest('article')!).getByText('Balance').nextElementSibling).toHaveTextContent('0')
+    expect(within(card.closest('article')!).getByText('Challenges completed').nextElementSibling).toHaveTextContent('0')
+    current = { ...guest, balance: 5, challengeCompletionCount: 1 }
+    await user.click(screen.getByRole('button', { name: 'Refresh' }))
+    await waitFor(() => expect(within(screen.getByText('Balance').closest('div')!).getByText('5')).toBeInTheDocument())
+    expect(within(screen.getByText('Challenges completed').closest('div')!).getByText('1')).toBeInTheDocument()
+    cleanup()
+    page(`/admin/sessions/${draft.id}/participants`)
+    const balanceLabel = await screen.findByText('Balance')
+    expect(within(balanceLabel.closest('div')!).getByText('5')).toBeInTheDocument()
+    expect(requests.filter((request) => request.path === path)).toHaveLength(3)
+  })
+
+  it('shows empty, service error, and expired admin states', async () => {
+    reply = (requestPath) => requestPath === path ? { body: [] } : { status: 404 }
+    page(`/admin/sessions/${draft.id}/participants`)
+    expect(await screen.findByRole('heading', { name: 'No participants yet' })).toBeInTheDocument()
+    cleanup()
+    reply = () => ({ status: 500, body: { error: { message: 'Service unavailable' } } })
+    page(`/admin/sessions/${draft.id}/participants`)
+    expect(await screen.findByText('Service unavailable')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: '← Session details' })).toBeInTheDocument()
+    cleanup()
+    reply = () => ({ status: 401, body: { error: { message: 'Invalid session' } } })
+    page(`/admin/sessions/${draft.id}/participants`)
+    expect(await screen.findByRole('heading', { name: 'Host sign in' })).toBeInTheDocument()
   })
 })
 

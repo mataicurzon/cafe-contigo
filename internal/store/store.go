@@ -3,12 +3,18 @@ package store
 import (
 	"context"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/mataicurzon/cafe-contigo/internal/database"
 )
 
+type TxBeginner interface {
+	Begin(context.Context) (pgx.Tx, error)
+}
+
 // Store owns the generated database queries used by repositories.
 type Store struct {
-	Queries *database.Queries
+	Queries  *database.Queries
+	Beginner TxBeginner
 }
 
 type BootstrapTenantInput struct {

@@ -36,6 +36,39 @@ export type SessionFields = {
   endsAt: string | null
 }
 
+export type Challenge = {
+  id: string
+  title: string
+  description: string
+  rewardAmount: number
+  evidenceType: 'NONE' | 'TEXT'
+  repeatPolicy: 'ONCE_PER_PARTICIPANT' | 'REPEATABLE'
+  sortOrder: number
+  isActive: boolean
+  createdAt: string
+  updatedAt: string
+}
+
+export type ChallengeFields = Pick<Challenge, 'title' | 'description' | 'rewardAmount' | 'evidenceType' | 'repeatPolicy' | 'sortOrder' | 'isActive'>
+
+export type ParticipantChallenge = Pick<Challenge, 'id' | 'title' | 'description' | 'rewardAmount' | 'evidenceType' | 'repeatPolicy'> & { completed: boolean }
+
+export type ChallengeCompletion = {
+  completion: { id: string; completedAt: string }
+  ledgerEntry: { id: string; amount: number } | null
+  balance: number
+}
+
+export type ParticipantSummary = {
+  id: string
+  displayName: string
+  balance: number
+  challengeCompletionCount: number
+  orderCount: number
+  joinedAt: string
+  lastSeenAt: string
+}
+
 export class ApiError extends Error {
   status: number
 
@@ -82,6 +115,14 @@ export const api = {
   ),
   openSession: (id: string) => request<Session>(`/api/admin/sessions/${encodeURIComponent(id)}/open`, { method: 'POST' }),
   closeSession: (id: string) => request<Session>(`/api/admin/sessions/${encodeURIComponent(id)}/close`, { method: 'POST' }),
+  listAdminChallenges: (sessionID: string) => request<Challenge[]>(`/api/admin/sessions/${encodeURIComponent(sessionID)}/challenges`),
+  listAdminParticipants: (sessionID: string) => request<ParticipantSummary[]>(`/api/admin/sessions/${encodeURIComponent(sessionID)}/participants`),
+  createAdminChallenge: (sessionID: string, fields: ChallengeFields) => request<Challenge>(
+    `/api/admin/sessions/${encodeURIComponent(sessionID)}/challenges`, { method: 'POST', body: JSON.stringify(fields) },
+  ),
+  updateAdminChallenge: (sessionID: string, challengeID: string, fields: Partial<ChallengeFields>) => request<Challenge>(
+    `/api/admin/sessions/${encodeURIComponent(sessionID)}/challenges/${encodeURIComponent(challengeID)}`, { method: 'PATCH', body: JSON.stringify(fields) },
+  ),
   getPublicSession: (slug: string) => request<PublicSession>(`/api/public/sessions/${encodeURIComponent(slug)}`),
   joinParticipant: (slug: string, displayName: string) => request<JoinParticipantResult>(
     `/api/public/sessions/${encodeURIComponent(slug)}/participants`,
@@ -89,6 +130,13 @@ export const api = {
   ),
   getParticipantContext: (sessionID: string) => request<ParticipantContext>(
     `/api/sessions/${encodeURIComponent(sessionID)}/me`,
+  ),
+  listParticipantChallenges: (sessionID: string) => request<ParticipantChallenge[]>(
+    `/api/sessions/${encodeURIComponent(sessionID)}/challenges`,
+  ),
+  completeChallenge: (sessionID: string, challengeID: string, response: { text?: string }) => request<ChallengeCompletion>(
+    `/api/sessions/${encodeURIComponent(sessionID)}/challenges/${encodeURIComponent(challengeID)}/completions`,
+    { method: 'POST', body: JSON.stringify({ response }) },
   ),
 }
 

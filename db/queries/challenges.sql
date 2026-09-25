@@ -1,0 +1,85 @@
+-- name: ListAdminChallenges :many
+SELECT * FROM challenges
+WHERE tenant_id = $1 AND session_id = $2
+ORDER BY sort_order, created_at, id;
+
+-- name: CreateChallenge :one
+INSERT INTO challenges (
+    tenant_id, session_id, title, description, reward_amount,
+    evidence_type, repeat_policy, sort_order, is_active
+)
+SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9 FROM sessions
+WHERE tenant_id = $1 AND id = $2
+RETURNING *;
+
+-- name: GetChallenge :one
+SELECT * FROM challenges
+WHERE tenant_id = $1 AND session_id = $2 AND id = $3;
+
+-- name: UpdateChallenge :one
+UPDATE challenges SET
+    title = COALESCE(sqlc.narg(title)::text, title),
+    description = COALESCE(sqlc.narg(description)::text, description),
+    reward_amount = COALESCE(sqlc.narg(reward_amount)::integer, reward_amount),
+    evidence_type = COALESCE(sqlc.narg(evidence_type)::text, evidence_type),
+    repeat_policy = COALESCE(sqlc.narg(repeat_policy)::text, repeat_policy),
+    sort_order = COALESCE(sqlc.narg(sort_order)::integer, sort_order),
+    is_active = COALESCE(sqlc.narg(is_active)::boolean, is_active),
+    updated_at = statement_timestamp()
+WHERE tenant_id = sqlc.arg(tenant_id) AND session_id = sqlc.arg(session_id) AND id = sqlc.arg(id)
+RETURNING *;
+
+-- name: DeleteUnusedChallenge :execrows
+DELETE FROM challenges AS c
+WHERE c.tenant_id = $1 AND c.session_id = $2 AND c.id = $3
+    AND NOT EXISTS (
+        SELECT 1 FROM challenge_completions WHERE challenge_id = $3
+    );
+
+-- name: DeactivateChallenge :one
+UPDATE challenges SET is_active = false, updated_at = statement_timestamp()
+WHERE tenant_id = $1 AND session_id = $2 AND id = $3
+RETURNING *;
+
+-- name: ListParticipantChallenges :many
+SELECT c.id, c.title, c.description, c.reward_amount, c.evidence_type,
+    c.repeat_policy, c.sort_order, c.is_active,
+    EXISTS (
+        SELECT 1 FROM challenge_completions cc
+        WHERE cc.challenge_id = c.id AND cc.participant_id = $3
+            AND cc.status = 'ACCEPTED'
+    ) AS completed
+FROM challenges c
+WHERE c.tenant_id = $1 AND c.session_id = $2 AND c.is_active
+ORDER BY c.sort_order, c.created_at, c.id;
+
+-- name: CountAcceptedChallengesByParticipant :one
+SELECT count(*)::bigint FROM challenge_completions
+WHERE tenant_id = $1 AND session_id = $2 AND participant_id = $3
+    AND status = 'ACCEPTED';
+
+-- name: InsertChallengeCompletion :one
+INSERT INTO challenge_completions (
+    tenant_id, session_id, challenge_id, participant_id, response
+) VALUES ($1, $2, $3, $4, $5)
+RETURNING *;
+
+-- name: LockChallengeForCompletion :one
+SELECT c.id, c.tenant_id, c.session_id, c.reward_amount, c.evidence_type,
+    c.repeat_policy, c.is_active, s.state AS session_state
+FROM challenges c
+JOIN sessions s ON s.id = c.session_id AND s.tenant_id = c.tenant_id
+WHERE c.tenant_id = $1 AND c.session_id = $2 AND c.id = $3
+FOR UPDATE OF c, s;
+
+-- name: HasAcceptedChallengeCompletion :one
+SELECT EXISTS (
+    SELECT 1 FROM challenge_completions
+    WHERE challenge_id = $1 AND participant_id = $2 AND status = 'ACCEPTED'
+);
+
+-- name: InsertChallengeReward :one
+INSERT INTO currency_ledger_entries (
+    tenant_id, session_id, participant_id, amount, reason, challenge_completion_id
+) VALUES ($1, $2, $3, $4, 'CHALLENGE_REWARD', $5)
+RETURNING *;
