@@ -24,6 +24,7 @@ type App struct {
 	Config    Config
 	Store     *store.Store
 	AdminAuth *service.AdminAuthService
+	Sessions  *service.SessionService
 	pool      databasePool
 }
 
@@ -65,6 +66,7 @@ func (a *App) open(ctx context.Context, opener poolOpener) error {
 
 	a.Store = &databaseStore
 	a.AdminAuth = service.NewAdminAuthService(a.Store)
+	a.Sessions = service.NewSessionService(a.Store)
 	a.pool = pool
 
 	return nil

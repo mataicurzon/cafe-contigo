@@ -118,6 +118,9 @@ func TestAppOpen(t *testing.T) {
 				t.Fatalf("Store initialized = %t, want %t", app.Store != nil, test.wantStore)
 			}
 			if test.wantStore {
+				if app.Sessions == nil {
+					t.Fatal("session service was not initialized")
+				}
 				if app.AdminAuth == nil {
 					t.Fatal("admin authentication service was not initialized")
 				}
