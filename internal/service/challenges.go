@@ -11,6 +11,7 @@ import (
 
 type ChallengeRepository interface {
 	GetSession(context.Context, string, string) (domain.Session, error)
+	ListParticipantChallenges(context.Context, string, string, string) ([]domain.ParticipantChallenge, error)
 	ListAdminChallenges(context.Context, string, string) ([]domain.Challenge, error)
 	CreateChallenge(context.Context, string, string, domain.Challenge) (domain.Challenge, error)
 	GetChallenge(context.Context, string, string, string) (domain.Challenge, error)
@@ -157,19 +158,18 @@ func challengeError(err error) error {
 	return err
 }
 
-type ListChallengesInput struct {
-	SessionID     string
-	ParticipantID string
-}
-
 type CompleteChallengeInput struct {
 	SessionID     string
 	ChallengeID   string
 	ParticipantID string
 }
 
-func (s *ChallengeService) ListChallenges(ctx context.Context, in ListChallengesInput) error {
-	return ErrNotImplemented
+func (s *ChallengeService) ListChallenges(ctx context.Context, identity AuthenticatedParticipant) ([]domain.ParticipantChallenge, error) {
+	result, err := s.repository.ListParticipantChallenges(ctx, identity.TenantID, identity.SessionID, identity.ParticipantID)
+	if result == nil {
+		result = []domain.ParticipantChallenge{}
+	}
+	return result, err
 }
 
 func (s *ChallengeService) CompleteChallenge(ctx context.Context, in CompleteChallengeInput) error {

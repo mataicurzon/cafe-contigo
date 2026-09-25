@@ -22,6 +22,11 @@ type AdminChallengeService interface {
 	DeleteAdminChallenge(context.Context, string, string, string) (*domain.Challenge, error)
 }
 
+type ChallengeService interface {
+	AdminChallengeService
+	ListChallenges(context.Context, service.AuthenticatedParticipant) ([]domain.ParticipantChallenge, error)
+}
+
 func (h *Handler) listAdminChallenges(w http.ResponseWriter, r *http.Request) {
 	tenantID, ok := h.tenantID(w, r)
 	if !ok {

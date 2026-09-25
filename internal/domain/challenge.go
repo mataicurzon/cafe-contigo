@@ -41,3 +41,13 @@ type ChallengeChanges struct {
 	SortOrder    *int32
 	IsActive     *bool
 }
+
+type ParticipantChallenge struct {
+	ID           string       `json:"id"`
+	Title        string       `json:"title"`
+	Description  string       `json:"description"`
+	RewardAmount int32        `json:"rewardAmount"`
+	EvidenceType EvidenceType `json:"evidenceType"`
+	RepeatPolicy RepeatPolicy `json:"repeatPolicy"`
+	Completed    bool         `json:"completed"`
+}

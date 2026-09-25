@@ -5,15 +5,16 @@ import (
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/mataicurzon/cafe-contigo/internal/httpapi/participants"
 	"github.com/mataicurzon/cafe-contigo/internal/httpapi/response"
 )
 
 type Handler struct {
-	service AdminChallengeService
+	service ChallengeService
 	logger  *slog.Logger
 }
 
-func NewHandler(service AdminChallengeService, logger *slog.Logger) *Handler {
+func NewHandler(service ChallengeService, logger *slog.Logger) *Handler {
 	if logger == nil {
 		logger = slog.Default()
 	}
@@ -33,7 +34,23 @@ func (h *Handler) RegisterAdminRoutes(r chi.Router) {
 }
 
 func (h *Handler) ListSessionChallenges(w http.ResponseWriter, r *http.Request) {
-	response.WriteNotImplemented(w, "challenges.ListSessionChallenges")
+	identity, ok := participants.IdentityFromContext(r.Context())
+	if !ok {
+		writeAPIError(w, http.StatusUnauthorized, "UNAUTHENTICATED", "Invalid participant token")
+		return
+	}
+	if h.service == nil {
+		h.logger.Error("participant challenges failed", "error", "challenge service is not configured")
+		writeAPIError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Unable to load challenges")
+		return
+	}
+	result, err := h.service.ListChallenges(r.Context(), identity)
+	if err != nil {
+		h.logger.Error("participant challenges failed", "error", err)
+		writeAPIError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Unable to load challenges")
+		return
+	}
+	response.WriteJSON(w, http.StatusOK, result)
 }
 
 func (h *Handler) CompleteChallenge(w http.ResponseWriter, r *http.Request) {

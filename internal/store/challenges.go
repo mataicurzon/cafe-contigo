@@ -27,6 +27,32 @@ func (s *Store) ListAdminChallenges(ctx context.Context, tenantID, sessionID str
 	return result, nil
 }
 
+func (s *Store) ListParticipantChallenges(ctx context.Context, tenantID, sessionID, participantID string) ([]domain.ParticipantChallenge, error) {
+	tenant, session, err := sessionIDs(tenantID, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	participant, err := sessionUUID(participantID)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.Queries.ListParticipantChallenges(ctx, database.ListParticipantChallengesParams{
+		TenantID: tenant, SessionID: session, ParticipantID: participant,
+	})
+	if err != nil {
+		return nil, err
+	}
+	result := make([]domain.ParticipantChallenge, 0, len(rows))
+	for _, row := range rows {
+		result = append(result, domain.ParticipantChallenge{
+			ID: row.ID.String(), Title: row.Title, Description: row.Description,
+			RewardAmount: row.RewardAmount, EvidenceType: domain.EvidenceType(row.EvidenceType),
+			RepeatPolicy: domain.RepeatPolicy(row.RepeatPolicy), Completed: row.Completed,
+		})
+	}
+	return result, nil
+}
+
 func (s *Store) CreateChallenge(ctx context.Context, tenantID, sessionID string, challenge domain.Challenge) (domain.Challenge, error) {
 	tenant, session, err := sessionIDs(tenantID, sessionID)
 	if err != nil {
