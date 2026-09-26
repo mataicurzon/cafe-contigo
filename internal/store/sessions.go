@@ -145,7 +145,7 @@ func sessionText(value *string) pgtype.Text {
 	return pgtype.Text{String: *value, Valid: true}
 }
 
-func sessionTime(value pgtype.Timestamptz) *time.Time {
+func nullableTime(value pgtype.Timestamptz) *time.Time {
 	if !value.Valid {
 		return nil
 	}
@@ -156,7 +156,7 @@ func sessionTime(value pgtype.Timestamptz) *time.Time {
 func sessionFromRow(row database.Session) domain.Session {
 	return domain.Session{
 		ID: row.ID.String(), Name: row.Name, Description: row.Description, PublicSlug: row.PublicSlug, State: domain.SessionState(row.State),
-		StartsAt: sessionTime(row.StartsAt), EndsAt: sessionTime(row.EndsAt), OpenedAt: sessionTime(row.OpenedAt), ClosedAt: sessionTime(row.ClosedAt),
+		StartsAt: nullableTime(row.StartsAt), EndsAt: nullableTime(row.EndsAt), OpenedAt: nullableTime(row.OpenedAt), ClosedAt: nullableTime(row.ClosedAt),
 		CreatedAt: row.CreatedAt.Time.UTC(), UpdatedAt: row.UpdatedAt.Time.UTC(),
 	}
 }

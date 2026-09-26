@@ -16,6 +16,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/mataicurzon/cafe-contigo/internal/database"
+	"github.com/mataicurzon/cafe-contigo/internal/domain"
 	"github.com/mataicurzon/cafe-contigo/internal/httpapi"
 	"github.com/mataicurzon/cafe-contigo/internal/service"
 	"github.com/mataicurzon/cafe-contigo/internal/store"
@@ -175,7 +176,10 @@ func TestParticipantOrderReadsWithPostgres(t *testing.T) {
 	if w := request("GET", "/api/sessions/"+sessionID+"/me", "", alexCookie); w.Code != 200 || !strings.Contains(w.Body.String(), `"activeOrderCount":2`) {
 		t.Fatalf("context before terminal status=%d body=%s", w.Code, w.Body)
 	}
-	if _, err := pool.Exec(ctx, `UPDATE orders SET status = 'SERVED' WHERE id = $1`, firstID); err != nil {
+	if _, err := repo.TransitionOrderStatus(ctx, tenantID, sessionID, firstID, domain.OrderStatusPlaced, domain.OrderStatusInProgress); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.TransitionOrderStatus(ctx, tenantID, sessionID, firstID, domain.OrderStatusInProgress, domain.OrderStatusReady); err != nil {
 		t.Fatal(err)
 	}
 	if got := decode(request("GET", read+"?active=true", "", alexCookie)); len(got) != 1 || got[0].ID != secondID {

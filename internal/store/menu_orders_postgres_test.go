@@ -235,8 +235,10 @@ func TestMenuOrderPersistenceWithPostgres(t *testing.T) {
 		tenantA, sessionA, order.ID, free.ID); err == nil {
 		t.Fatal("non-object customizations inserted")
 	}
-	if _, err := pool.Exec(ctx, `UPDATE orders SET status = 'UNKNOWN' WHERE id = $1`, order.ID); err == nil {
-		t.Fatal("invalid order status accepted")
+	for _, invalidStatus := range []string{"UNKNOWN", "SERVED"} {
+		if _, err := pool.Exec(ctx, `UPDATE orders SET status = $1 WHERE id = $2`, invalidStatus, order.ID); err == nil {
+			t.Fatalf("invalid order status %q accepted", invalidStatus)
+		}
 	}
 	if own, err := repository.ListParticipantOrders(ctx, tenantA, sessionA, participantA, true); err != nil || len(own) != 2 {
 		t.Fatalf("active participant orders = %+v, %v", own, err)
@@ -247,7 +249,10 @@ func TestMenuOrderPersistenceWithPostgres(t *testing.T) {
 	if queue, err := repository.ListActiveSessionOrders(ctx, tenantA, sessionA); err != nil || len(queue) != 2 || queue[0].QueuePosition != 1 {
 		t.Fatalf("active queue = %+v, %v", queue, err)
 	}
-	if _, err := pool.Exec(ctx, `UPDATE orders SET status = 'SERVED' WHERE id = $1`, order.ID); err != nil {
+	if _, err := repository.TransitionOrderStatus(ctx, tenantA, sessionA, order.ID, domain.OrderStatusPlaced, domain.OrderStatusInProgress); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repository.TransitionOrderStatus(ctx, tenantA, sessionA, order.ID, domain.OrderStatusInProgress, domain.OrderStatusReady); err != nil {
 		t.Fatal(err)
 	}
 	if active, err := repository.ListParticipantOrders(ctx, tenantA, sessionA, participantA, true); err != nil || len(active) != 1 {

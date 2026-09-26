@@ -10,6 +10,8 @@ import (
 	"github.com/mataicurzon/cafe-contigo/internal/domain"
 )
 
+var ErrOrderStatusConflict = errors.New("order status changed or transition is not allowed")
+
 type InsertOrderInput struct {
 	TenantID      string
 	SessionID     string
@@ -117,6 +119,45 @@ func (s *Store) ListParticipantOrders(ctx context.Context, tenantID, sessionID, 
 	return result, nil
 }
 
+func (s *Store) GetOrder(ctx context.Context, tenantID, sessionID, orderID string) (domain.Order, error) {
+	tenant, session, err := sessionIDs(tenantID, sessionID)
+	if err != nil {
+		return domain.Order{}, err
+	}
+	order, err := sessionUUID(orderID)
+	if err != nil {
+		return domain.Order{}, err
+	}
+	row, err := s.Queries.GetOrder(ctx, database.GetOrderParams{TenantID: tenant, SessionID: session, ID: order})
+	return orderFromRow(row), orderStoreError(err)
+}
+
+// TransitionOrderStatus is a compare-and-swap so stale queue actions cannot
+// overwrite a status written by another admin. The SQL also guards legal pairs.
+func (s *Store) TransitionOrderStatus(ctx context.Context, tenantID, sessionID, orderID string, expected, next domain.OrderStatus) (domain.Order, error) {
+	tenant, session, err := sessionIDs(tenantID, sessionID)
+	if err != nil {
+		return domain.Order{}, err
+	}
+	order, err := sessionUUID(orderID)
+	if err != nil {
+		return domain.Order{}, err
+	}
+	row, err := s.Queries.TransitionOrderStatus(ctx, database.TransitionOrderStatusParams{
+		TenantID: tenant, SessionID: session, ID: order,
+		ExpectedStatus: string(expected), NextStatus: string(next),
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		// A scoped lookup keeps missing/foreign orders indistinguishable while
+		// reporting stale or illegal actions on an owned order as conflicts.
+		if _, lookupErr := s.GetOrder(ctx, tenantID, sessionID, orderID); lookupErr != nil {
+			return domain.Order{}, lookupErr
+		}
+		return domain.Order{}, ErrOrderStatusConflict
+	}
+	return orderFromRow(row), orderStoreError(err)
+}
+
 func (s *Store) ListOrderItems(ctx context.Context, tenantID, sessionID, orderID string) ([]domain.OrderItem, error) {
 	tenant, session, err := sessionIDs(tenantID, sessionID)
 	if err != nil {
@@ -172,6 +213,8 @@ func (s *Store) ListActiveSessionOrders(ctx context.Context, tenantID, sessionID
 				Status: domain.OrderStatus(row.Status), TotalAmount: row.TotalAmount,
 				QueuePosition: row.QueuePosition, Note: row.Note,
 				PlacedAt: row.PlacedAt.Time.UTC(), UpdatedAt: row.UpdatedAt.Time.UTC(),
+				InProgressAt: nullableTime(row.InProgressAt), ReadyAt: nullableTime(row.ReadyAt),
+				CancelledAt: nullableTime(row.CancelledAt),
 			},
 			ParticipantDisplayName: row.ParticipantDisplayName,
 		})
@@ -191,6 +234,8 @@ func orderFromRow(row database.Order) domain.Order {
 		ID: row.ID.String(), ParticipantID: row.ParticipantID.String(), Status: domain.OrderStatus(row.Status),
 		TotalAmount: row.TotalAmount, QueuePosition: row.QueuePosition, Note: row.Note,
 		PlacedAt: row.PlacedAt.Time.UTC(), UpdatedAt: row.UpdatedAt.Time.UTC(),
+		InProgressAt: nullableTime(row.InProgressAt), ReadyAt: nullableTime(row.ReadyAt),
+		CancelledAt: nullableTime(row.CancelledAt),
 	}
 }
 

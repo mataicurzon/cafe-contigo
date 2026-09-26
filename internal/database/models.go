@@ -82,6 +82,9 @@ type Order struct {
 	Note          string
 	PlacedAt      pgtype.Timestamptz
 	UpdatedAt     pgtype.Timestamptz
+	InProgressAt  pgtype.Timestamptz
+	ReadyAt       pgtype.Timestamptz
+	CancelledAt   pgtype.Timestamptz
 }
 
 type OrderItem struct {
