@@ -192,72 +192,6 @@ func (q *Queries) InsertOrderSpend(ctx context.Context, arg InsertOrderSpendPara
 	return i, err
 }
 
-const listActiveSessionOrders = `-- name: ListActiveSessionOrders :many
-SELECT o.id, o.tenant_id, o.session_id, o.participant_id, o.status, o.total_amount, o.queue_position, o.note, o.placed_at, o.updated_at, o.in_progress_at, o.ready_at, o.cancelled_at, p.display_name AS participant_display_name
-FROM orders o
-JOIN participants p ON p.id = o.participant_id AND p.tenant_id = o.tenant_id AND p.session_id = o.session_id
-WHERE o.tenant_id = $1 AND o.session_id = $2
-    AND o.status IN ('PLACED', 'IN_PROGRESS')
-ORDER BY o.queue_position
-`
-
-type ListActiveSessionOrdersParams struct {
-	TenantID  pgtype.UUID
-	SessionID pgtype.UUID
-}
-
-type ListActiveSessionOrdersRow struct {
-	ID                     pgtype.UUID
-	TenantID               pgtype.UUID
-	SessionID              pgtype.UUID
-	ParticipantID          pgtype.UUID
-	Status                 string
-	TotalAmount            int32
-	QueuePosition          int32
-	Note                   string
-	PlacedAt               pgtype.Timestamptz
-	UpdatedAt              pgtype.Timestamptz
-	InProgressAt           pgtype.Timestamptz
-	ReadyAt                pgtype.Timestamptz
-	CancelledAt            pgtype.Timestamptz
-	ParticipantDisplayName string
-}
-
-func (q *Queries) ListActiveSessionOrders(ctx context.Context, arg ListActiveSessionOrdersParams) ([]ListActiveSessionOrdersRow, error) {
-	rows, err := q.db.Query(ctx, listActiveSessionOrders, arg.TenantID, arg.SessionID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ListActiveSessionOrdersRow
-	for rows.Next() {
-		var i ListActiveSessionOrdersRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.TenantID,
-			&i.SessionID,
-			&i.ParticipantID,
-			&i.Status,
-			&i.TotalAmount,
-			&i.QueuePosition,
-			&i.Note,
-			&i.PlacedAt,
-			&i.UpdatedAt,
-			&i.InProgressAt,
-			&i.ReadyAt,
-			&i.CancelledAt,
-			&i.ParticipantDisplayName,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listOrderItems = `-- name: ListOrderItems :many
 SELECT id, tenant_id, session_id, order_id, menu_item_id, quantity, customizations, menu_item_name, unit_price_amount, created_at FROM order_items
 WHERE tenant_id = $1 AND session_id = $2 AND order_id = $3
@@ -272,6 +206,50 @@ type ListOrderItemsParams struct {
 
 func (q *Queries) ListOrderItems(ctx context.Context, arg ListOrderItemsParams) ([]OrderItem, error) {
 	rows, err := q.db.Query(ctx, listOrderItems, arg.TenantID, arg.SessionID, arg.OrderID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []OrderItem
+	for rows.Next() {
+		var i OrderItem
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.SessionID,
+			&i.OrderID,
+			&i.MenuItemID,
+			&i.Quantity,
+			&i.Customizations,
+			&i.MenuItemName,
+			&i.UnitPriceAmount,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listOrderItemsForOrders = `-- name: ListOrderItemsForOrders :many
+SELECT id, tenant_id, session_id, order_id, menu_item_id, quantity, customizations, menu_item_name, unit_price_amount, created_at FROM order_items
+WHERE tenant_id = $1 AND session_id = $2
+    AND order_id = ANY($3::uuid[])
+ORDER BY order_id, created_at, id
+`
+
+type ListOrderItemsForOrdersParams struct {
+	TenantID  pgtype.UUID
+	SessionID pgtype.UUID
+	OrderIds  []pgtype.UUID
+}
+
+func (q *Queries) ListOrderItemsForOrders(ctx context.Context, arg ListOrderItemsForOrdersParams) ([]OrderItem, error) {
+	rows, err := q.db.Query(ctx, listOrderItemsForOrders, arg.TenantID, arg.SessionID, arg.OrderIds)
 	if err != nil {
 		return nil, err
 	}
@@ -343,6 +321,76 @@ func (q *Queries) ListParticipantOrders(ctx context.Context, arg ListParticipant
 			&i.InProgressAt,
 			&i.ReadyAt,
 			&i.CancelledAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSessionOrders = `-- name: ListSessionOrders :many
+SELECT o.id, o.tenant_id, o.session_id, o.participant_id, o.status, o.total_amount, o.queue_position, o.note, o.placed_at, o.updated_at, o.in_progress_at, o.ready_at, o.cancelled_at, p.display_name AS participant_display_name
+FROM orders o
+JOIN participants p ON p.id = o.participant_id AND p.tenant_id = o.tenant_id AND p.session_id = o.session_id
+WHERE o.tenant_id = $1 AND o.session_id = $2
+    AND (
+        ($3::text = 'active' AND o.status IN ('PLACED', 'IN_PROGRESS'))
+        OR o.status = $3::text
+    )
+ORDER BY o.queue_position
+`
+
+type ListSessionOrdersParams struct {
+	TenantID  pgtype.UUID
+	SessionID pgtype.UUID
+	Status    string
+}
+
+type ListSessionOrdersRow struct {
+	ID                     pgtype.UUID
+	TenantID               pgtype.UUID
+	SessionID              pgtype.UUID
+	ParticipantID          pgtype.UUID
+	Status                 string
+	TotalAmount            int32
+	QueuePosition          int32
+	Note                   string
+	PlacedAt               pgtype.Timestamptz
+	UpdatedAt              pgtype.Timestamptz
+	InProgressAt           pgtype.Timestamptz
+	ReadyAt                pgtype.Timestamptz
+	CancelledAt            pgtype.Timestamptz
+	ParticipantDisplayName string
+}
+
+func (q *Queries) ListSessionOrders(ctx context.Context, arg ListSessionOrdersParams) ([]ListSessionOrdersRow, error) {
+	rows, err := q.db.Query(ctx, listSessionOrders, arg.TenantID, arg.SessionID, arg.Status)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListSessionOrdersRow
+	for rows.Next() {
+		var i ListSessionOrdersRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.SessionID,
+			&i.ParticipantID,
+			&i.Status,
+			&i.TotalAmount,
+			&i.QueuePosition,
+			&i.Note,
+			&i.PlacedAt,
+			&i.UpdatedAt,
+			&i.InProgressAt,
+			&i.ReadyAt,
+			&i.CancelledAt,
+			&i.ParticipantDisplayName,
 		); err != nil {
 			return nil, err
 		}

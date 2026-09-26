@@ -174,6 +174,12 @@ and session ID in local storage to restore the dashboard route after a reload;
 the secret stays in the cookie. If the cookie is lost, the dashboard returns to that
 session's public join page.
 
+An authenticated admin can read `/api/admin/sessions/{sessionID}/orders`. It
+defaults to the active queue (`PLACED` and `IN_PROGRESS`) in queue-position order;
+`?status=active` is equivalent, and `?status=PLACED`, `IN_PROGRESS`, `READY`, or
+`CANCELLED` selects one status. Each order includes its participant, stored item
+names/prices/customizations, note, and available transition timestamps.
+
 ## Verification
 
 For a fresh Milestone 4 ordering check, run this from the repository root:
@@ -192,6 +198,8 @@ The order tests also cover insufficient funds, unavailable and foreign items,
 closed sessions, invalid choices, concurrent spending, rollback, and historical
 snapshots. Queue management and status polling are in Milestone 5; menu photos
 are in Milestone 7.
+`TestAdminOrderQueueWithPostgres` checks the admin queue filters, order snapshots,
+empty queues, and tenant isolation.
 
 For a manual browser check after `docker compose up --build`:
 

@@ -6,6 +6,7 @@ import (
 	"errors"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/mataicurzon/cafe-contigo/internal/database"
 	"github.com/mataicurzon/cafe-contigo/internal/domain"
 )
@@ -180,6 +181,35 @@ func (s *Store) ListOrderItems(ctx context.Context, tenantID, sessionID, orderID
 	return result, nil
 }
 
+func (s *Store) ListOrderItemsForOrders(ctx context.Context, tenantID, sessionID string, orderIDs []string) ([]domain.OrderItem, error) {
+	tenant, session, err := sessionIDs(tenantID, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	if len(orderIDs) == 0 {
+		return []domain.OrderItem{}, nil
+	}
+	ids := make([]pgtype.UUID, 0, len(orderIDs))
+	for _, orderID := range orderIDs {
+		id, err := sessionUUID(orderID)
+		if err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	rows, err := s.Queries.ListOrderItemsForOrders(ctx, database.ListOrderItemsForOrdersParams{
+		TenantID: tenant, SessionID: session, OrderIds: ids,
+	})
+	if err != nil {
+		return nil, err
+	}
+	result := make([]domain.OrderItem, 0, len(rows))
+	for _, row := range rows {
+		result = append(result, orderItemFromRow(row))
+	}
+	return result, nil
+}
+
 func (s *Store) CountActiveParticipantOrders(ctx context.Context, tenantID, sessionID, participantID string) (int64, error) {
 	tenant, session, err := sessionIDs(tenantID, sessionID)
 	if err != nil {
@@ -195,12 +225,16 @@ func (s *Store) CountActiveParticipantOrders(ctx context.Context, tenantID, sess
 }
 
 func (s *Store) ListActiveSessionOrders(ctx context.Context, tenantID, sessionID string) ([]domain.QueuedOrder, error) {
+	return s.ListSessionOrders(ctx, tenantID, sessionID, "active")
+}
+
+func (s *Store) ListSessionOrders(ctx context.Context, tenantID, sessionID, status string) ([]domain.QueuedOrder, error) {
 	tenant, session, err := sessionIDs(tenantID, sessionID)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.Queries.ListActiveSessionOrders(ctx, database.ListActiveSessionOrdersParams{
-		TenantID: tenant, SessionID: session,
+	rows, err := s.Queries.ListSessionOrders(ctx, database.ListSessionOrdersParams{
+		TenantID: tenant, SessionID: session, Status: status,
 	})
 	if err != nil {
 		return nil, err

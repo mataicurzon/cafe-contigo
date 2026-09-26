@@ -23,7 +23,7 @@ import (
 )
 
 // TestMilestoneFourWithPostgres follows one order from the admin menu and a
-// guest's earned credits through checkout, history, and the future queue read.
+// guest's earned credits through checkout, history, and the admin queue read.
 func TestMilestoneFourWithPostgres(t *testing.T) {
 	databaseURL := os.Getenv("TEST_DATABASE_URL")
 	if databaseURL == "" {
@@ -221,6 +221,22 @@ func TestMilestoneFourWithPostgres(t *testing.T) {
 	otherQueue, err := application.Store.ListActiveSessionOrders(ctx, tenantID, otherSession.ID)
 	if err != nil || len(otherQueue) != 0 {
 		t.Fatalf("other session queue=%+v, err=%v", otherQueue, err)
+	}
+	adminOrdersPath := "/api/admin/sessions/" + session.ID + "/orders"
+	var adminOrders []service.AdminOrder
+	decode(expect(request("GET", adminOrdersPath, "", adminCookie), 200), &adminOrders)
+	if len(adminOrders) != 1 || adminOrders[0].ID != placed.Order.ID ||
+		adminOrders[0].Participant.ID != guestID || adminOrders[0].Participant.DisplayName != "Alex" ||
+		adminOrders[0].Status != domain.OrderStatusPlaced || adminOrders[0].QueuePosition != placed.Order.QueuePosition ||
+		adminOrders[0].TotalAmount != 6 || adminOrders[0].Note != "hot" || adminOrders[0].PlacedAt.IsZero() ||
+		len(adminOrders[0].Items) != 1 || adminOrders[0].Items[0].MenuItemName != "Latte" ||
+		adminOrders[0].Items[0].UnitPriceAmount != 6 || adminOrders[0].Items[0].Quantity != 1 ||
+		string(adminOrders[0].Items[0].Customizations) != `{"milk":"oat"}` {
+		t.Fatalf("admin queue order snapshot=%+v", adminOrders)
+	}
+	decode(expect(request("GET", "/api/admin/sessions/"+otherSession.ID+"/orders", "", adminCookie), 200), &adminOrders)
+	if len(adminOrders) != 0 {
+		t.Fatalf("other session admin queue=%+v", adminOrders)
 	}
 	var spendCount int
 	var spendAmount int64

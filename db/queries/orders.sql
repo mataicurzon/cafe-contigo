@@ -54,15 +54,24 @@ SELECT * FROM order_items
 WHERE tenant_id = $1 AND session_id = $2 AND order_id = $3
 ORDER BY created_at, id;
 
+-- name: ListOrderItemsForOrders :many
+SELECT * FROM order_items
+WHERE tenant_id = sqlc.arg(tenant_id) AND session_id = sqlc.arg(session_id)
+    AND order_id = ANY(sqlc.arg(order_ids)::uuid[])
+ORDER BY order_id, created_at, id;
+
 -- name: CountActiveParticipantOrders :one
 SELECT count(*)::bigint AS active_order_count FROM orders
 WHERE tenant_id = $1 AND session_id = $2 AND participant_id = $3
     AND status IN ('PLACED', 'IN_PROGRESS');
 
--- name: ListActiveSessionOrders :many
+-- name: ListSessionOrders :many
 SELECT o.*, p.display_name AS participant_display_name
 FROM orders o
 JOIN participants p ON p.id = o.participant_id AND p.tenant_id = o.tenant_id AND p.session_id = o.session_id
 WHERE o.tenant_id = $1 AND o.session_id = $2
-    AND o.status IN ('PLACED', 'IN_PROGRESS')
+    AND (
+        (sqlc.arg(status)::text = 'active' AND o.status IN ('PLACED', 'IN_PROGRESS'))
+        OR o.status = sqlc.arg(status)::text
+    )
 ORDER BY o.queue_position;
