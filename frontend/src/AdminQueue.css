@@ -1,0 +1,19 @@
+.queue-heading { align-items: center; }
+.queue-heading > .button { flex-shrink: 0; }
+.queue-list { display: grid; gap: 16px; }
+.queue-card { padding: clamp(20px, 4vw, 28px); border: 1px solid var(--border); border-radius: 19px; background: var(--surface); }
+.queue-card-head { display: flex; justify-content: space-between; align-items: start; gap: 18px; }
+.queue-card-head h2 { margin: 3px 0 0; font-family: var(--font-display); font-size: clamp(1.45rem, 3vw, 1.8rem); }
+.queue-position { margin: 0; color: var(--accent); font-size: .8rem; font-weight: 800; }
+.queue-status--placed { background: var(--accent-soft); color: var(--accent); }
+.queue-status--in_progress { background: oklch(.92 .05 145); color: oklch(.42 .1 145); }
+.queue-placed { margin: 10px 0 18px; color: var(--muted-foreground); font-size: .8rem; }
+.queue-items { display: grid; gap: 11px; margin: 0; padding: 16px 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); list-style: none; }
+.queue-items li { display: grid; gap: 3px; font-size: .9rem; }
+.queue-items li span { color: var(--muted-foreground); font-size: .8rem; }
+.queue-item-main { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 16px; }
+.queue-total { margin: 13px 0 0; color: var(--muted-foreground); font-size: .8rem; font-weight: 700; }
+.queue-note { margin: 15px 0 0; font-size: .86rem; line-height: 1.5; }
+.queue-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+.queue-refresh-error { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 18px; color: var(--muted-foreground); font-size: .85rem; }
+@media (max-width: 580px) { .queue-heading > .button, .queue-actions .button { width: 100%; justify-content: center; } }
