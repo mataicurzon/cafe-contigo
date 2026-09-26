@@ -198,6 +198,33 @@ confirmation.
 
 ## Verification
 
+For a fresh Milestone 5 queue and order-progress check, run from the repository
+root:
+
+```sh
+make verify-milestone-5
+```
+
+This starts disposable Postgres, applies all migrations, runs the backend suite,
+then runs frontend lint, build, and UI tests. It also builds the Compose app and
+checks that startup upgrades a version 1 database through migration 5, including
+the order transition timestamps. The command removes only its disposable
+containers. `TestMilestoneFiveWithPostgres` follows admin login, session/menu/
+challenge setup, guest checkout, queue pickup, every legal status transition,
+guest history and active count updates, isolation, rejected transitions,
+concurrent requests, and the unchanged balance after cancellation.
+`TestAdminOrderQueueWithPostgres` covers the queue filters and API error cases;
+`AdminQueue.test.tsx`, `GuestOrders.test.tsx`, and `GuestDashboard.test.tsx`
+cover visible-page polling, transitions, terminal removal, and error states.
+
+For a browser check after `docker compose up --build`:
+
+1. Sign in at `/admin/login`, create a session, add an available menu item and a challenge that awards enough credits for four orders, then open the session. Open **Order queue** in the admin browser and leave it visible.
+2. In another browser, follow the guest link, join, complete the challenge, and place an order. Keep the guest **Orders** page visible. Within about two seconds, the order should appear in the admin queue without a reload, with its position, participant, item choices, and note.
+3. In the admin queue, select **Start order**. Within about three seconds, the guest order should show **In progress** and **Being prepared**. Select **Mark ready**; the order should leave the active queue and move to the guest's **Recent orders** with **Ready to collect**. The dashboard should show no active card for it.
+4. Place another guest order and choose **Cancel order** in the admin queue. Confirm the prompt. The order should leave the active queue and appear as **Cancelled** in guest history. The guest balance should stay at its charged value because milestone 5 does not refund cancellations.
+5. Place a third order, start it, then leave guest **Orders** in a background tab. Cancel the order from **In progress** in the admin queue and return to the guest tab. It should recheck immediately and show **Cancelled** in recent history. Repeat with the admin queue in the background while placing a new order; it should pick up the order when visible again. Visible tabs continue polling about every two seconds for the admin queue and three seconds for guest orders.
+
 For a fresh Milestone 4 ordering check, run this from the repository root:
 
 ```sh
