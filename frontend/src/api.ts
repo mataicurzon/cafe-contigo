@@ -74,6 +74,19 @@ export type MyOrder = Omit<PlacedOrder, 'status'> & {
   items: Array<{ menuItemName: string; unitPriceAmount: number; quantity: number; customizations: Record<string, string> }>
 }
 
+export type OrderStatus = MyOrder['status']
+export type AdminOrder = Omit<MyOrder, 'status'> & {
+  participant: { id: string; displayName: string }
+  status: OrderStatus
+  note: string
+  inProgressAt: string | null
+  readyAt: string | null
+  cancelledAt: string | null
+  updatedAt: string
+}
+
+export type UpdatedOrder = Omit<AdminOrder, 'participant' | 'items'> & { participantID: string }
+
 export type ParticipantChallenge = Pick<Challenge, 'id' | 'title' | 'description' | 'rewardAmount' | 'evidenceType' | 'repeatPolicy'> & { completed: boolean }
 
 export type ChallengeCompletion = {
@@ -142,6 +155,11 @@ export const api = {
   closeSession: (id: string) => request<Session>(`/api/admin/sessions/${encodeURIComponent(id)}/close`, { method: 'POST' }),
   listAdminChallenges: (sessionID: string) => request<Challenge[]>(`/api/admin/sessions/${encodeURIComponent(sessionID)}/challenges`),
   listAdminParticipants: (sessionID: string) => request<ParticipantSummary[]>(`/api/admin/sessions/${encodeURIComponent(sessionID)}/participants`),
+  listAdminOrders: (sessionID: string) => request<AdminOrder[]>(`/api/admin/sessions/${encodeURIComponent(sessionID)}/orders`),
+  updateAdminOrderStatus: (sessionID: string, orderID: string, status: OrderStatus) => request<UpdatedOrder>(
+    `/api/admin/sessions/${encodeURIComponent(sessionID)}/orders/${encodeURIComponent(orderID)}/status`,
+    { method: 'PATCH', body: JSON.stringify({ status }) },
+  ),
   createAdminChallenge: (sessionID: string, fields: ChallengeFields) => request<Challenge>(
     `/api/admin/sessions/${encodeURIComponent(sessionID)}/challenges`, { method: 'POST', body: JSON.stringify(fields) },
   ),

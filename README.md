@@ -186,6 +186,11 @@ such as `{"status":"IN_PROGRESS"}`. The allowed transitions are `PLACED` to
 `READY` and `CANCELLED` are terminal. The response contains the updated order
 and its transition timestamps. A stale or illegal transition returns `409`;
 `refund:true` is rejected and cancellation does not refund an order.
+From the admin session page, **Order queue** opens
+`/admin/sessions/{sessionID}/queue`. It shows active orders in queue order,
+including the saved item details, and refreshes about every two seconds while
+visible. Admins can start an order, mark it ready, or cancel it after
+confirmation.
 
 ## Verification
 
