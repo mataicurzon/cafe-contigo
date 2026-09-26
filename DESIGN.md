@@ -980,7 +980,7 @@ Moves an order through the queue lifecycle.
 | Field | Required | Type | Description |
 | --- | --- | --- | --- |
 | `status` | yes | string | Target status. |
-| `refund` | no | boolean | Optional future/manual flag for cancellation refund. Defaults to false in MVP. |
+| `refund` | no | boolean | `true` is rejected. Cancellation does not refund in MVP. |
 
 ```json
 {
