@@ -510,6 +510,7 @@ Lists the current participant's orders.
     "items": [
       {
         "menuItemName": "Latte",
+        "unitPriceAmount": 6,
         "quantity": 1,
         "customizations": {
           "milk": "oat"
@@ -948,6 +949,10 @@ Lists session orders for the queue.
     "totalAmount": 6,
     "queuePosition": 12,
     "placedAt": "2026-08-18T02:20:00Z",
+    "inProgressAt": null,
+    "readyAt": null,
+    "cancelledAt": null,
+    "updatedAt": "2026-08-18T02:20:00Z",
     "note": "less sweet",
     "items": [
       {

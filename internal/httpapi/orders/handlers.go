@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/mataicurzon/cafe-contigo/internal/httpapi/admin"
 	"github.com/mataicurzon/cafe-contigo/internal/httpapi/participants"
 	"github.com/mataicurzon/cafe-contigo/internal/httpapi/response"
 	"github.com/mataicurzon/cafe-contigo/internal/service"
@@ -18,6 +19,7 @@ import (
 type OrderService interface {
 	PlaceOrder(context.Context, service.PlaceOrderInput) (service.PlaceOrderResult, error)
 	ListMyOrders(context.Context, service.AuthenticatedParticipant, bool) ([]service.MyOrder, error)
+	ListAdminOrders(context.Context, string, string, string) ([]service.AdminOrder, error)
 }
 
 type Handler struct {
@@ -105,7 +107,38 @@ func (h *Handler) ListMyOrders(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) ListAdminOrders(w http.ResponseWriter, r *http.Request) {
-	response.WriteNotImplemented(w, "orders.ListAdminOrders")
+	tenant, ok := admin.TenantFromContext(r.Context())
+	if !ok {
+		writeAPIError(w, http.StatusUnauthorized, "UNAUTHENTICATED", "Admin authentication required")
+		return
+	}
+	if h.service == nil {
+		h.logger.Error("admin orders failed", "error", "order service is not configured")
+		writeAPIError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Unable to list orders")
+		return
+	}
+	status := "active"
+	if values, exists := r.URL.Query()["status"]; exists {
+		if len(values) != 1 || values[0] == "" {
+			writeAPIError(w, http.StatusBadRequest, "INVALID_REQUEST", "status must be a single non-empty value")
+			return
+		}
+		status = values[0]
+	}
+	orders, err := h.service.ListAdminOrders(r.Context(), tenant.ID, chi.URLParam(r, "sessionID"), status)
+	if err != nil {
+		switch {
+		case errors.Is(err, service.ErrInvalidInput):
+			writeAPIError(w, http.StatusBadRequest, "INVALID_REQUEST", err.Error())
+		case errors.Is(err, service.ErrNotFound):
+			writeAPIError(w, http.StatusNotFound, "NOT_FOUND", "Session not found")
+		default:
+			h.logger.Error("admin orders failed", "error", err)
+			writeAPIError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Unable to list orders")
+		}
+		return
+	}
+	response.WriteJSON(w, http.StatusOK, orders)
 }
 
 func (h *Handler) UpdateAdminOrderStatus(w http.ResponseWriter, r *http.Request) {

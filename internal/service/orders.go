@@ -15,8 +15,11 @@ import (
 
 type OrderRepository interface {
 	PlaceOrder(context.Context, store.PlaceOrderInput) (store.PlacedOrder, error)
+	GetSession(context.Context, string, string) (domain.Session, error)
 	ListParticipantOrders(context.Context, string, string, string, bool) ([]domain.Order, error)
+	ListSessionOrders(context.Context, string, string, string) ([]domain.QueuedOrder, error)
 	ListOrderItems(context.Context, string, string, string) ([]domain.OrderItem, error)
+	ListOrderItemsForOrders(context.Context, string, string, []string) ([]domain.OrderItem, error)
 }
 
 type OrderService struct{ repository OrderRepository }
@@ -64,6 +67,78 @@ type MyOrderItem struct {
 	UnitPriceAmount int32           `json:"unitPriceAmount"`
 	Quantity        int32           `json:"quantity"`
 	Customizations  json.RawMessage `json:"customizations"`
+}
+
+type AdminOrderParticipant struct {
+	ID          string `json:"id"`
+	DisplayName string `json:"displayName"`
+}
+
+type AdminOrder struct {
+	ID            string                `json:"id"`
+	Participant   AdminOrderParticipant `json:"participant"`
+	Status        domain.OrderStatus    `json:"status"`
+	TotalAmount   int32                 `json:"totalAmount"`
+	QueuePosition int32                 `json:"queuePosition"`
+	Note          string                `json:"note"`
+	PlacedAt      time.Time             `json:"placedAt"`
+	InProgressAt  *time.Time            `json:"inProgressAt"`
+	ReadyAt       *time.Time            `json:"readyAt"`
+	CancelledAt   *time.Time            `json:"cancelledAt"`
+	UpdatedAt     time.Time             `json:"updatedAt"`
+	Items         []MyOrderItem         `json:"items"`
+}
+
+func (s *OrderService) ListAdminOrders(ctx context.Context, tenantID, sessionID, status string) ([]AdminOrder, error) {
+	if err := validateSessionID(sessionID); err != nil {
+		return nil, err
+	}
+	switch status {
+	case "active", string(domain.OrderStatusPlaced), string(domain.OrderStatusInProgress),
+		string(domain.OrderStatusReady), string(domain.OrderStatusCancelled):
+	default:
+		return nil, invalidInput("status must be active, PLACED, IN_PROGRESS, READY, or CANCELLED")
+	}
+	if _, err := s.repository.GetSession(ctx, tenantID, sessionID); err != nil {
+		return nil, sessionError(err)
+	}
+	orders, err := s.repository.ListSessionOrders(ctx, tenantID, sessionID, status)
+	if err != nil {
+		return nil, fmt.Errorf("list admin orders: %w", err)
+	}
+	orderIDs := make([]string, 0, len(orders))
+	for _, order := range orders {
+		orderIDs = append(orderIDs, order.ID)
+	}
+	items, err := s.repository.ListOrderItemsForOrders(ctx, tenantID, sessionID, orderIDs)
+	if err != nil {
+		return nil, fmt.Errorf("list admin order items: %w", err)
+	}
+	itemsByOrder := make(map[string][]MyOrderItem, len(orders))
+	for _, item := range items {
+		itemsByOrder[item.OrderID] = append(itemsByOrder[item.OrderID], MyOrderItem{
+			MenuItemName: item.MenuItemName, UnitPriceAmount: item.UnitPriceAmount,
+			Quantity: item.Quantity, Customizations: item.Customizations,
+		})
+	}
+	result := make([]AdminOrder, 0, len(orders))
+	for _, order := range orders {
+		orderItems := itemsByOrder[order.ID]
+		if orderItems == nil {
+			orderItems = []MyOrderItem{}
+		}
+		listed := AdminOrder{
+			ID:          order.ID,
+			Participant: AdminOrderParticipant{ID: order.ParticipantID, DisplayName: order.ParticipantDisplayName},
+			Status:      order.Status, TotalAmount: order.TotalAmount,
+			QueuePosition: order.QueuePosition, Note: order.Note,
+			PlacedAt: order.PlacedAt, InProgressAt: order.InProgressAt, ReadyAt: order.ReadyAt,
+			CancelledAt: order.CancelledAt, UpdatedAt: order.UpdatedAt,
+			Items: orderItems,
+		}
+		result = append(result, listed)
+	}
+	return result, nil
 }
 
 func (s *OrderService) ListMyOrders(ctx context.Context, identity AuthenticatedParticipant, activeOnly bool) ([]MyOrder, error) {
