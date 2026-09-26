@@ -169,10 +169,14 @@ orders have status `PLACED` or `IN_PROGRESS`; `READY` is terminal. The participa
 their newest-first history with `GET /api/sessions/{sessionID}/orders/mine` and
 filter to active orders with `?active=true`; each order includes stored item
 names, prices, quantities, and customizations. The dashboard refreshes context
-about every five seconds while visible. The browser saves only the public slug
-and session ID in local storage to restore the dashboard route after a reload;
-the secret stays in the cookie. If the cookie is lost, the dashboard returns to that
-session's public join page.
+about every five seconds while visible. The Orders page refreshes the guest's
+order history about every three seconds while visible, moving ready and cancelled
+orders into recent history. The dashboard refreshes its active order cards about
+every three seconds and derives the displayed active count from that list. Both
+pages recheck orders when the tab becomes visible again. The browser saves only
+the public slug and session ID in local storage to restore the dashboard route
+after a reload; the secret stays in the cookie. If the cookie is lost, the
+dashboard returns to that session's public join page.
 
 An authenticated admin can read `/api/admin/sessions/{sessionID}/orders`. It
 defaults to the active queue (`PLACED` and `IN_PROGRESS`) in queue-position order;

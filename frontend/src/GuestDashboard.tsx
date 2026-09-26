@@ -27,20 +27,22 @@ export function GuestShell({ children }: { children: ReactNode }) {
 
 export function GuestDashboardPage() {
   const [session] = useState(readGuestSession)
+  const [visible, setVisible] = useState(() => document.visibilityState !== 'hidden')
   const navigate = useNavigate()
   const context = useQuery({
     queryKey: ['participant', 'context', session?.sessionID],
     queryFn: () => api.getParticipantContext(session!.sessionID),
     enabled: Boolean(session), retry: false,
-    refetchInterval: 5000, refetchIntervalInBackground: false,
+    refetchInterval: visible ? 5000 : false, refetchIntervalInBackground: false,
   })
   const { refetch } = context
   const activeOrders = useQuery({
     queryKey: ['participant', 'orders', session?.sessionID, 'active'],
     queryFn: () => api.listMyOrders(session!.sessionID, true),
-    enabled: Boolean(session) && context.isSuccess && context.data.activeOrderCount > 0,
-    retry: false,
+    enabled: Boolean(session) && context.isSuccess,
+    retry: false, refetchInterval: visible ? 3000 : false, refetchIntervalInBackground: false,
   })
+  const { refetch: refetchOrders } = activeOrders
 
   useEffect(() => {
     if (session && [context.error, activeOrders.error].some(isUnauthorized)) {
@@ -50,17 +52,24 @@ export function GuestDashboardPage() {
 
   useEffect(() => {
     const refreshWhenVisible = () => {
-      if (document.visibilityState === 'visible' && session) void refetch()
+      const nowVisible = document.visibilityState !== 'hidden'
+      setVisible(nowVisible)
+      if (nowVisible && session) {
+        void refetch()
+        if (context.isSuccess) void refetchOrders()
+      }
     }
     document.addEventListener('visibilitychange', refreshWhenVisible)
     return () => document.removeEventListener('visibilitychange', refreshWhenVisible)
-  }, [refetch, session])
+  }, [context.isSuccess, refetch, refetchOrders, session])
 
   if (!session) return <GuestShell><section className="participant-state"><p className="eyebrow">Your cafe</p><h1>Open your invitation link</h1><p>We couldn’t find a saved cafe on this browser. Open the link from your host to join.</p><Link to="/" className="participant-action">Go to Cafe Contigo</Link></section></GuestShell>
   if (context.isPending) return <GuestShell><section className="participant-state" role="status"><p className="eyebrow">Your cafe</p><h1>Setting your table…</h1><p>Loading your place in this cafe.</p></section></GuestShell>
   if (context.isError) return <GuestShell><section className="participant-state"><p className="eyebrow">Your cafe</p><h1>{isUnauthorized(context.error) ? 'Your place needs checking' : 'We couldn’t load your dashboard'}</h1><p>{isUnauthorized(context.error) ? 'Returning to your cafe link…' : errorMessage(context.error)}</p><Link to="/s/$publicSlug" params={{ publicSlug: session.publicSlug }} className="participant-action">Back to join page</Link>{!isUnauthorized(context.error) && <Button variant="secondary" onPress={() => void refetch()}>Try again</Button>}</section></GuestShell>
 
-  const { session: cafe, participant, balance, activeOrderCount } = context.data
+  const { session: cafe, participant, balance } = context.data
+  const activeList = activeOrders.data?.filter((order) => order.status === 'PLACED' || order.status === 'IN_PROGRESS')
+  const activeOrderCount = activeList?.length ?? context.data.activeOrderCount
   return <GuestShell>
     <div className="participant-kicker"><span className="eyebrow">Your cafe</span><span className={`state-badge state-badge--${cafe.state.toLowerCase()}`}>{cafe.state.toLowerCase()}</span></div>
     <section className="participant-hero"><div><h1>{cafe.name}</h1><p>Welcome, <strong>{participant.displayName}</strong>. Pull up a chair.</p></div><span className="participant-hero-mark" aria-hidden="true">☕</span></section>
@@ -68,10 +77,10 @@ export function GuestDashboardPage() {
       <div className="participant-stat participant-stat--balance"><span className="participant-stat-label">Your balance</span><strong>{balance}</strong><span>credits</span></div>
       <div className="participant-stat"><span className="participant-stat-label">Active orders</span><strong>{activeOrderCount}</strong><span>{activeOrderCount === 0 ? 'Nothing in the queue yet' : 'In the queue'}</span></div>
     </section>
+    {activeOrders.isError && !isUnauthorized(activeOrders.error) && <p className="participant-orders-error">Couldn’t refresh your active orders: {errorMessage(activeOrders.error)} <Button variant="secondary" onPress={() => void activeOrders.refetch()}>Try again</Button></p>}
     {activeOrderCount > 0 && <section className="participant-active-orders" aria-label="Your active orders"><div className="participant-active-heading"><h2>In the queue</h2><Link to="/app/orders">All orders →</Link></div>
       {activeOrders.isPending && <p role="status">Loading your orders…</p>}
-      {activeOrders.isError && !isUnauthorized(activeOrders.error) && <p>We couldn’t load your active orders. <Button variant="secondary" onPress={() => void activeOrders.refetch()}>Try again</Button></p>}
-      {activeOrders.data && <div className="participant-active-list">{activeOrders.data.map((order) => <Link key={order.id} to="/app/orders" className="participant-active-card"><strong>Order #{order.queuePosition}</strong><span>{order.items.map((item) => `${item.quantity} × ${item.menuItemName}`).join(', ')}</span><small>{order.status.toLowerCase().replace('_', ' ')} · {order.totalAmount} credits</small></Link>)}</div>}
+      {activeList && <div className="participant-active-list">{activeList.map((order) => <Link key={order.id} to="/app/orders" className="participant-active-card"><strong>Order #{order.queuePosition}</strong><span>{order.items.map((item) => `${item.quantity} × ${item.menuItemName}`).join(', ')}</span><small>{order.status.toLowerCase().replace('_', ' ')} · {order.totalAmount} credits</small></Link>)}</div>}
     </section>}
     <section className="participant-explore"><div><p className="eyebrow">Explore together</p><h2>Explore your cafe</h2></div><div className="participant-destinations">{destinations.map((destination) => <Link key={destination.path} to={destination.path} className="participant-destination"><span className="participant-destination-icon" aria-hidden="true">{destination.icon}</span><span><strong>{destination.name}</strong><small>{destination.detail}{destination.name === 'Metrics' ? ' · Coming soon' : ''}</small></span><span aria-hidden="true">→</span></Link>)}</div></section>
   </GuestShell>
