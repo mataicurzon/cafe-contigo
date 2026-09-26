@@ -15,8 +15,13 @@ import (
 
 type OrderRepository interface {
 	PlaceOrder(context.Context, store.PlaceOrderInput) (store.PlacedOrder, error)
+	GetSession(context.Context, string, string) (domain.Session, error)
+	GetOrder(context.Context, string, string, string) (domain.Order, error)
+	TransitionOrderStatus(context.Context, string, string, string, domain.OrderStatus, domain.OrderStatus) (domain.Order, error)
 	ListParticipantOrders(context.Context, string, string, string, bool) ([]domain.Order, error)
+	ListSessionOrders(context.Context, string, string, string) ([]domain.QueuedOrder, error)
 	ListOrderItems(context.Context, string, string, string) ([]domain.OrderItem, error)
+	ListOrderItemsForOrders(context.Context, string, string, []string) ([]domain.OrderItem, error)
 }
 
 type OrderService struct{ repository OrderRepository }
@@ -66,6 +71,78 @@ type MyOrderItem struct {
 	Customizations  json.RawMessage `json:"customizations"`
 }
 
+type AdminOrderParticipant struct {
+	ID          string `json:"id"`
+	DisplayName string `json:"displayName"`
+}
+
+type AdminOrder struct {
+	ID            string                `json:"id"`
+	Participant   AdminOrderParticipant `json:"participant"`
+	Status        domain.OrderStatus    `json:"status"`
+	TotalAmount   int32                 `json:"totalAmount"`
+	QueuePosition int32                 `json:"queuePosition"`
+	Note          string                `json:"note"`
+	PlacedAt      time.Time             `json:"placedAt"`
+	InProgressAt  *time.Time            `json:"inProgressAt"`
+	ReadyAt       *time.Time            `json:"readyAt"`
+	CancelledAt   *time.Time            `json:"cancelledAt"`
+	UpdatedAt     time.Time             `json:"updatedAt"`
+	Items         []MyOrderItem         `json:"items"`
+}
+
+func (s *OrderService) ListAdminOrders(ctx context.Context, tenantID, sessionID, status string) ([]AdminOrder, error) {
+	if err := validateSessionID(sessionID); err != nil {
+		return nil, err
+	}
+	switch status {
+	case "active", string(domain.OrderStatusPlaced), string(domain.OrderStatusInProgress),
+		string(domain.OrderStatusReady), string(domain.OrderStatusCancelled):
+	default:
+		return nil, invalidInput("status must be active, PLACED, IN_PROGRESS, READY, or CANCELLED")
+	}
+	if _, err := s.repository.GetSession(ctx, tenantID, sessionID); err != nil {
+		return nil, sessionError(err)
+	}
+	orders, err := s.repository.ListSessionOrders(ctx, tenantID, sessionID, status)
+	if err != nil {
+		return nil, fmt.Errorf("list admin orders: %w", err)
+	}
+	orderIDs := make([]string, 0, len(orders))
+	for _, order := range orders {
+		orderIDs = append(orderIDs, order.ID)
+	}
+	items, err := s.repository.ListOrderItemsForOrders(ctx, tenantID, sessionID, orderIDs)
+	if err != nil {
+		return nil, fmt.Errorf("list admin order items: %w", err)
+	}
+	itemsByOrder := make(map[string][]MyOrderItem, len(orders))
+	for _, item := range items {
+		itemsByOrder[item.OrderID] = append(itemsByOrder[item.OrderID], MyOrderItem{
+			MenuItemName: item.MenuItemName, UnitPriceAmount: item.UnitPriceAmount,
+			Quantity: item.Quantity, Customizations: item.Customizations,
+		})
+	}
+	result := make([]AdminOrder, 0, len(orders))
+	for _, order := range orders {
+		orderItems := itemsByOrder[order.ID]
+		if orderItems == nil {
+			orderItems = []MyOrderItem{}
+		}
+		listed := AdminOrder{
+			ID:          order.ID,
+			Participant: AdminOrderParticipant{ID: order.ParticipantID, DisplayName: order.ParticipantDisplayName},
+			Status:      order.Status, TotalAmount: order.TotalAmount,
+			QueuePosition: order.QueuePosition, Note: order.Note,
+			PlacedAt: order.PlacedAt, InProgressAt: order.InProgressAt, ReadyAt: order.ReadyAt,
+			CancelledAt: order.CancelledAt, UpdatedAt: order.UpdatedAt,
+			Items: orderItems,
+		}
+		result = append(result, listed)
+	}
+	return result, nil
+}
+
 func (s *OrderService) ListMyOrders(ctx context.Context, identity AuthenticatedParticipant, activeOnly bool) ([]MyOrder, error) {
 	orders, err := s.repository.ListParticipantOrders(ctx, identity.TenantID, identity.SessionID, identity.ParticipantID, activeOnly)
 	if err != nil {
@@ -94,6 +171,7 @@ func (s *OrderService) ListMyOrders(ctx context.Context, identity AuthenticatedP
 }
 
 type UpdateOrderStatusInput struct {
+	TenantID  string
 	SessionID string
 	OrderID   string
 	Status    string
@@ -158,6 +236,37 @@ func (s *OrderService) PlaceOrder(ctx context.Context, in PlaceOrderInput) (Plac
 	}, Balance: placed.Balance}, nil
 }
 
-func (s *OrderService) UpdateOrderStatus(ctx context.Context, in UpdateOrderStatusInput) error {
-	return ErrNotImplemented
+func (s *OrderService) UpdateOrderStatus(ctx context.Context, in UpdateOrderStatusInput) (domain.Order, error) {
+	if err := validateSessionID(in.SessionID); err != nil {
+		return domain.Order{}, err
+	}
+	if !sessionIDPattern.MatchString(in.OrderID) {
+		return domain.Order{}, invalidInput("orderID must be a UUID")
+	}
+	next := domain.OrderStatus(in.Status)
+	switch next {
+	case domain.OrderStatusPlaced, domain.OrderStatusInProgress, domain.OrderStatusReady, domain.OrderStatusCancelled:
+	default:
+		return domain.Order{}, invalidInput("status must be PLACED, IN_PROGRESS, READY, or CANCELLED")
+	}
+	if _, err := s.repository.GetSession(ctx, in.TenantID, in.SessionID); err != nil {
+		return domain.Order{}, sessionError(err)
+	}
+	current, err := s.repository.GetOrder(ctx, in.TenantID, in.SessionID, in.OrderID)
+	if err != nil {
+		return domain.Order{}, sessionError(err)
+	}
+	if !canTransitionOrderStatus(current.Status, next) {
+		return domain.Order{}, fmt.Errorf("%w: order cannot transition from %s to %s", ErrConflict, current.Status, next)
+	}
+	updated, err := s.repository.TransitionOrderStatus(ctx, in.TenantID, in.SessionID, in.OrderID, current.Status, next)
+	if errors.Is(err, store.ErrOrderStatusConflict) {
+		return domain.Order{}, fmt.Errorf("%w: order status changed; refresh and try again", ErrConflict)
+	}
+	return updated, sessionError(err)
+}
+
+func canTransitionOrderStatus(current, next domain.OrderStatus) bool {
+	return current == domain.OrderStatusPlaced && (next == domain.OrderStatusInProgress || next == domain.OrderStatusCancelled) ||
+		current == domain.OrderStatusInProgress && (next == domain.OrderStatusReady || next == domain.OrderStatusCancelled)
 }

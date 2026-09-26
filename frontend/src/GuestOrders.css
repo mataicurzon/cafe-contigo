@@ -8,6 +8,12 @@
 .guest-order-card { padding: 22px; border: 1px solid var(--border); border-radius: 18px; background: var(--surface); }
 .guest-order-card-heading { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
 .guest-order-card-heading h2, .guest-order-card-heading h3 { margin: 0; font-family: var(--font-display); font-size: 1.35rem; }
+.guest-order-card .guest-order-progress { margin: 12px 0 0; color: var(--foreground); font-weight: 750; }
+.guest-order-status--placed { background: var(--accent-soft); color: var(--accent); }
+.guest-order-status--in_progress { background: oklch(.92 .05 145); color: oklch(.42 .1 145); }
+.guest-order-status--ready { background: oklch(.92 .05 145); color: oklch(.42 .1 145); }
+.guest-order-status--cancelled { background: var(--surface-secondary); color: var(--muted-foreground); }
+.guest-orders-refresh-error { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; color: var(--muted-foreground); font-size: .85rem; }
 .guest-order-card p { color: var(--muted-foreground); font-size: .9rem; line-height: 1.5; }
 .guest-order-card ul { display: grid; gap: 12px; margin: 18px 0; padding: 0; list-style: none; }
 .guest-order-card li { display: grid; gap: 3px; }

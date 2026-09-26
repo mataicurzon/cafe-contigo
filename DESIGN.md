@@ -495,7 +495,7 @@ Lists the current participant's orders.
 
 | Parameter | Required | Type | Description |
 | --- | --- | --- | --- |
-| `active` | no | boolean | If true, return only `PLACED`, `IN_PROGRESS`, and `READY` orders. |
+| `active` | no | boolean | If true, return only `PLACED` and `IN_PROGRESS` orders. |
 
 **Response**
 
@@ -510,6 +510,7 @@ Lists the current participant's orders.
     "items": [
       {
         "menuItemName": "Latte",
+        "unitPriceAmount": 6,
         "quantity": 1,
         "customizations": {
           "milk": "oat"
@@ -932,7 +933,7 @@ Lists session orders for the queue.
 
 | Parameter | Required | Type | Description |
 | --- | --- | --- | --- |
-| `status` | no | string | Use `active` for `PLACED`, `IN_PROGRESS`, and `READY`, or pass a specific order status. |
+| `status` | no | string | Use `active` for `PLACED` and `IN_PROGRESS`, or pass a specific order status. `READY` is terminal. |
 
 **Response**
 
@@ -948,6 +949,10 @@ Lists session orders for the queue.
     "totalAmount": 6,
     "queuePosition": 12,
     "placedAt": "2026-08-18T02:20:00Z",
+    "inProgressAt": null,
+    "readyAt": null,
+    "cancelledAt": null,
+    "updatedAt": "2026-08-18T02:20:00Z",
     "note": "less sweet",
     "items": [
       {
@@ -975,7 +980,7 @@ Moves an order through the queue lifecycle.
 | Field | Required | Type | Description |
 | --- | --- | --- | --- |
 | `status` | yes | string | Target status. |
-| `refund` | no | boolean | Optional future/manual flag for cancellation refund. Defaults to false in MVP. |
+| `refund` | no | boolean | `true` is rejected. Cancellation does not refund in MVP. |
 
 ```json
 {
@@ -987,8 +992,9 @@ Moves an order through the queue lifecycle.
 
 - `PLACED -> IN_PROGRESS | CANCELLED`
 - `IN_PROGRESS -> READY | CANCELLED`
-- `READY -> SERVED | CANCELLED`
-- no transitions out of `SERVED` or `CANCELLED` for MVP.
+- no transitions out of `READY` or `CANCELLED` for MVP.
+
+Migration 5 maps any legacy `SERVED` orders to `READY`; new orders cannot enter `SERVED`.
 
 **Response**: updated order object.
 

@@ -56,7 +56,7 @@ Build a usable MVP for a home cafe event where guests join a session, complete c
 - Challenge completion is participant activity and creates a reward ledger entry.
 - Currency balance is derived from append-only ledger entries.
 - Menu item is session configuration and may include JSON option schema.
-- Order snapshots menu item name/price and moves through `PLACED`, `IN_PROGRESS`, `READY`, `SERVED`, `CANCELLED`.
+- Order snapshots menu item name/price and moves from `PLACED` to `IN_PROGRESS` to terminal `READY`, or to `CANCELLED` before it is ready.
 - Asset metadata is stored in Postgres; files are stored on local disk initially.
 
 ## API shape
@@ -210,9 +210,9 @@ Implement active order queue and status transitions.
 Acceptance:
 
 - New orders appear on queue after polling.
-- Barista can move order `PLACED -> IN_PROGRESS -> READY -> SERVED`.
+- Barista can move order `PLACED -> IN_PROGRESS -> READY`.
 - Participant sees order status update by polling.
-- Cancelled/served orders leave active queue.
+- Cancelled/ready orders leave active queue.
 
 ### Milestone 6: Admin tools and session operations
 
@@ -242,7 +242,7 @@ Implement SQL-backed metrics API and UI.
 Acceptance:
 
 - Metrics show richest/poorest, top challenge completer, drinks made, earliest/latest, biggest drinker, and most complicated order.
-- Values update after challenge completion/order serving within polling interval.
+- Values update after challenge completion/order readiness within polling interval.
 - Empty/new session metrics do not error.
 
 ### Milestone 9: Event-day hardening

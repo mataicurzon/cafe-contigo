@@ -165,16 +165,65 @@ New joins are offered only while the session is open.
 
 `GET /api/sessions/{sessionID}/me` reads that session's cookie and returns the
 session, participant, ledger-derived balance, and active order count. Active
-orders have status `PLACED`, `IN_PROGRESS`, or `READY`. The participant can read
+orders have status `PLACED` or `IN_PROGRESS`; `READY` is terminal. The participant can read
 their newest-first history with `GET /api/sessions/{sessionID}/orders/mine` and
 filter to active orders with `?active=true`; each order includes stored item
 names, prices, quantities, and customizations. The dashboard refreshes context
-about every five seconds while visible. The browser saves only the public slug
-and session ID in local storage to restore the dashboard route after a reload;
-the secret stays in the cookie. If the cookie is lost, the dashboard returns to that
-session's public join page.
+about every five seconds while visible. The Orders page refreshes the guest's
+order history about every three seconds while visible, moving ready and cancelled
+orders into recent history. The dashboard refreshes its active order cards about
+every three seconds and derives the displayed active count from that list. Both
+pages recheck orders when the tab becomes visible again. The browser saves only
+the public slug and session ID in local storage to restore the dashboard route
+after a reload; the secret stays in the cookie. If the cookie is lost, the
+dashboard returns to that session's public join page.
+
+An authenticated admin can read `/api/admin/sessions/{sessionID}/orders`. It
+defaults to the active queue (`PLACED` and `IN_PROGRESS`) in queue-position order;
+`?status=active` is equivalent, and `?status=PLACED`, `IN_PROGRESS`, `READY`, or
+`CANCELLED` selects one status. Each order includes its participant, stored item
+names/prices/customizations, note, and available transition timestamps.
+An authenticated admin can advance an order with
+`PATCH /api/admin/sessions/{sessionID}/orders/{orderID}/status` and a JSON body
+such as `{"status":"IN_PROGRESS"}`. The allowed transitions are `PLACED` to
+`IN_PROGRESS` or `CANCELLED`, and `IN_PROGRESS` to `READY` or `CANCELLED`.
+`READY` and `CANCELLED` are terminal. The response contains the updated order
+and its transition timestamps. A stale or illegal transition returns `409`;
+`refund:true` is rejected and cancellation does not refund an order.
+From the admin session page, **Order queue** opens
+`/admin/sessions/{sessionID}/queue`. It shows active orders in queue order,
+including the saved item details, and refreshes about every two seconds while
+visible. Admins can start an order, mark it ready, or cancel it after
+confirmation.
 
 ## Verification
+
+For a fresh Milestone 5 queue and order-progress check, run from the repository
+root:
+
+```sh
+make verify-milestone-5
+```
+
+This starts disposable Postgres, applies all migrations, runs the backend suite,
+then runs frontend lint, build, and UI tests. It also builds the Compose app and
+checks that startup upgrades a version 1 database through migration 5, including
+the order transition timestamps. The command removes only its disposable
+containers. `TestMilestoneFiveWithPostgres` follows admin login, session/menu/
+challenge setup, guest checkout, queue pickup, every legal status transition,
+guest history and active count updates, isolation, rejected transitions,
+concurrent requests, and the unchanged balance after cancellation.
+`TestAdminOrderQueueWithPostgres` covers the queue filters and API error cases;
+`AdminQueue.test.tsx`, `GuestOrders.test.tsx`, and `GuestDashboard.test.tsx`
+cover visible-page polling, transitions, terminal removal, and error states.
+
+For a browser check after `docker compose up --build`:
+
+1. Sign in at `/admin/login`, create a session, add an available menu item and a challenge that awards enough credits for four orders, then open the session. Open **Order queue** in the admin browser and leave it visible.
+2. In another browser, follow the guest link, join, complete the challenge, and place an order. Keep the guest **Orders** page visible. Within about two seconds, the order should appear in the admin queue without a reload, with its position, participant, item choices, and note.
+3. In the admin queue, select **Start order**. Within about three seconds, the guest order should show **In progress** and **Being prepared**. Select **Mark ready**; the order should leave the active queue and move to the guest's **Recent orders** with **Ready to collect**. The dashboard should show no active card for it.
+4. Place another guest order and choose **Cancel order** in the admin queue. Confirm the prompt. The order should leave the active queue and appear as **Cancelled** in guest history. The guest balance should stay at its charged value because milestone 5 does not refund cancellations.
+5. Place a third order, start it, then leave guest **Orders** in a background tab. Cancel the order from **In progress** in the admin queue and return to the guest tab. It should recheck immediately and show **Cancelled** in recent history. Repeat with the admin queue in the background while placing a new order; it should pick up the order when visible again. Visible tabs continue polling about every two seconds for the admin queue and three seconds for guest orders.
 
 For a fresh Milestone 4 ordering check, run this from the repository root:
 
@@ -192,6 +241,8 @@ The order tests also cover insufficient funds, unavailable and foreign items,
 closed sessions, invalid choices, concurrent spending, rollback, and historical
 snapshots. Queue management and status polling are in Milestone 5; menu photos
 are in Milestone 7.
+`TestAdminOrderQueueWithPostgres` checks the admin queue filters, order snapshots,
+empty queues, tenant isolation, status updates, and concurrent transitions.
 
 For a manual browser check after `docker compose up --build`:
 

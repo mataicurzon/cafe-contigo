@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryHistory, RouterProvider } from '@tanstack/react-router'
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createAppRouter } from './routeTree'
 import { rememberGuestSession } from './guestSession'
@@ -15,6 +15,11 @@ const context = {
 }
 let calls: string[]
 let reply: (path: string) => { status?: number; body: unknown }
+const activePath = `/api/sessions/${sessionID}/orders/mine?active=true`
+const order = {
+  id: 'order-1', status: 'PLACED', totalAmount: 6, queuePosition: 3, placedAt: '2026-09-25T12:00:00Z',
+  items: [{ menuItemName: 'Latte', unitPriceAmount: 6, quantity: 1, customizations: {} }],
+}
 
 function page(path = '/app/dashboard') {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -26,7 +31,7 @@ function page(path = '/app/dashboard') {
 beforeEach(() => {
   window.localStorage.clear()
   calls = []
-  reply = () => ({ body: context })
+  reply = (path) => ({ body: path === activePath ? [] : context })
   vi.stubGlobal('fetch', vi.fn(async (path: string, init?: RequestInit) => {
     calls.push(path)
     expect(init?.credentials).toBe('include')
@@ -35,12 +40,12 @@ beforeEach(() => {
   }))
 })
 
-afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks() })
 
 it('shows the session, participant, empty balance, active orders, and usable future destinations on a narrow viewport', async () => {
   window.innerWidth = 375
   rememberGuestSession(reference)
-  reply = (path) => ({ body: path.endsWith('/challenges') ? [] : context })
+  reply = (path) => ({ body: path === activePath || path.endsWith('/challenges') ? [] : context })
   const user = userEvent.setup()
   const { router } = page()
   expect(await screen.findByRole('heading', { name: 'Sunday Cafe' })).toBeInTheDocument()
@@ -65,7 +70,7 @@ it('restores the same participant after the dashboard is reopened', async () => 
   cleanup()
   page()
   expect(await screen.findByText('Alex Doe')).toBeInTheDocument()
-  expect(calls).toEqual([`/api/sessions/${sessionID}/me`, `/api/sessions/${sessionID}/me`])
+  expect(calls.filter((path) => path.endsWith('/me'))).toEqual([`/api/sessions/${sessionID}/me`, `/api/sessions/${sessionID}/me`])
 })
 
 it('returns an expired participant to the relevant guest join page', async () => {
@@ -93,13 +98,65 @@ it('shows an API failure with a retry action', async () => {
   expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
 })
 
+it('shows an active-order refresh error even when the context count is zero', async () => {
+  rememberGuestSession(reference)
+  reply = (path) => path === activePath
+    ? { status: 503, body: { error: { message: 'Orders unavailable' } } }
+    : { body: context }
+  page()
+  expect(await screen.findByText(/Orders unavailable/)).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
+})
+
 it('refreshes a changed balance within the visible-page polling interval', async () => {
   rememberGuestSession(reference)
   let reads = 0
-  reply = () => ({ body: { ...context, balance: ++reads === 1 ? 0 : 9 } })
+  reply = (path) => ({ body: path === activePath ? [] : { ...context, balance: ++reads === 1 ? 0 : 9 } })
   page()
   expect(await screen.findByText('Your balance')).toBeInTheDocument()
   expect(within(screen.getByText('Your balance').closest('div')!).getByText('0')).toBeInTheDocument()
   await waitFor(() => expect(within(screen.getByText('Your balance').closest('div')!).getByText('9')).toBeInTheDocument(), { timeout: 6500 })
   expect(reads).toBeGreaterThanOrEqual(2)
 }, 8000)
+
+it('keeps active order cards and count current through preparation and completion', async () => {
+  rememberGuestSession(reference)
+  let orders = [order]
+  reply = (path) => ({ body: path === activePath ? orders : { ...context, activeOrderCount: 1 } })
+  const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+  page()
+  expect(await screen.findByRole('link', { name: /Order #3/ })).toBeInTheDocument()
+  expect(within(screen.getByText('Active orders').closest('div')!).getByText('1')).toBeInTheDocument()
+  orders = [{ ...order, status: 'IN_PROGRESS' }]
+  await act(async () => { await vi.advanceTimersByTimeAsync(3000) })
+  expect(await screen.findByText(/in progress · 6 credits/)).toBeInTheDocument()
+
+  const reads = calls.filter((path) => path === activePath).length
+  visibility.mockReturnValue('hidden')
+  fireEvent(document, new Event('visibilitychange'))
+  orders = []
+  await act(async () => { await vi.advanceTimersByTimeAsync(6000) })
+  expect(calls.filter((path) => path === activePath)).toHaveLength(reads)
+  expect(screen.getByRole('link', { name: /Order #3/ })).toBeInTheDocument()
+
+  visibility.mockReturnValue('visible')
+  fireEvent(document, new Event('visibilitychange'))
+  await waitFor(() => expect(within(screen.getByText('Active orders').closest('div')!).getByText('0')).toBeInTheDocument())
+  expect(screen.queryByRole('link', { name: /Order #3/ })).not.toBeInTheDocument()
+  expect(screen.queryByRole('region', { name: 'Your active orders' })).not.toBeInTheDocument()
+})
+
+it('shows a new order even before the slower dashboard context count changes', async () => {
+  rememberGuestSession(reference)
+  let orders: typeof order[] = []
+  reply = (path) => ({ body: path === activePath ? orders : context })
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+  page()
+  expect(await screen.findByRole('heading', { name: 'Sunday Cafe' })).toBeInTheDocument()
+  expect(within(screen.getByText('Active orders').closest('div')!).getByText('0')).toBeInTheDocument()
+  orders = [order]
+  await act(async () => { await vi.advanceTimersByTimeAsync(3000) })
+  expect(await screen.findByRole('link', { name: /Order #3/ })).toBeInTheDocument()
+  expect(within(screen.getByText('Active orders').closest('div')!).getByText('1')).toBeInTheDocument()
+})

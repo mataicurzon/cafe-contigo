@@ -11,7 +11,6 @@ const (
 	OrderStatusPlaced     OrderStatus = "PLACED"
 	OrderStatusInProgress OrderStatus = "IN_PROGRESS"
 	OrderStatusReady      OrderStatus = "READY"
-	OrderStatusServed     OrderStatus = "SERVED"
 	OrderStatusCancelled  OrderStatus = "CANCELLED"
 )
 
@@ -23,6 +22,9 @@ type Order struct {
 	QueuePosition int32       `json:"queuePosition"`
 	Note          string      `json:"note"`
 	PlacedAt      time.Time   `json:"placedAt"`
+	InProgressAt  *time.Time  `json:"inProgressAt"`
+	ReadyAt       *time.Time  `json:"readyAt"`
+	CancelledAt   *time.Time  `json:"cancelledAt"`
 	UpdatedAt     time.Time   `json:"updatedAt"`
 }
 

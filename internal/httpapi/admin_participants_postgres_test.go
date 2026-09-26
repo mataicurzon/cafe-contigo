@@ -120,7 +120,7 @@ func TestAdminParticipantSummariesWithPostgres(t *testing.T) {
 	if _, err := pool.Exec(ctx, `INSERT INTO orders
 		(tenant_id, session_id, participant_id, status, total_amount, queue_position)
 		VALUES ($1, $2, $3, 'PLACED', 6, 1),
-		       ($1, $2, $3, 'SERVED', 4, 2),
+		       ($1, $2, $3, 'READY', 4, 2),
 		       ($1, $2, $3, 'CANCELLED', 2, 3),
 		       ($1, $2, $4, 'PLACED', 1, 4)`, tenants[0], sessions[0], personA, personB); err != nil {
 		t.Fatal(err)

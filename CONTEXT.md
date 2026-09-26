@@ -11,6 +11,6 @@
 - **Currency Ledger Entry**: An immutable record of a currency change for a participant, such as challenge reward, order spend, or admin adjustment.
 - **Menu Item**: An orderable food or beverage option in a session menu.
 - **Order**: A participant request for one or more menu items. Orders move through the drink queue lifecycle. Order item customizations may use flexible JSON data.
-- **Drink Queue**: The barista-facing workflow for managing orders from placed through served or cancelled.
+- **Drink Queue**: The barista-facing workflow for managing orders from placed through ready or cancelled.
 - **Asset**: An uploaded file, initially stored on local disk, associated with a tenant/session purpose such as challenge evidence or future menu/user photos.
 - **Session Public Slug**: A public session identifier embedded in guest QR/link URLs. Guest requests resolve session first, then tenant through the session.

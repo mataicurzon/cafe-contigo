@@ -14,7 +14,7 @@ import (
 const countActiveParticipantOrders = `-- name: CountActiveParticipantOrders :one
 SELECT count(*)::bigint AS active_order_count FROM orders
 WHERE tenant_id = $1 AND session_id = $2 AND participant_id = $3
-    AND status IN ('PLACED', 'IN_PROGRESS', 'READY')
+    AND status IN ('PLACED', 'IN_PROGRESS')
 `
 
 type CountActiveParticipantOrdersParams struct {
@@ -30,10 +30,42 @@ func (q *Queries) CountActiveParticipantOrders(ctx context.Context, arg CountAct
 	return active_order_count, err
 }
 
+const getOrder = `-- name: GetOrder :one
+SELECT id, tenant_id, session_id, participant_id, status, total_amount, queue_position, note, placed_at, updated_at, in_progress_at, ready_at, cancelled_at FROM orders
+WHERE tenant_id = $1 AND session_id = $2 AND id = $3
+`
+
+type GetOrderParams struct {
+	TenantID  pgtype.UUID
+	SessionID pgtype.UUID
+	ID        pgtype.UUID
+}
+
+func (q *Queries) GetOrder(ctx context.Context, arg GetOrderParams) (Order, error) {
+	row := q.db.QueryRow(ctx, getOrder, arg.TenantID, arg.SessionID, arg.ID)
+	var i Order
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.SessionID,
+		&i.ParticipantID,
+		&i.Status,
+		&i.TotalAmount,
+		&i.QueuePosition,
+		&i.Note,
+		&i.PlacedAt,
+		&i.UpdatedAt,
+		&i.InProgressAt,
+		&i.ReadyAt,
+		&i.CancelledAt,
+	)
+	return i, err
+}
+
 const insertOrder = `-- name: InsertOrder :one
 INSERT INTO orders (tenant_id, session_id, participant_id, total_amount, queue_position, note)
 VALUES ($1, $2, $3, $4, $5, $6)
-RETURNING id, tenant_id, session_id, participant_id, status, total_amount, queue_position, note, placed_at, updated_at
+RETURNING id, tenant_id, session_id, participant_id, status, total_amount, queue_position, note, placed_at, updated_at, in_progress_at, ready_at, cancelled_at
 `
 
 type InsertOrderParams struct {
@@ -66,6 +98,9 @@ func (q *Queries) InsertOrder(ctx context.Context, arg InsertOrderParams) (Order
 		&i.Note,
 		&i.PlacedAt,
 		&i.UpdatedAt,
+		&i.InProgressAt,
+		&i.ReadyAt,
+		&i.CancelledAt,
 	)
 	return i, err
 }
@@ -157,66 +192,6 @@ func (q *Queries) InsertOrderSpend(ctx context.Context, arg InsertOrderSpendPara
 	return i, err
 }
 
-const listActiveSessionOrders = `-- name: ListActiveSessionOrders :many
-SELECT o.id, o.tenant_id, o.session_id, o.participant_id, o.status, o.total_amount, o.queue_position, o.note, o.placed_at, o.updated_at, p.display_name AS participant_display_name
-FROM orders o
-JOIN participants p ON p.id = o.participant_id AND p.tenant_id = o.tenant_id AND p.session_id = o.session_id
-WHERE o.tenant_id = $1 AND o.session_id = $2
-    AND o.status IN ('PLACED', 'IN_PROGRESS', 'READY')
-ORDER BY o.queue_position
-`
-
-type ListActiveSessionOrdersParams struct {
-	TenantID  pgtype.UUID
-	SessionID pgtype.UUID
-}
-
-type ListActiveSessionOrdersRow struct {
-	ID                     pgtype.UUID
-	TenantID               pgtype.UUID
-	SessionID              pgtype.UUID
-	ParticipantID          pgtype.UUID
-	Status                 string
-	TotalAmount            int32
-	QueuePosition          int32
-	Note                   string
-	PlacedAt               pgtype.Timestamptz
-	UpdatedAt              pgtype.Timestamptz
-	ParticipantDisplayName string
-}
-
-func (q *Queries) ListActiveSessionOrders(ctx context.Context, arg ListActiveSessionOrdersParams) ([]ListActiveSessionOrdersRow, error) {
-	rows, err := q.db.Query(ctx, listActiveSessionOrders, arg.TenantID, arg.SessionID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ListActiveSessionOrdersRow
-	for rows.Next() {
-		var i ListActiveSessionOrdersRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.TenantID,
-			&i.SessionID,
-			&i.ParticipantID,
-			&i.Status,
-			&i.TotalAmount,
-			&i.QueuePosition,
-			&i.Note,
-			&i.PlacedAt,
-			&i.UpdatedAt,
-			&i.ParticipantDisplayName,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listOrderItems = `-- name: ListOrderItems :many
 SELECT id, tenant_id, session_id, order_id, menu_item_id, quantity, customizations, menu_item_name, unit_price_amount, created_at FROM order_items
 WHERE tenant_id = $1 AND session_id = $2 AND order_id = $3
@@ -260,10 +235,54 @@ func (q *Queries) ListOrderItems(ctx context.Context, arg ListOrderItemsParams) 
 	return items, nil
 }
 
+const listOrderItemsForOrders = `-- name: ListOrderItemsForOrders :many
+SELECT id, tenant_id, session_id, order_id, menu_item_id, quantity, customizations, menu_item_name, unit_price_amount, created_at FROM order_items
+WHERE tenant_id = $1 AND session_id = $2
+    AND order_id = ANY($3::uuid[])
+ORDER BY order_id, created_at, id
+`
+
+type ListOrderItemsForOrdersParams struct {
+	TenantID  pgtype.UUID
+	SessionID pgtype.UUID
+	OrderIds  []pgtype.UUID
+}
+
+func (q *Queries) ListOrderItemsForOrders(ctx context.Context, arg ListOrderItemsForOrdersParams) ([]OrderItem, error) {
+	rows, err := q.db.Query(ctx, listOrderItemsForOrders, arg.TenantID, arg.SessionID, arg.OrderIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []OrderItem
+	for rows.Next() {
+		var i OrderItem
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.SessionID,
+			&i.OrderID,
+			&i.MenuItemID,
+			&i.Quantity,
+			&i.Customizations,
+			&i.MenuItemName,
+			&i.UnitPriceAmount,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listParticipantOrders = `-- name: ListParticipantOrders :many
-SELECT id, tenant_id, session_id, participant_id, status, total_amount, queue_position, note, placed_at, updated_at FROM orders
+SELECT id, tenant_id, session_id, participant_id, status, total_amount, queue_position, note, placed_at, updated_at, in_progress_at, ready_at, cancelled_at FROM orders
 WHERE tenant_id = $1 AND session_id = $2 AND participant_id = $3
-    AND (NOT $4::boolean OR status IN ('PLACED', 'IN_PROGRESS', 'READY'))
+    AND (NOT $4::boolean OR status IN ('PLACED', 'IN_PROGRESS'))
 ORDER BY placed_at DESC, id DESC
 `
 
@@ -299,6 +318,79 @@ func (q *Queries) ListParticipantOrders(ctx context.Context, arg ListParticipant
 			&i.Note,
 			&i.PlacedAt,
 			&i.UpdatedAt,
+			&i.InProgressAt,
+			&i.ReadyAt,
+			&i.CancelledAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSessionOrders = `-- name: ListSessionOrders :many
+SELECT o.id, o.tenant_id, o.session_id, o.participant_id, o.status, o.total_amount, o.queue_position, o.note, o.placed_at, o.updated_at, o.in_progress_at, o.ready_at, o.cancelled_at, p.display_name AS participant_display_name
+FROM orders o
+JOIN participants p ON p.id = o.participant_id AND p.tenant_id = o.tenant_id AND p.session_id = o.session_id
+WHERE o.tenant_id = $1 AND o.session_id = $2
+    AND (
+        ($3::text = 'active' AND o.status IN ('PLACED', 'IN_PROGRESS'))
+        OR o.status = $3::text
+    )
+ORDER BY o.queue_position
+`
+
+type ListSessionOrdersParams struct {
+	TenantID  pgtype.UUID
+	SessionID pgtype.UUID
+	Status    string
+}
+
+type ListSessionOrdersRow struct {
+	ID                     pgtype.UUID
+	TenantID               pgtype.UUID
+	SessionID              pgtype.UUID
+	ParticipantID          pgtype.UUID
+	Status                 string
+	TotalAmount            int32
+	QueuePosition          int32
+	Note                   string
+	PlacedAt               pgtype.Timestamptz
+	UpdatedAt              pgtype.Timestamptz
+	InProgressAt           pgtype.Timestamptz
+	ReadyAt                pgtype.Timestamptz
+	CancelledAt            pgtype.Timestamptz
+	ParticipantDisplayName string
+}
+
+func (q *Queries) ListSessionOrders(ctx context.Context, arg ListSessionOrdersParams) ([]ListSessionOrdersRow, error) {
+	rows, err := q.db.Query(ctx, listSessionOrders, arg.TenantID, arg.SessionID, arg.Status)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListSessionOrdersRow
+	for rows.Next() {
+		var i ListSessionOrdersRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.SessionID,
+			&i.ParticipantID,
+			&i.Status,
+			&i.TotalAmount,
+			&i.QueuePosition,
+			&i.Note,
+			&i.PlacedAt,
+			&i.UpdatedAt,
+			&i.InProgressAt,
+			&i.ReadyAt,
+			&i.CancelledAt,
+			&i.ParticipantDisplayName,
 		); err != nil {
 			return nil, err
 		}
@@ -325,4 +417,55 @@ func (q *Queries) NextOrderQueuePosition(ctx context.Context, arg NextOrderQueue
 	var queue_position int32
 	err := row.Scan(&queue_position)
 	return queue_position, err
+}
+
+const transitionOrderStatus = `-- name: TransitionOrderStatus :one
+UPDATE orders SET
+    status = $1::text,
+    in_progress_at = CASE WHEN $1::text = 'IN_PROGRESS' THEN statement_timestamp() ELSE in_progress_at END,
+    ready_at = CASE WHEN $1::text = 'READY' THEN statement_timestamp() ELSE ready_at END,
+    cancelled_at = CASE WHEN $1::text = 'CANCELLED' THEN statement_timestamp() ELSE cancelled_at END,
+    updated_at = statement_timestamp()
+WHERE tenant_id = $2 AND session_id = $3 AND id = $4
+    AND status = $5::text
+    AND (
+        (status = 'PLACED' AND $1::text IN ('IN_PROGRESS', 'CANCELLED'))
+        OR (status = 'IN_PROGRESS' AND $1::text IN ('READY', 'CANCELLED'))
+    )
+RETURNING id, tenant_id, session_id, participant_id, status, total_amount, queue_position, note, placed_at, updated_at, in_progress_at, ready_at, cancelled_at
+`
+
+type TransitionOrderStatusParams struct {
+	NextStatus     string
+	TenantID       pgtype.UUID
+	SessionID      pgtype.UUID
+	ID             pgtype.UUID
+	ExpectedStatus string
+}
+
+func (q *Queries) TransitionOrderStatus(ctx context.Context, arg TransitionOrderStatusParams) (Order, error) {
+	row := q.db.QueryRow(ctx, transitionOrderStatus,
+		arg.NextStatus,
+		arg.TenantID,
+		arg.SessionID,
+		arg.ID,
+		arg.ExpectedStatus,
+	)
+	var i Order
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.SessionID,
+		&i.ParticipantID,
+		&i.Status,
+		&i.TotalAmount,
+		&i.QueuePosition,
+		&i.Note,
+		&i.PlacedAt,
+		&i.UpdatedAt,
+		&i.InProgressAt,
+		&i.ReadyAt,
+		&i.CancelledAt,
+	)
+	return i, err
 }

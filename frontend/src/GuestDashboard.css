@@ -15,6 +15,7 @@
 .participant-hero p strong { color: var(--foreground); }
 .participant-hero-mark { display: grid; place-items: center; flex: 0 0 140px; height: 140px; border-radius: 38px 38px 38px 8px; background: var(--accent-soft); color: var(--accent); font-size: 4rem; }
 .participant-summary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; margin-top: 48px; }
+.participant-orders-error { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 24px; color: var(--muted-foreground); font-size: .85rem; }
 .participant-stat { min-height: 210px; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; padding: 30px; border: 1px solid var(--border); border-radius: 25px; background: var(--surface); box-shadow: 0 16px 44px oklch(.29 .03 48 / 6%); }
 .participant-stat--balance { background: var(--accent); color: var(--accent-foreground); border-color: transparent; }
 .participant-stat-label { font-size: .84rem; font-weight: 750; }
