@@ -7,7 +7,7 @@ import { GuestShell } from './GuestDashboard'
 import { readGuestSession } from './guestSession'
 import './GuestOrders.css'
 
-const active = (order: MyOrder) => ['PLACED', 'IN_PROGRESS', 'READY'].includes(order.status)
+const active = (order: MyOrder) => ['PLACED', 'IN_PROGRESS'].includes(order.status)
 const credits = (amount: number) => `${amount} ${amount === 1 ? 'credit' : 'credits'}`
 
 export function OrderCard({ order }: { order: MyOrder }) {

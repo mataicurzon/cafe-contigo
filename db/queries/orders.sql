@@ -27,8 +27,27 @@ RETURNING *;
 -- name: ListParticipantOrders :many
 SELECT * FROM orders
 WHERE tenant_id = $1 AND session_id = $2 AND participant_id = $3
-    AND (NOT sqlc.arg(active)::boolean OR status IN ('PLACED', 'IN_PROGRESS', 'READY'))
+    AND (NOT sqlc.arg(active)::boolean OR status IN ('PLACED', 'IN_PROGRESS'))
 ORDER BY placed_at DESC, id DESC;
+
+-- name: GetOrder :one
+SELECT * FROM orders
+WHERE tenant_id = $1 AND session_id = $2 AND id = $3;
+
+-- name: TransitionOrderStatus :one
+UPDATE orders SET
+    status = sqlc.arg(next_status)::text,
+    in_progress_at = CASE WHEN sqlc.arg(next_status)::text = 'IN_PROGRESS' THEN statement_timestamp() ELSE in_progress_at END,
+    ready_at = CASE WHEN sqlc.arg(next_status)::text = 'READY' THEN statement_timestamp() ELSE ready_at END,
+    cancelled_at = CASE WHEN sqlc.arg(next_status)::text = 'CANCELLED' THEN statement_timestamp() ELSE cancelled_at END,
+    updated_at = statement_timestamp()
+WHERE tenant_id = sqlc.arg(tenant_id) AND session_id = sqlc.arg(session_id) AND id = sqlc.arg(id)
+    AND status = sqlc.arg(expected_status)::text
+    AND (
+        (status = 'PLACED' AND sqlc.arg(next_status)::text IN ('IN_PROGRESS', 'CANCELLED'))
+        OR (status = 'IN_PROGRESS' AND sqlc.arg(next_status)::text IN ('READY', 'CANCELLED'))
+    )
+RETURNING *;
 
 -- name: ListOrderItems :many
 SELECT * FROM order_items
@@ -38,12 +57,12 @@ ORDER BY created_at, id;
 -- name: CountActiveParticipantOrders :one
 SELECT count(*)::bigint AS active_order_count FROM orders
 WHERE tenant_id = $1 AND session_id = $2 AND participant_id = $3
-    AND status IN ('PLACED', 'IN_PROGRESS', 'READY');
+    AND status IN ('PLACED', 'IN_PROGRESS');
 
 -- name: ListActiveSessionOrders :many
 SELECT o.*, p.display_name AS participant_display_name
 FROM orders o
 JOIN participants p ON p.id = o.participant_id AND p.tenant_id = o.tenant_id AND p.session_id = o.session_id
 WHERE o.tenant_id = $1 AND o.session_id = $2
-    AND o.status IN ('PLACED', 'IN_PROGRESS', 'READY')
+    AND o.status IN ('PLACED', 'IN_PROGRESS')
 ORDER BY o.queue_position;

@@ -137,6 +137,20 @@ it('shows empty history on a mobile viewport', async () => {
   expect(screen.getByRole('link', { name: 'Browse menu' })).toBeInTheDocument()
 })
 
+it('shows ready and cancelled orders in recent history, outside the active queue', async () => {
+  rememberGuestSession({ sessionID, publicSlug: 'sunday-cafe' })
+  reply = (path) => path === minePath ? { body: [
+    placed,
+    { ...placed, id: 'order-2', queuePosition: 4, status: 'READY' },
+    { ...placed, id: 'order-3', queuePosition: 5, status: 'CANCELLED' },
+  ] } : { status: 404, body: { error: { message: 'Missing' } } }
+  page('/app/orders')
+  expect(await screen.findByRole('heading', { name: 'Order #3' })).toBeInTheDocument()
+  expect(within(screen.getByRole('region', { name: 'Active orders' })).getByRole('heading', { name: 'Order #3' })).toBeInTheDocument()
+  expect(within(screen.getByRole('region', { name: 'Recent orders' })).getByRole('heading', { name: 'Order #4' })).toBeInTheDocument()
+  expect(within(screen.getByRole('region', { name: 'Recent orders' })).getByRole('heading', { name: 'Order #5' })).toBeInTheDocument()
+})
+
 it('shows the server-confirmed charge when the price changed after the estimate', async () => {
   const user = userEvent.setup()
   rememberGuestSession({ sessionID, publicSlug: 'sunday-cafe' })

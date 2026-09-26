@@ -70,7 +70,7 @@ export type OrderSelection = { menuItemID: string; quantity: number; customizati
 export type PlacedOrder = { id: string; status: 'PLACED'; totalAmount: number; queuePosition: number; placedAt: string }
 export type PlaceOrderResult = { order: PlacedOrder; balance: number }
 export type MyOrder = Omit<PlacedOrder, 'status'> & {
-  status: 'PLACED' | 'IN_PROGRESS' | 'READY' | 'SERVED' | 'CANCELLED'
+  status: 'PLACED' | 'IN_PROGRESS' | 'READY' | 'CANCELLED'
   items: Array<{ menuItemName: string; unitPriceAmount: number; quantity: number; customizations: Record<string, string> }>
 }
 

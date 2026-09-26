@@ -165,7 +165,7 @@ New joins are offered only while the session is open.
 
 `GET /api/sessions/{sessionID}/me` reads that session's cookie and returns the
 session, participant, ledger-derived balance, and active order count. Active
-orders have status `PLACED`, `IN_PROGRESS`, or `READY`. The participant can read
+orders have status `PLACED` or `IN_PROGRESS`; `READY` is terminal. The participant can read
 their newest-first history with `GET /api/sessions/{sessionID}/orders/mine` and
 filter to active orders with `?active=true`; each order includes stored item
 names, prices, quantities, and customizations. The dashboard refreshes context

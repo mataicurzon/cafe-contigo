@@ -495,7 +495,7 @@ Lists the current participant's orders.
 
 | Parameter | Required | Type | Description |
 | --- | --- | --- | --- |
-| `active` | no | boolean | If true, return only `PLACED`, `IN_PROGRESS`, and `READY` orders. |
+| `active` | no | boolean | If true, return only `PLACED` and `IN_PROGRESS` orders. |
 
 **Response**
 
@@ -932,7 +932,7 @@ Lists session orders for the queue.
 
 | Parameter | Required | Type | Description |
 | --- | --- | --- | --- |
-| `status` | no | string | Use `active` for `PLACED`, `IN_PROGRESS`, and `READY`, or pass a specific order status. |
+| `status` | no | string | Use `active` for `PLACED` and `IN_PROGRESS`, or pass a specific order status. `READY` is terminal. |
 
 **Response**
 
@@ -987,8 +987,9 @@ Moves an order through the queue lifecycle.
 
 - `PLACED -> IN_PROGRESS | CANCELLED`
 - `IN_PROGRESS -> READY | CANCELLED`
-- `READY -> SERVED | CANCELLED`
-- no transitions out of `SERVED` or `CANCELLED` for MVP.
+- no transitions out of `READY` or `CANCELLED` for MVP.
+
+Migration 5 maps any legacy `SERVED` orders to `READY`; new orders cannot enter `SERVED`.
 
 **Response**: updated order object.
 
