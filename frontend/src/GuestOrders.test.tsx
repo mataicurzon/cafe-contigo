@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryHistory, RouterProvider } from '@tanstack/react-router'
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createAppRouter } from './routeTree'
 import { rememberGuestSession } from './guestSession'
@@ -59,7 +59,7 @@ beforeEach(() => {
   }))
 })
 
-afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks() })
 
 it('earns credits, checks out multiple lines, and finds the charged order and reduced balance without rejoining', async () => {
   const user = userEvent.setup()
@@ -104,7 +104,7 @@ it('earns credits, checks out multiple lines, and finds the charged order and re
   await user.click(screen.getByRole('link', { name: 'See your orders' }))
   expect(await screen.findByRole('heading', { name: 'Order #3' })).toBeInTheDocument()
   expect(screen.getByText('2 × Latte')).toBeInTheDocument()
-  expect(screen.getByText('milk: oat')).toBeInTheDocument()
+  expect(within(screen.getByRole('heading', { name: 'Order #3' }).closest('article')!).getByText('milk: oat')).toBeInTheDocument()
   await user.click(within(screen.getByRole('navigation', { name: 'Guest navigation' })).getByRole('link', { name: 'Dashboard' }))
   expect(await screen.findByRole('heading', { name: 'Sunday Cafe' })).toBeInTheDocument()
   await waitFor(() => expect(within(screen.getByText('Your balance').closest('div')!).getByText('6')).toBeInTheDocument())
@@ -149,6 +149,98 @@ it('shows ready and cancelled orders in recent history, outside the active queue
   expect(within(screen.getByRole('region', { name: 'Active orders' })).getByRole('heading', { name: 'Order #3' })).toBeInTheDocument()
   expect(within(screen.getByRole('region', { name: 'Recent orders' })).getByRole('heading', { name: 'Order #4' })).toBeInTheDocument()
   expect(within(screen.getByRole('region', { name: 'Recent orders' })).getByRole('heading', { name: 'Order #5' })).toBeInTheDocument()
+})
+
+it('polls visible order progress and moves ready or cancelled orders into recent history', async () => {
+  rememberGuestSession({ sessionID, publicSlug: 'sunday-cafe' })
+  const second: MyOrder = { ...placed, id: 'order-2', queuePosition: 4 }
+  let orders: MyOrder[] = [placed, second]
+  reply = (path) => path === minePath ? { body: orders } : { status: 404, body: { error: { message: 'Missing' } } }
+  const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+  page('/app/orders')
+  expect(await screen.findByRole('heading', { name: 'Order #3' })).toBeInTheDocument()
+  expect(within(screen.getByRole('region', { name: 'Active orders' })).getAllByRole('article')).toHaveLength(2)
+
+  orders = [{ ...placed, status: 'IN_PROGRESS' }, second]
+  await act(async () => { await vi.advanceTimersByTimeAsync(3000) })
+  expect(await screen.findByText('Being prepared')).toBeInTheDocument()
+  expect(within(screen.getByRole('heading', { name: 'Order #3' }).closest('article')!).getByText('milk: oat')).toBeInTheDocument()
+  expect(within(screen.getByRole('heading', { name: 'Order #3' }).closest('article')!).getByText('Total charged:')).toHaveTextContent('14 credits')
+
+  orders = [{ ...placed, status: 'READY' }, second]
+  await act(async () => { await vi.advanceTimersByTimeAsync(3000) })
+  expect(within(await screen.findByRole('region', { name: 'Recent orders' })).getByRole('heading', { name: 'Order #3' })).toBeInTheDocument()
+  expect(screen.getByText('Ready to collect')).toBeInTheDocument()
+  expect(within(screen.getByRole('region', { name: 'Active orders' })).getByRole('heading', { name: 'Order #4' })).toBeInTheDocument()
+
+  const reads = requests.filter((request) => request.path === minePath).length
+  visibility.mockReturnValue('hidden')
+  fireEvent(document, new Event('visibilitychange'))
+  orders = [{ ...placed, status: 'READY' }, { ...second, status: 'CANCELLED' }]
+  await act(async () => { await vi.advanceTimersByTimeAsync(6000) })
+  expect(requests.filter((request) => request.path === minePath)).toHaveLength(reads)
+  visibility.mockReturnValue('visible')
+  fireEvent(document, new Event('visibilitychange'))
+  await waitFor(() => expect(within(screen.getByRole('region', { name: 'Recent orders' })).getByRole('heading', { name: 'Order #4' })).toBeInTheDocument())
+  expect(screen.getByText('Cancelled')).toBeInTheDocument()
+  expect(within(screen.getByRole('region', { name: 'Active orders' })).getByText('No active orders.')).toBeInTheDocument()
+})
+
+it('keeps loaded order details during a failed refresh and recovers on retry', async () => {
+  const user = userEvent.setup()
+  rememberGuestSession({ sessionID, publicSlug: 'sunday-cafe' })
+  let failed = false
+  reply = (path) => path === minePath ? failed
+    ? { status: 503, body: { error: { message: 'Orders temporarily unavailable' } } }
+    : { body: [placed] }
+    : { status: 404, body: { error: { message: 'Missing' } } }
+  page('/app/orders')
+  expect(await screen.findByRole('heading', { name: 'Order #3' })).toBeInTheDocument()
+  failed = true
+  fireEvent(document, new Event('visibilitychange'))
+  expect(await screen.findByRole('alert')).toHaveTextContent('Orders temporarily unavailable')
+  expect(screen.getByRole('heading', { name: 'Order #3' })).toBeInTheDocument()
+  failed = false
+  await user.click(screen.getByRole('button', { name: 'Try again' }))
+  await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
+})
+
+it('returns an expired participant to this session’s join page', async () => {
+  rememberGuestSession({ sessionID, publicSlug: 'sunday-cafe' })
+  reply = (path) => path.startsWith('/api/public/')
+    ? { body: { id: sessionID, publicSlug: 'sunday-cafe', name: 'Sunday Cafe', description: '', state: 'OPEN' } }
+    : { status: 401, body: { error: { message: 'Invalid participant token' } } }
+  const { router } = page('/app/orders')
+  expect(await screen.findByRole('button', { name: 'Join this cafe' })).toBeInTheDocument()
+  expect(router.state.location.pathname).toBe('/s/sunday-cafe')
+})
+
+it('clears a terminal order from the dashboard cache before its next active fetch finishes', async () => {
+  const user = userEvent.setup()
+  rememberGuestSession({ sessionID, publicSlug: 'sunday-cafe' })
+  let status: MyOrder['status'] = 'PLACED'
+  let finishActive!: (value: Reply) => void
+  reply = (path) => {
+    if (path === contextPath) return { body: context(20, 'OPEN', 1) }
+    if (path === `${minePath}?active=true`) return status === 'PLACED'
+      ? { body: [placed] }
+      : new Promise<Reply>((resolve) => { finishActive = resolve })
+    if (path === minePath) return { body: [{ ...placed, status }] }
+    return { status: 404, body: { error: { message: 'Missing' } } }
+  }
+  page('/app/dashboard')
+  expect(await screen.findByRole('link', { name: /Order #3/ })).toBeInTheDocument()
+  await user.click(within(screen.getByRole('navigation', { name: 'Guest navigation' })).getByRole('link', { name: 'Orders' }))
+  expect(await screen.findByRole('heading', { name: 'Order #3' })).toBeInTheDocument()
+  status = 'READY'
+  fireEvent(document, new Event('visibilitychange'))
+  expect(within(await screen.findByRole('region', { name: 'Recent orders' })).getByRole('heading', { name: 'Order #3' })).toBeInTheDocument()
+  await user.click(within(screen.getByRole('navigation', { name: 'Guest navigation' })).getByRole('link', { name: 'Dashboard' }))
+  expect(await screen.findByRole('heading', { name: 'Sunday Cafe' })).toBeInTheDocument()
+  expect(within(screen.getByText('Active orders').closest('div')!).getByText('0')).toBeInTheDocument()
+  expect(screen.queryByRole('link', { name: /Order #3/ })).not.toBeInTheDocument()
+  if (finishActive) await act(async () => finishActive({ body: [] }))
 })
 
 it('shows the server-confirmed charge when the price changed after the estimate', async () => {
