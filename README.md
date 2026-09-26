@@ -179,6 +179,13 @@ defaults to the active queue (`PLACED` and `IN_PROGRESS`) in queue-position orde
 `?status=active` is equivalent, and `?status=PLACED`, `IN_PROGRESS`, `READY`, or
 `CANCELLED` selects one status. Each order includes its participant, stored item
 names/prices/customizations, note, and available transition timestamps.
+An authenticated admin can advance an order with
+`PATCH /api/admin/sessions/{sessionID}/orders/{orderID}/status` and a JSON body
+such as `{"status":"IN_PROGRESS"}`. The allowed transitions are `PLACED` to
+`IN_PROGRESS` or `CANCELLED`, and `IN_PROGRESS` to `READY` or `CANCELLED`.
+`READY` and `CANCELLED` are terminal. The response contains the updated order
+and its transition timestamps. A stale or illegal transition returns `409`;
+`refund:true` is rejected and cancellation does not refund an order.
 
 ## Verification
 
@@ -199,7 +206,7 @@ closed sessions, invalid choices, concurrent spending, rollback, and historical
 snapshots. Queue management and status polling are in Milestone 5; menu photos
 are in Milestone 7.
 `TestAdminOrderQueueWithPostgres` checks the admin queue filters, order snapshots,
-empty queues, and tenant isolation.
+empty queues, tenant isolation, status updates, and concurrent transitions.
 
 For a manual browser check after `docker compose up --build`:
 

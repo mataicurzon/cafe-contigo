@@ -16,6 +16,8 @@ import (
 type OrderRepository interface {
 	PlaceOrder(context.Context, store.PlaceOrderInput) (store.PlacedOrder, error)
 	GetSession(context.Context, string, string) (domain.Session, error)
+	GetOrder(context.Context, string, string, string) (domain.Order, error)
+	TransitionOrderStatus(context.Context, string, string, string, domain.OrderStatus, domain.OrderStatus) (domain.Order, error)
 	ListParticipantOrders(context.Context, string, string, string, bool) ([]domain.Order, error)
 	ListSessionOrders(context.Context, string, string, string) ([]domain.QueuedOrder, error)
 	ListOrderItems(context.Context, string, string, string) ([]domain.OrderItem, error)
@@ -169,6 +171,7 @@ func (s *OrderService) ListMyOrders(ctx context.Context, identity AuthenticatedP
 }
 
 type UpdateOrderStatusInput struct {
+	TenantID  string
 	SessionID string
 	OrderID   string
 	Status    string
@@ -233,6 +236,37 @@ func (s *OrderService) PlaceOrder(ctx context.Context, in PlaceOrderInput) (Plac
 	}, Balance: placed.Balance}, nil
 }
 
-func (s *OrderService) UpdateOrderStatus(ctx context.Context, in UpdateOrderStatusInput) error {
-	return ErrNotImplemented
+func (s *OrderService) UpdateOrderStatus(ctx context.Context, in UpdateOrderStatusInput) (domain.Order, error) {
+	if err := validateSessionID(in.SessionID); err != nil {
+		return domain.Order{}, err
+	}
+	if !sessionIDPattern.MatchString(in.OrderID) {
+		return domain.Order{}, invalidInput("orderID must be a UUID")
+	}
+	next := domain.OrderStatus(in.Status)
+	switch next {
+	case domain.OrderStatusPlaced, domain.OrderStatusInProgress, domain.OrderStatusReady, domain.OrderStatusCancelled:
+	default:
+		return domain.Order{}, invalidInput("status must be PLACED, IN_PROGRESS, READY, or CANCELLED")
+	}
+	if _, err := s.repository.GetSession(ctx, in.TenantID, in.SessionID); err != nil {
+		return domain.Order{}, sessionError(err)
+	}
+	current, err := s.repository.GetOrder(ctx, in.TenantID, in.SessionID, in.OrderID)
+	if err != nil {
+		return domain.Order{}, sessionError(err)
+	}
+	if !canTransitionOrderStatus(current.Status, next) {
+		return domain.Order{}, fmt.Errorf("%w: order cannot transition from %s to %s", ErrConflict, current.Status, next)
+	}
+	updated, err := s.repository.TransitionOrderStatus(ctx, in.TenantID, in.SessionID, in.OrderID, current.Status, next)
+	if errors.Is(err, store.ErrOrderStatusConflict) {
+		return domain.Order{}, fmt.Errorf("%w: order status changed; refresh and try again", ErrConflict)
+	}
+	return updated, sessionError(err)
+}
+
+func canTransitionOrderStatus(current, next domain.OrderStatus) bool {
+	return current == domain.OrderStatusPlaced && (next == domain.OrderStatusInProgress || next == domain.OrderStatusCancelled) ||
+		current == domain.OrderStatusInProgress && (next == domain.OrderStatusReady || next == domain.OrderStatusCancelled)
 }
