@@ -858,6 +858,36 @@ Hard deletes only if no orders reference it; otherwise marks unavailable.
 
 ## Admin participants and ledger API
 
+### CreateAdminParticipant
+
+`POST /api/admin/sessions/{sessionID}/participants`
+
+Creates a participant in an `OPEN` session with `{ "displayName": "Alex" }`.
+The name follows the same normalization and per-session uniqueness rules as a
+guest join. The participant has no browser token until they enter the public
+session link with that name. Returns `201` with the participant record.
+
+### RenameAdminParticipant
+
+`PATCH /api/admin/sessions/{sessionID}/participants/{participantID}`
+
+Corrects the display name with `{ "displayName": "Alex Doe" }` while keeping
+the participant ID, token, balance, orders, and challenge history. This is
+available in open and closed sessions. Returns `200` with the participant record.
+
+### DeactivateAdminParticipant / ReactivateAdminParticipant
+
+`POST /api/admin/sessions/{sessionID}/participants/{participantID}/deactivate`
+
+`POST /api/admin/sessions/{sessionID}/participants/{participantID}/reactivate`
+
+These transitions are available in open and closed sessions. Deactivation
+revokes the participant token and blocks name-based resume, challenge
+completion, and new orders. Reactivation leaves the token empty; the guest
+enters the current display name to get a new token. Both retain all historical
+data and return `200` with the participant record. Repeating a transition
+returns `409`.
+
 ### ListAdminParticipants
 
 `GET /api/admin/sessions/{sessionID}/participants`
@@ -873,6 +903,7 @@ Lists participants with balances and activity counts.
   {
     "id": "00000000-0000-0000-0000-000000000001",
     "displayName": "Matai",
+    "isActive": true,
     "balance": 17,
     "challengeCompletionCount": 3,
     "orderCount": 1,

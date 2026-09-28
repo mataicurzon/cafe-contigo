@@ -73,6 +73,21 @@ func (s *Store) CompleteChallenge(ctx context.Context, in CompleteChallengeInput
 	if !challenge.IsActive {
 		return CompletedChallenge{}, fmt.Errorf("%w: challenge is inactive", ErrChallengeRule)
 	}
+	// Authentication can precede deactivation. Holding the participant lock
+	// makes completion and deactivation serialize before any reward is written.
+	var participantActive bool
+	err = tx.QueryRow(ctx, `SELECT is_active FROM participants
+		WHERE tenant_id = $1 AND session_id = $2 AND id = $3 FOR UPDATE`,
+		tenant, session, participantID).Scan(&participantActive)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return CompletedChallenge{}, ErrNotFound
+	}
+	if err != nil {
+		return CompletedChallenge{}, err
+	}
+	if !participantActive {
+		return CompletedChallenge{}, fmt.Errorf("%w: participant is inactive", ErrChallengeRule)
+	}
 	response, err := normalizeChallengeResponse(domain.EvidenceType(challenge.EvidenceType), in.Response)
 	if err != nil {
 		return CompletedChallenge{}, err

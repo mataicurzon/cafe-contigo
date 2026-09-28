@@ -150,6 +150,25 @@ Lookup is exact and returns the current state for draft, open, closed, or archiv
 sessions. Unknown slugs return the common `404` response. Tenant identity,
 credentials, planned times, and internal timestamps are never included.
 
+## Admin participant management
+
+Authenticated admins can list participants with balances, order and challenge
+counts, and active status at `GET /api/admin/sessions/{sessionID}/participants`.
+They can create a participant while the session is open with
+`POST /api/admin/sessions/{sessionID}/participants` and a `displayName` JSON
+field. The guest claims the record by entering that name at the public link.
+
+`PATCH /api/admin/sessions/{sessionID}/participants/{participantID}` corrects a
+display name. `POST` to that participant's `/deactivate` or `/reactivate` path
+changes access. Deactivation revokes the browser token and blocks name-based
+resume, challenge completion, and new orders without deleting balances or
+history. A restored guest re-enters the current name for a fresh token.
+Name and status corrections remain available after the session closes; adding
+a participant requires an open session. These operations return `400` for
+invalid input, `404` for missing or foreign records, and `409` for duplicate
+names or invalid state transitions. The admin screen controls for these API
+operations are tracked in issue #93.
+
 ## Guest join and dashboard
 
 The public link `/s/{publicSlug}` looks up a session without admin credentials.
