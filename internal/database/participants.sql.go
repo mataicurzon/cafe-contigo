@@ -17,7 +17,7 @@ INSERT INTO participants (
 ) SELECT $1, $2, $3, $4, $5 FROM sessions
 WHERE tenant_id = $1 AND id = $2 AND state = 'OPEN'
 FOR SHARE
-RETURNING id, tenant_id, session_id, display_name, normalized_display_name, browser_token_hash, joined_at, last_seen_at, created_at, updated_at
+RETURNING id, tenant_id, session_id, display_name, normalized_display_name, browser_token_hash, joined_at, last_seen_at, created_at, updated_at, is_active
 `
 
 type CreateParticipantParams struct {
@@ -48,6 +48,7 @@ func (q *Queries) CreateParticipant(ctx context.Context, arg CreateParticipantPa
 		&i.LastSeenAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.IsActive,
 	)
 	return i, err
 }
@@ -71,8 +72,38 @@ func (q *Queries) GetParticipantBalance(ctx context.Context, arg GetParticipantB
 	return balance, err
 }
 
+const getParticipantByID = `-- name: GetParticipantByID :one
+SELECT id, tenant_id, session_id, display_name, normalized_display_name, browser_token_hash, joined_at, last_seen_at, created_at, updated_at, is_active FROM participants
+WHERE tenant_id = $1 AND session_id = $2 AND id = $3
+`
+
+type GetParticipantByIDParams struct {
+	TenantID  pgtype.UUID
+	SessionID pgtype.UUID
+	ID        pgtype.UUID
+}
+
+func (q *Queries) GetParticipantByID(ctx context.Context, arg GetParticipantByIDParams) (Participant, error) {
+	row := q.db.QueryRow(ctx, getParticipantByID, arg.TenantID, arg.SessionID, arg.ID)
+	var i Participant
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.SessionID,
+		&i.DisplayName,
+		&i.NormalizedDisplayName,
+		&i.BrowserTokenHash,
+		&i.JoinedAt,
+		&i.LastSeenAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.IsActive,
+	)
+	return i, err
+}
+
 const getParticipantByName = `-- name: GetParticipantByName :one
-SELECT id, tenant_id, session_id, display_name, normalized_display_name, browser_token_hash, joined_at, last_seen_at, created_at, updated_at FROM participants
+SELECT id, tenant_id, session_id, display_name, normalized_display_name, browser_token_hash, joined_at, last_seen_at, created_at, updated_at, is_active FROM participants
 WHERE tenant_id = $1 AND session_id = $2 AND normalized_display_name = $3
 `
 
@@ -96,13 +127,14 @@ func (q *Queries) GetParticipantByName(ctx context.Context, arg GetParticipantBy
 		&i.LastSeenAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.IsActive,
 	)
 	return i, err
 }
 
 const getParticipantByTokenHash = `-- name: GetParticipantByTokenHash :one
-SELECT id, tenant_id, session_id, display_name, normalized_display_name, browser_token_hash, joined_at, last_seen_at, created_at, updated_at FROM participants
-WHERE tenant_id = $1 AND session_id = $2 AND browser_token_hash = $3
+SELECT id, tenant_id, session_id, display_name, normalized_display_name, browser_token_hash, joined_at, last_seen_at, created_at, updated_at, is_active FROM participants
+WHERE tenant_id = $1 AND session_id = $2 AND browser_token_hash = $3 AND is_active
 `
 
 type GetParticipantByTokenHashParams struct {
@@ -125,6 +157,7 @@ func (q *Queries) GetParticipantByTokenHash(ctx context.Context, arg GetParticip
 		&i.LastSeenAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.IsActive,
 	)
 	return i, err
 }
@@ -176,7 +209,7 @@ func (q *Queries) GetParticipantSessionByID(ctx context.Context, id pgtype.UUID)
 }
 
 const listAdminParticipants = `-- name: ListAdminParticipants :many
-SELECT p.id, p.display_name, p.joined_at, p.last_seen_at,
+SELECT p.id, p.display_name, p.is_active, p.joined_at, p.last_seen_at,
     COALESCE(ledger.balance, 0)::bigint AS balance,
     COALESCE(completions.challenge_completion_count, 0)::bigint AS challenge_completion_count,
     COALESCE(placed_orders.order_count, 0)::bigint AS order_count
@@ -207,6 +240,7 @@ type ListAdminParticipantsParams struct {
 type ListAdminParticipantsRow struct {
 	ID                       pgtype.UUID
 	DisplayName              string
+	IsActive                 bool
 	JoinedAt                 pgtype.Timestamptz
 	LastSeenAt               pgtype.Timestamptz
 	Balance                  int64
@@ -226,6 +260,7 @@ func (q *Queries) ListAdminParticipants(ctx context.Context, arg ListAdminPartic
 		if err := rows.Scan(
 			&i.ID,
 			&i.DisplayName,
+			&i.IsActive,
 			&i.JoinedAt,
 			&i.LastSeenAt,
 			&i.Balance,
@@ -242,28 +277,30 @@ func (q *Queries) ListAdminParticipants(ctx context.Context, arg ListAdminPartic
 	return items, nil
 }
 
-const rotateParticipantToken = `-- name: RotateParticipantToken :one
+const renameParticipant = `-- name: RenameParticipant :one
 UPDATE participants SET
-    browser_token_hash = $4,
-    last_seen_at = statement_timestamp(),
+    display_name = $4,
+    normalized_display_name = $5,
     updated_at = statement_timestamp()
 WHERE tenant_id = $1 AND session_id = $2 AND id = $3
-RETURNING id, tenant_id, session_id, display_name, normalized_display_name, browser_token_hash, joined_at, last_seen_at, created_at, updated_at
+RETURNING id, tenant_id, session_id, display_name, normalized_display_name, browser_token_hash, joined_at, last_seen_at, created_at, updated_at, is_active
 `
 
-type RotateParticipantTokenParams struct {
-	TenantID         pgtype.UUID
-	SessionID        pgtype.UUID
-	ID               pgtype.UUID
-	BrowserTokenHash pgtype.Text
+type RenameParticipantParams struct {
+	TenantID              pgtype.UUID
+	SessionID             pgtype.UUID
+	ID                    pgtype.UUID
+	DisplayName           string
+	NormalizedDisplayName string
 }
 
-func (q *Queries) RotateParticipantToken(ctx context.Context, arg RotateParticipantTokenParams) (Participant, error) {
-	row := q.db.QueryRow(ctx, rotateParticipantToken,
+func (q *Queries) RenameParticipant(ctx context.Context, arg RenameParticipantParams) (Participant, error) {
+	row := q.db.QueryRow(ctx, renameParticipant,
 		arg.TenantID,
 		arg.SessionID,
 		arg.ID,
-		arg.BrowserTokenHash,
+		arg.DisplayName,
+		arg.NormalizedDisplayName,
 	)
 	var i Participant
 	err := row.Scan(
@@ -277,6 +314,90 @@ func (q *Queries) RotateParticipantToken(ctx context.Context, arg RotateParticip
 		&i.LastSeenAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.IsActive,
+	)
+	return i, err
+}
+
+const rotateParticipantToken = `-- name: RotateParticipantToken :one
+UPDATE participants SET
+    browser_token_hash = $4,
+    last_seen_at = statement_timestamp(),
+    updated_at = statement_timestamp()
+WHERE tenant_id = $1 AND session_id = $2 AND id = $3
+    AND normalized_display_name = $5 AND is_active
+RETURNING id, tenant_id, session_id, display_name, normalized_display_name, browser_token_hash, joined_at, last_seen_at, created_at, updated_at, is_active
+`
+
+type RotateParticipantTokenParams struct {
+	TenantID              pgtype.UUID
+	SessionID             pgtype.UUID
+	ID                    pgtype.UUID
+	BrowserTokenHash      pgtype.Text
+	NormalizedDisplayName string
+}
+
+func (q *Queries) RotateParticipantToken(ctx context.Context, arg RotateParticipantTokenParams) (Participant, error) {
+	row := q.db.QueryRow(ctx, rotateParticipantToken,
+		arg.TenantID,
+		arg.SessionID,
+		arg.ID,
+		arg.BrowserTokenHash,
+		arg.NormalizedDisplayName,
+	)
+	var i Participant
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.SessionID,
+		&i.DisplayName,
+		&i.NormalizedDisplayName,
+		&i.BrowserTokenHash,
+		&i.JoinedAt,
+		&i.LastSeenAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.IsActive,
+	)
+	return i, err
+}
+
+const setParticipantActive = `-- name: SetParticipantActive :one
+UPDATE participants SET
+    is_active = $4,
+    browser_token_hash = NULL,
+    updated_at = statement_timestamp()
+WHERE tenant_id = $1 AND session_id = $2 AND id = $3 AND is_active <> $4
+RETURNING id, tenant_id, session_id, display_name, normalized_display_name, browser_token_hash, joined_at, last_seen_at, created_at, updated_at, is_active
+`
+
+type SetParticipantActiveParams struct {
+	TenantID  pgtype.UUID
+	SessionID pgtype.UUID
+	ID        pgtype.UUID
+	IsActive  bool
+}
+
+func (q *Queries) SetParticipantActive(ctx context.Context, arg SetParticipantActiveParams) (Participant, error) {
+	row := q.db.QueryRow(ctx, setParticipantActive,
+		arg.TenantID,
+		arg.SessionID,
+		arg.ID,
+		arg.IsActive,
+	)
+	var i Participant
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.SessionID,
+		&i.DisplayName,
+		&i.NormalizedDisplayName,
+		&i.BrowserTokenHash,
+		&i.JoinedAt,
+		&i.LastSeenAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.IsActive,
 	)
 	return i, err
 }

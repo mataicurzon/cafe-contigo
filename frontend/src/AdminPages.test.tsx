@@ -203,7 +203,7 @@ describe('admin participants', () => {
   const path = `/api/admin/sessions/${draft.id}/participants`
   const guest = {
     id: '33333333-3333-3333-3333-333333333333', displayName: 'Alex Doe', balance: 0,
-    challengeCompletionCount: 0, orderCount: 0,
+    challengeCompletionCount: 0, orderCount: 0, isActive: true,
     joinedAt: '2026-09-25T00:00:00Z', lastSeenAt: '2026-09-25T01:00:00Z',
   }
 

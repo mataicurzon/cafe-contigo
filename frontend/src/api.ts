@@ -98,6 +98,7 @@ export type ChallengeCompletion = {
 export type ParticipantSummary = {
   id: string
   displayName: string
+  isActive: boolean
   balance: number
   challengeCompletionCount: number
   orderCount: number

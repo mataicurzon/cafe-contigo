@@ -25,7 +25,9 @@ type ParticipantRepository interface {
 	GetParticipantByTokenHash(context.Context, string, string, string) (store.Participant, error)
 	GetParticipantByName(context.Context, string, string, string) (store.Participant, error)
 	CreateParticipant(context.Context, string, string, store.CreateParticipantInput) (store.Participant, error)
-	RotateParticipantToken(context.Context, string, string, string, string) (store.Participant, error)
+	RenameParticipant(context.Context, string, string, string, string, string) (store.Participant, error)
+	SetParticipantActive(context.Context, string, string, string, bool) (store.Participant, error)
+	RotateParticipantToken(context.Context, string, string, string, string, string) (store.Participant, error)
 	GetParticipantBalance(context.Context, string, string, string) (int64, error)
 	CountActiveParticipantOrders(context.Context, string, string, string) (int64, error)
 }
@@ -48,6 +50,95 @@ type ParticipantService struct{ repository ParticipantRepository }
 
 func NewParticipantService(repository ParticipantRepository) *ParticipantService {
 	return &ParticipantService{repository: repository}
+}
+
+func (s *ParticipantService) CreateAdminParticipant(ctx context.Context, tenantID, sessionID, rawName string) (domain.ParticipantRecord, error) {
+	if err := validateSessionID(sessionID); err != nil {
+		return domain.ParticipantRecord{}, err
+	}
+	displayName, normalizedName, err := normalizeDisplayName(rawName)
+	if err != nil {
+		return domain.ParticipantRecord{}, err
+	}
+	session, err := s.repository.GetSession(ctx, tenantID, sessionID)
+	if err != nil {
+		return domain.ParticipantRecord{}, sessionError(err)
+	}
+	if session.State != domain.SessionStateOpen {
+		return domain.ParticipantRecord{}, fmt.Errorf("%w: session is not open", ErrConflict)
+	}
+	participant, err := s.repository.CreateParticipant(ctx, tenantID, sessionID, store.CreateParticipantInput{
+		DisplayName: displayName, NormalizedDisplayName: normalizedName,
+	})
+	if errors.Is(err, store.ErrNotFound) {
+		return domain.ParticipantRecord{}, fmt.Errorf("%w: session is not open", ErrConflict)
+	}
+	return participantRecord(participant), participantAdminError(err)
+}
+
+func (s *ParticipantService) RenameAdminParticipant(ctx context.Context, tenantID, sessionID, participantID, rawName string) (domain.ParticipantRecord, error) {
+	if err := validateAdminParticipantIDs(sessionID, participantID); err != nil {
+		return domain.ParticipantRecord{}, err
+	}
+	displayName, normalizedName, err := normalizeDisplayName(rawName)
+	if err != nil {
+		return domain.ParticipantRecord{}, err
+	}
+	if err := s.validateAdminParticipantSession(ctx, tenantID, sessionID); err != nil {
+		return domain.ParticipantRecord{}, err
+	}
+	participant, err := s.repository.RenameParticipant(ctx, tenantID, sessionID, participantID, displayName, normalizedName)
+	return participantRecord(participant), participantAdminError(err)
+}
+
+func (s *ParticipantService) SetAdminParticipantActive(ctx context.Context, tenantID, sessionID, participantID string, active bool) (domain.ParticipantRecord, error) {
+	if err := validateAdminParticipantIDs(sessionID, participantID); err != nil {
+		return domain.ParticipantRecord{}, err
+	}
+	if err := s.validateAdminParticipantSession(ctx, tenantID, sessionID); err != nil {
+		return domain.ParticipantRecord{}, err
+	}
+	participant, err := s.repository.SetParticipantActive(ctx, tenantID, sessionID, participantID, active)
+	return participantRecord(participant), participantAdminError(err)
+}
+
+func (s *ParticipantService) validateAdminParticipantSession(ctx context.Context, tenantID, sessionID string) error {
+	session, err := s.repository.GetSession(ctx, tenantID, sessionID)
+	if err != nil {
+		return sessionError(err)
+	}
+	if session.State != domain.SessionStateOpen && session.State != domain.SessionStateClosed {
+		return fmt.Errorf("%w: session is not available for participant changes", ErrConflict)
+	}
+	return nil
+}
+
+func validateAdminParticipantIDs(sessionID, participantID string) error {
+	if err := validateSessionID(sessionID); err != nil {
+		return err
+	}
+	if err := validateSessionID(participantID); err != nil {
+		return invalidInput("participantID must be a UUID")
+	}
+	return nil
+}
+
+func participantRecord(participant store.Participant) domain.ParticipantRecord {
+	return domain.ParticipantRecord{
+		ID: participant.ID, DisplayName: participant.DisplayName, IsActive: participant.IsActive,
+		JoinedAt: participant.JoinedAt, LastSeenAt: participant.LastSeenAt,
+	}
+}
+
+func participantAdminError(err error) error {
+	switch {
+	case errors.Is(err, store.ErrParticipantNameConflict), errors.Is(err, store.ErrParticipantStateConflict):
+		return fmt.Errorf("%w: %v", ErrConflict, err)
+	case errors.Is(err, store.ErrNotFound):
+		return ErrNotFound
+	default:
+		return err
+	}
 }
 
 type JoinOrResumeParticipantInput struct {
@@ -108,6 +199,9 @@ func (s *ParticipantService) JoinOrResumeParticipant(ctx context.Context, in Joi
 	}
 	participant, err := s.repository.GetParticipantByName(ctx, session.TenantID, session.ID, normalizedName)
 	if err == nil {
+		if !participant.IsActive {
+			return JoinOrResumeParticipantResult{}, fmt.Errorf("%w: participant is inactive", ErrParticipantInactive)
+		}
 		return s.resumeByName(ctx, session, participant)
 	}
 	if !errors.Is(err, store.ErrNotFound) {
@@ -127,6 +221,9 @@ func (s *ParticipantService) JoinOrResumeParticipant(ctx context.Context, in Joi
 		// The database uniqueness constraint decides concurrent same-name joins.
 		participant, err = s.repository.GetParticipantByName(ctx, session.TenantID, session.ID, normalizedName)
 		if err == nil {
+			if !participant.IsActive {
+				return JoinOrResumeParticipantResult{}, fmt.Errorf("%w: participant is inactive", ErrParticipantInactive)
+			}
 			return s.resumeByName(ctx, session, participant)
 		}
 	}
@@ -145,7 +242,18 @@ func (s *ParticipantService) resumeByName(ctx context.Context, session store.Par
 	if err != nil {
 		return JoinOrResumeParticipantResult{}, err
 	}
-	participant, err = s.repository.RotateParticipantToken(ctx, session.TenantID, session.ID, participant.ID, hashParticipantToken(token))
+	normalizedName := participant.NormalizedDisplayName
+	participant, err = s.repository.RotateParticipantToken(ctx, session.TenantID, session.ID, participant.ID, normalizedName, hashParticipantToken(token))
+	if errors.Is(err, store.ErrNotFound) {
+		current, lookupErr := s.repository.GetParticipantByName(ctx, session.TenantID, session.ID, normalizedName)
+		if lookupErr == nil && !current.IsActive {
+			return JoinOrResumeParticipantResult{}, ErrParticipantInactive
+		}
+		if lookupErr != nil && !errors.Is(lookupErr, store.ErrNotFound) {
+			return JoinOrResumeParticipantResult{}, fmt.Errorf("check participant after token rotation: %w", lookupErr)
+		}
+		return JoinOrResumeParticipantResult{}, ErrParticipantIdentityChanged
+	}
 	if err != nil {
 		return JoinOrResumeParticipantResult{}, fmt.Errorf("rotate participant token: %w", err)
 	}

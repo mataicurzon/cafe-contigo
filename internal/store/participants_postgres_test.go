@@ -162,7 +162,7 @@ func TestParticipantStoreWithPostgres(t *testing.T) {
 
 	newHashBytes := sha256.Sum256([]byte("replacement"))
 	newHash := hex.EncodeToString(newHashBytes[:])
-	rotated, err := repository.RotateParticipantToken(ctx, tenantA, sessionA, person.ID, newHash)
+	rotated, err := repository.RotateParticipantToken(ctx, tenantA, sessionA, person.ID, "alex", newHash)
 	if err != nil || rotated.ID != person.ID {
 		t.Fatalf("RotateParticipantToken = %+v, %v", rotated, err)
 	}
@@ -172,7 +172,7 @@ func TestParticipantStoreWithPostgres(t *testing.T) {
 	if _, err := repository.GetParticipantByTokenHash(ctx, tenantA, sessionA, newHash); err != nil {
 		t.Fatalf("new token lookup: %v", err)
 	}
-	if _, err := repository.RotateParticipantToken(ctx, tenantA, sessionB, person.ID, tokenHash); !errors.Is(err, store.ErrNotFound) {
+	if _, err := repository.RotateParticipantToken(ctx, tenantA, sessionB, person.ID, "alex", tokenHash); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("cross-session token rotation = %v, want not found", err)
 	}
 
@@ -199,6 +199,41 @@ func TestParticipantStoreWithPostgres(t *testing.T) {
 		(tenant_id, session_id, participant_id, amount, reason)
 		VALUES ($1, $2, $3, 1, 'ADMIN_ADJUSTMENT')`, tenantA, sessionB, person.ID); err == nil {
 		t.Fatal("ledger entry with mismatched participant/session succeeded")
+	}
+	second, err := repository.CreateParticipant(ctx, tenantA, sessionA, store.CreateParticipantInput{
+		DisplayName: "Blair", NormalizedDisplayName: "blair",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repository.RenameParticipant(ctx, tenantA, sessionA, second.ID, "Alex", "alex"); !errors.Is(err, store.ErrParticipantNameConflict) {
+		t.Fatalf("rename to duplicate name = %v", err)
+	}
+	renamed, err := repository.RenameParticipant(ctx, tenantA, sessionA, person.ID, "Alex Doe", "alex doe")
+	if err != nil || renamed.ID != person.ID || renamed.NormalizedDisplayName != "alex doe" {
+		t.Fatalf("rename participant = %+v, %v", renamed, err)
+	}
+	if _, err := repository.RotateParticipantToken(ctx, tenantA, sessionA, person.ID, "alex", tokenHash); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("stale old-name resume = %v", err)
+	}
+	deactivated, err := repository.SetParticipantActive(ctx, tenantA, sessionA, person.ID, false)
+	if err != nil || deactivated.IsActive {
+		t.Fatalf("deactivate participant = %+v, %v", deactivated, err)
+	}
+	if _, err := repository.GetParticipantByTokenHash(ctx, tenantA, sessionA, newHash); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("revoked token lookup = %v", err)
+	}
+	if _, err := repository.RotateParticipantToken(ctx, tenantA, sessionA, person.ID, "alex doe", tokenHash); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("inactive token rotation = %v", err)
+	}
+	if _, err := repository.SetParticipantActive(ctx, tenantA, sessionA, person.ID, false); !errors.Is(err, store.ErrParticipantStateConflict) {
+		t.Fatalf("repeated deactivation = %v", err)
+	}
+	if restored, err := repository.SetParticipantActive(ctx, tenantA, sessionA, person.ID, true); err != nil || !restored.IsActive {
+		t.Fatalf("restore participant = %+v, %v", restored, err)
+	}
+	if balance, err := repository.GetParticipantBalance(ctx, tenantA, sessionA, person.ID); err != nil || balance != 3 {
+		t.Fatalf("balance after rename/status changes = %d, %v", balance, err)
 	}
 	if _, err := pool.Exec(ctx, "UPDATE sessions SET state = 'CLOSED' WHERE id = $1", sessionB); err != nil {
 		t.Fatal(err)

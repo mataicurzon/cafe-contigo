@@ -111,6 +111,7 @@ type Participant struct {
 	LastSeenAt            pgtype.Timestamptz
 	CreatedAt             pgtype.Timestamptz
 	UpdatedAt             pgtype.Timestamptz
+	IsActive              bool
 }
 
 type Session struct {
