@@ -54,6 +54,12 @@ SELECT COALESCE(SUM(amount), 0)::bigint AS balance
 FROM currency_ledger_entries
 WHERE tenant_id = $1 AND session_id = $2 AND participant_id = $3;
 
+-- name: InsertAdminLedgerAdjustment :one
+INSERT INTO currency_ledger_entries (
+    tenant_id, session_id, participant_id, amount, reason, admin_note
+) VALUES ($1, $2, $3, $4, 'ADMIN_ADJUSTMENT', $5)
+RETURNING id, amount, reason, admin_note, created_at;
+
 -- name: ListAdminParticipants :many
 SELECT p.id, p.display_name, p.is_active, p.joined_at, p.last_seen_at,
     COALESCE(ledger.balance, 0)::bigint AS balance,

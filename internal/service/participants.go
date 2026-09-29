@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 	"time"
 	"unicode"
@@ -30,6 +31,7 @@ type ParticipantRepository interface {
 	RotateParticipantToken(context.Context, string, string, string, string, string) (store.Participant, error)
 	GetParticipantBalance(context.Context, string, string, string) (int64, error)
 	CountActiveParticipantOrders(context.Context, string, string, string) (int64, error)
+	AdjustParticipantCurrency(context.Context, store.LedgerAdjustmentInput) (store.LedgerAdjustment, error)
 }
 
 func (s *ParticipantService) ListAdminParticipants(ctx context.Context, tenantID, sessionID string) ([]domain.ParticipantSummary, error) {
@@ -167,10 +169,24 @@ type JoinOrResumeParticipantResult struct {
 }
 
 type LedgerAdjustmentInput struct {
+	TenantID      string
 	SessionID     string
 	ParticipantID string
-	Amount        int
+	Amount        int64
 	Note          string
+}
+
+type LedgerAdjustmentEntry struct {
+	ID        string              `json:"id"`
+	Amount    int32               `json:"amount"`
+	Reason    domain.LedgerReason `json:"reason"`
+	Note      string              `json:"note"`
+	CreatedAt time.Time           `json:"createdAt"`
+}
+
+type LedgerAdjustmentResult struct {
+	LedgerEntry LedgerAdjustmentEntry `json:"ledgerEntry"`
+	Balance     int64                 `json:"balance"`
 }
 
 func (s *ParticipantService) JoinOrResumeParticipant(ctx context.Context, in JoinOrResumeParticipantInput) (JoinOrResumeParticipantResult, error) {
@@ -305,6 +321,48 @@ func validParticipantToken(token string) bool {
 	return err == nil && len(decoded) == 32
 }
 
-func (s *ParticipantService) CreateLedgerAdjustment(ctx context.Context, in LedgerAdjustmentInput) error {
-	return ErrNotImplemented
+func (s *ParticipantService) CreateLedgerAdjustment(ctx context.Context, in LedgerAdjustmentInput) (LedgerAdjustmentResult, error) {
+	if err := validateAdminParticipantIDs(in.SessionID, in.ParticipantID); err != nil {
+		return LedgerAdjustmentResult{}, err
+	}
+	if in.Amount == 0 || in.Amount < math.MinInt32 || in.Amount > math.MaxInt32 {
+		return LedgerAdjustmentResult{}, invalidInput("amount must be a non-zero signed 32-bit integer")
+	}
+	if !utf8.ValidString(in.Note) {
+		return LedgerAdjustmentResult{}, invalidInput("note must be valid UTF-8")
+	}
+	for _, character := range in.Note {
+		if unicode.IsControl(character) {
+			return LedgerAdjustmentResult{}, invalidInput("note must not contain control characters")
+		}
+	}
+	note := strings.TrimSpace(in.Note)
+	if note == "" {
+		return LedgerAdjustmentResult{}, invalidInput("note is required")
+	}
+	adjustment, err := s.repository.AdjustParticipantCurrency(ctx, store.LedgerAdjustmentInput{
+		TenantID: in.TenantID, SessionID: in.SessionID, ParticipantID: in.ParticipantID,
+		Amount: int32(in.Amount), Note: note,
+	})
+	if err != nil {
+		switch {
+		case errors.Is(err, store.ErrNotFound):
+			return LedgerAdjustmentResult{}, ErrNotFound
+		case errors.Is(err, store.ErrAdjustmentSessionState):
+			return LedgerAdjustmentResult{}, fmt.Errorf("%w: session is not open or closed", ErrConflict)
+		case errors.Is(err, store.ErrInsufficientBalance):
+			return LedgerAdjustmentResult{}, ErrInsufficientBalance
+		case errors.Is(err, store.ErrBalanceOverflow):
+			return LedgerAdjustmentResult{}, fmt.Errorf("%w: balance would overflow", ErrRuleViolation)
+		case errors.Is(err, store.ErrAdjustmentAmount):
+			return LedgerAdjustmentResult{}, invalidInput("amount must be non-zero")
+		default:
+			return LedgerAdjustmentResult{}, err
+		}
+	}
+	return LedgerAdjustmentResult{
+		LedgerEntry: LedgerAdjustmentEntry{ID: adjustment.ID, Amount: adjustment.Amount,
+			Reason: adjustment.Reason, Note: adjustment.Note, CreatedAt: adjustment.CreatedAt},
+		Balance: adjustment.Balance,
+	}, nil
 }

@@ -208,6 +208,48 @@ func (q *Queries) GetParticipantSessionByID(ctx context.Context, id pgtype.UUID)
 	return i, err
 }
 
+const insertAdminLedgerAdjustment = `-- name: InsertAdminLedgerAdjustment :one
+INSERT INTO currency_ledger_entries (
+    tenant_id, session_id, participant_id, amount, reason, admin_note
+) VALUES ($1, $2, $3, $4, 'ADMIN_ADJUSTMENT', $5)
+RETURNING id, amount, reason, admin_note, created_at
+`
+
+type InsertAdminLedgerAdjustmentParams struct {
+	TenantID      pgtype.UUID
+	SessionID     pgtype.UUID
+	ParticipantID pgtype.UUID
+	Amount        int32
+	AdminNote     string
+}
+
+type InsertAdminLedgerAdjustmentRow struct {
+	ID        pgtype.UUID
+	Amount    int32
+	Reason    string
+	AdminNote string
+	CreatedAt pgtype.Timestamptz
+}
+
+func (q *Queries) InsertAdminLedgerAdjustment(ctx context.Context, arg InsertAdminLedgerAdjustmentParams) (InsertAdminLedgerAdjustmentRow, error) {
+	row := q.db.QueryRow(ctx, insertAdminLedgerAdjustment,
+		arg.TenantID,
+		arg.SessionID,
+		arg.ParticipantID,
+		arg.Amount,
+		arg.AdminNote,
+	)
+	var i InsertAdminLedgerAdjustmentRow
+	err := row.Scan(
+		&i.ID,
+		&i.Amount,
+		&i.Reason,
+		&i.AdminNote,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const listAdminParticipants = `-- name: ListAdminParticipants :many
 SELECT p.id, p.display_name, p.is_active, p.joined_at, p.last_seen_at,
     COALESCE(ledger.balance, 0)::bigint AS balance,

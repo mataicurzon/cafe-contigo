@@ -38,6 +38,7 @@ type Querier interface {
 	GetPublicSession(ctx context.Context, publicSlug string) (GetPublicSessionRow, error)
 	GetSession(ctx context.Context, arg GetSessionParams) (Session, error)
 	HasAcceptedChallengeCompletion(ctx context.Context, arg HasAcceptedChallengeCompletionParams) (bool, error)
+	InsertAdminLedgerAdjustment(ctx context.Context, arg InsertAdminLedgerAdjustmentParams) (InsertAdminLedgerAdjustmentRow, error)
 	InsertChallengeCompletion(ctx context.Context, arg InsertChallengeCompletionParams) (ChallengeCompletion, error)
 	InsertChallengeReward(ctx context.Context, arg InsertChallengeRewardParams) (CurrencyLedgerEntry, error)
 	InsertOrder(ctx context.Context, arg InsertOrderParams) (Order, error)
