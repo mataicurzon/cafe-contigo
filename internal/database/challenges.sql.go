@@ -161,7 +161,7 @@ const insertChallengeCompletion = `-- name: InsertChallengeCompletion :one
 INSERT INTO challenge_completions (
     tenant_id, session_id, challenge_id, participant_id, response
 ) VALUES ($1, $2, $3, $4, $5)
-RETURNING id, tenant_id, session_id, challenge_id, participant_id, response, status, completed_at, created_at
+RETURNING id, tenant_id, session_id, challenge_id, participant_id, response, status, completed_at, created_at, photo_asset_id, idempotency_key, request_digest
 `
 
 type InsertChallengeCompletionParams struct {
@@ -191,6 +191,9 @@ func (q *Queries) InsertChallengeCompletion(ctx context.Context, arg InsertChall
 		&i.Status,
 		&i.CompletedAt,
 		&i.CreatedAt,
+		&i.PhotoAssetID,
+		&i.IdempotencyKey,
+		&i.RequestDigest,
 	)
 	return i, err
 }

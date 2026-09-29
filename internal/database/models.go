@@ -16,6 +16,26 @@ type AdminSession struct {
 	CreatedAt pgtype.Timestamptz
 }
 
+type Asset struct {
+	ID                 pgtype.UUID
+	TenantID           pgtype.UUID
+	SessionID          pgtype.UUID
+	ParticipantID      pgtype.UUID
+	Purpose            string
+	OriginalStorageKey string
+	PreviewStorageKey  string
+	OriginalFilename   string
+	ContentType        string
+	ByteSize           int64
+	ContentSha256      []byte
+	PreviewContentType string
+	PreviewByteSize    int64
+	PreviewSha256      []byte
+	CreatedAt          pgtype.Timestamptz
+	HiddenAt           pgtype.Timestamptz
+	DeletedAt          pgtype.Timestamptz
+}
+
 type Challenge struct {
 	ID           pgtype.UUID
 	TenantID     pgtype.UUID
@@ -33,15 +53,18 @@ type Challenge struct {
 }
 
 type ChallengeCompletion struct {
-	ID            pgtype.UUID
-	TenantID      pgtype.UUID
-	SessionID     pgtype.UUID
-	ChallengeID   pgtype.UUID
-	ParticipantID pgtype.UUID
-	Response      []byte
-	Status        string
-	CompletedAt   pgtype.Timestamptz
-	CreatedAt     pgtype.Timestamptz
+	ID             pgtype.UUID
+	TenantID       pgtype.UUID
+	SessionID      pgtype.UUID
+	ChallengeID    pgtype.UUID
+	ParticipantID  pgtype.UUID
+	Response       []byte
+	Status         string
+	CompletedAt    pgtype.Timestamptz
+	CreatedAt      pgtype.Timestamptz
+	PhotoAssetID   pgtype.UUID
+	IdempotencyKey pgtype.Text
+	RequestDigest  []byte
 }
 
 type CurrencyLedgerEntry struct {
@@ -70,6 +93,7 @@ type MenuItem struct {
 	OptionSchema []byte
 	CreatedAt    pgtype.Timestamptz
 	UpdatedAt    pgtype.Timestamptz
+	PhotoAssetID pgtype.UUID
 }
 
 type Order struct {
