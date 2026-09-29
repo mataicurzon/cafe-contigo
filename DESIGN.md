@@ -155,7 +155,9 @@ Below is the MVP API design. The API is JSON-first under `/api`; multipart is us
 | Menu item | An orderable item in a session menu, optionally with JSON customization schema. |
 | Order | A participant request for one or more menu items. |
 | Drink queue | Barista workflow for moving orders through their lifecycle. |
-| Asset | Uploaded file metadata, initially backed by local disk storage. |
+| Asset | A tenant/session-owned uploaded file, stored separately from its metadata. |
+| Challenge photo | Photo evidence attached to a challenge completion; shared with session participants unless an admin hides it. |
+| Session photo gallery | The visible challenge photos for a session. Menu photos are separate. |
 
 ### API conventions
 
@@ -182,6 +184,8 @@ Common status codes:
 | `403` | Authenticated but not allowed for this tenant/session/resource. |
 | `404` | Resource not found. |
 | `409` | Conflict, such as duplicate participant name or invalid state transition. |
+| `413` | Photo or request body exceeds the configured upload limit. |
+| `415` | Photo format is unsupported or does not match its content. |
 | `422` | Domain rule violation, such as insufficient balance or repeat challenge completion. |
 
 ### Authorization contexts
@@ -193,6 +197,14 @@ Common status codes:
 | Admin/barista | Admin and queue routes | HttpOnly admin cookie backed by `admin_sessions`; barista is an admin-mode surface for MVP. |
 
 Participant-facing resources are session-scoped. Menu, challenges, orders, and metrics belong to the session; the participant token personalizes the response and authorizes actions.
+
+### Photo sharing and ownership
+
+- Participants upload photos only as evidence for `PHOTO` or `TEXT_AND_PHOTO` challenges, one image per completion. There is no standalone participant upload route. Admin menu-photo upload is a separate purpose and never appears in the challenge-photo gallery.
+- The challenge upload form clearly says that the image will be visible and downloadable by other authenticated participants in the session. A successful photo completion is shared by default. The live admin carousel and participant gallery include shared, non-hidden challenge photos only.
+- The uploader can view their own evidence and an admin can view all evidence for their tenant/session, including hidden photos. An admin can hide or restore a challenge photo without changing its completion or reward. Hidden photos are absent from other participants' lists, content reads, and downloads. Deletion removes photo access for everyone while retaining the completion and ledger history.
+- A public session slug or asset ID alone grants no photo access. Participant reads use the existing session cookie; admin reads use the tenant admin cookie. Every operation also checks the asset's tenant and session. Closing a session stops new guest completions but does not expire existing photo reads or downloads. Files remain until an explicit admin action; session closure is not deletion.
+- The current join flow lets someone with the session link join while it is open, and lets someone who knows an existing participant's name resume after close. This is an event-membership gate, not strong proof of identity. Shared gallery photos must be treated as visible to invitees who can join/resume; sensitive evidence should not be requested through a photo challenge without stronger authentication.
 
 ---
 
@@ -380,8 +392,12 @@ Self-reports a challenge completion and awards currency.
 
 | Field | Required | Type | Description |
 | --- | --- | --- | --- |
-| `response` | no | JSON string | Flexible response payload. |
-| `photo` | depends | file | Required for `PHOTO` or `TEXT_AND_PHOTO` evidence. |
+| `response` | yes | JSON object string | `{}` for `PHOTO`; an object with nonblank `text` for `TEXT_AND_PHOTO`. |
+| `photo` | yes | one file | Required for `PHOTO` or `TEXT_AND_PHOTO`; JPEG, PNG, or WebP up to `MAX_UPLOAD_BYTES` (40 MB by default). |
+
+The mobile form offers camera capture and library selection, displays a preview, and explains that the photo is shared with the session before submission. The server detects the actual image format and rejects empty, malformed, mismatched, or oversized files; a client filename is metadata only. Multiple files and standalone participant uploads are not accepted. A device format outside JPEG/PNG/WebP needs a tested conversion path or a clear rejection in the picker.
+
+Photo multipart requests require a client-generated `Idempotency-Key` that stays the same for retries of one submission. The key is unique per tenant/session/participant. A retry with the same key and request returns the original completion result without another reward; reusing a key with different text or photo returns `409`. The server records a digest of the normalized request to distinguish those cases. Existing JSON completion requests do not change.
 
 **Response**
 
@@ -389,7 +405,8 @@ Self-reports a challenge completion and awards currency.
 {
   "completion": {
     "id": "00000000-0000-0000-0000-000000000020",
-    "completedAt": "2026-08-18T02:15:00Z"
+    "completedAt": "2026-08-18T02:15:00Z",
+    "photoAssetID": "00000000-0000-0000-0000-000000000022"
   },
   "ledgerEntry": {
     "id": "00000000-0000-0000-0000-000000000021",
@@ -401,7 +418,9 @@ Self-reports a challenge completion and awards currency.
 
 **Transaction boundary**
 
-Validate session/challenge/repeat policy, store asset metadata if any, insert completion, link asset if any, and insert `CHALLENGE_REWARD` ledger entry in one domain operation.
+Validate session/challenge/repeat policy and the photo before accepting a completion. Write the original and bounded preview under generated storage keys, then insert asset metadata, completion, photo link, idempotency record, and `CHALLENGE_REWARD` ledger entry in one database transaction. A failed database transaction triggers best-effort object deletion and orphan reporting; no completion or reward is committed without its asset metadata. If storage fails, no database write occurs. An idempotency retry returns the prior response.
+
+For non-photo completions, `photoAssetID` is `null`. Image access uses the session-scoped asset routes below rather than a storage key or public bucket URL.
 
 A challenge with `rewardAmount: 0` still records a completion. It inserts no ledger entry, returns `ledgerEntry: null`, and leaves the balance unchanged because ledger amounts cannot be zero.
 
@@ -412,7 +431,8 @@ A challenge with `rewardAmount: 0` still records a completion. It inserts no led
 Returns the authenticated participant's accepted completions, newest first,
 including completions of challenges later marked inactive. Each record has an
 `id`, `challengeID`, current `challengeTitle`, `completedAt`, and `earnedAmount`
-from its reward ledger entry (zero when no reward was awarded). The read is
+from its reward ledger entry (zero when no reward was awarded), plus a nullable
+`photoAssetID` for the participant's own photo evidence. The read is
 available after the session closes and never makes an inactive challenge
 available for another completion.
 
@@ -1094,21 +1114,76 @@ Returns the same metric payload as participant metrics, plus future admin-only o
 
 ## Asset API
 
-### GetAssetContent
+### Asset model and storage
 
-`GET /api/assets/{assetID}/content`
+An `assets` row records `id`, `tenant_id`, `session_id`, `purpose` (`CHALLENGE_EVIDENCE` or `MENU_PHOTO`), nullable `participant_id`, verified content type, byte size, original filename as metadata, original/preview storage keys, creation time, and nullable `hidden_at`/`deleted_at`. `challenge_completions.photo_asset_id` links at most one image to its completion; `menu_items.photo_asset_id` points to the current menu photo. Tenant/session ownership is enforced by scoped foreign keys and queries. An asset is inserted as attached metadata in the same database transaction as its completion or menu link. Photo visibility is independent of completion status and currency history.
 
-Serves uploaded asset content through the Go app. Raw filesystem paths are never exposed.
+The storage seam provides `Put`, `Open`, and `Delete` for opaque keys and byte streams. It does not make public URLs or decide who can read an asset. The app generates an asset ID and immutable keys such as `tenants/{tenantID}/sessions/{sessionID}/assets/{assetID}/original` and `/preview`; client filenames never enter a path. Local disk uses `ASSET_LOCAL_DIR` on a durable Compose volume. A private S3-compatible bucket uses the same keys for a hosted app. The Go app authenticates and proxies reads/downloads and uploads for both backends, so the browser does not need bucket credentials or bucket CORS. The selected host must be checked against the 40 MB upload limit and expected request duration before deployment.
 
-**Auth**: depends on asset purpose.
+`ASSET_BACKEND` selects `local` or `s3`. Hosted credentials come from the deployment environment or workload identity, never from Postgres or committed files; the bucket is private. A local-to-cloud move copies objects without changing their keys, verifies bytes/metadata against Postgres, switches the backend only after verification, and keeps the local copy until a restore check succeeds. The S3-compatible adapter must test the specific object operations it uses against the chosen provider.
 
-| Asset purpose | Access rule |
-| --- | --- |
-| `MENU_PHOTO` | Viewable by participants with session access and admins for the tenant. |
-| `CHALLENGE_EVIDENCE` | Viewable by owning participant and admins. Not broadly listed to guests by default. |
-| `PARTICIPANT_PHOTO` | Deferred for MVP. |
+A bounded, browser-ready preview is produced for every successful photo upload; list/carousel views use previews rather than full originals. Preview generation must respect image orientation and not depend on client-provided MIME type. Replacing a menu photo changes its link without changing historical records. Failed database transactions trigger best-effort deletion of staged objects. An orphan report/cleanup path reconciles objects left by crashes or failed deletes. Closing a session never deletes objects; explicit deletion and any future session deletion must account for both Postgres rows and stored objects. Backups and restore checks cover both stores together.
 
-**Response**: binary file content with appropriate `Content-Type`.
+### ListSessionPhotos
+
+`GET /api/sessions/{sessionID}/photos?limit=30&cursor={opaqueCursor}`
+
+`GET /api/admin/sessions/{sessionID}/photos?limit=30&cursor={opaqueCursor}`
+
+Lists challenge photos newest first using `(created_at, id)` keyset pagination. The participant list contains only shared, non-hidden, non-deleted evidence. The admin list may include hidden evidence for moderation; the live carousel filters it out. The cursor is opaque and the response includes `items` and nullable `nextCursor`. Each item includes asset/completion/challenge IDs, challenge title, uploader display name, creation time, `hidden` for admin, and session-scoped preview/content URLs. New uploads appear on a fresh first page; paging older rows does not duplicate them.
+
+```json
+{
+  "items": [
+    {
+      "assetID": "00000000-0000-0000-0000-000000000022",
+      "completionID": "00000000-0000-0000-0000-000000000020",
+      "challengeID": "00000000-0000-0000-0000-000000000010",
+      "challengeTitle": "Take a cat photo",
+      "uploadedBy": "Matai",
+      "createdAt": "2026-08-18T02:15:00Z",
+      "previewURL": "/api/sessions/{sessionID}/assets/{assetID}/preview",
+      "contentURL": "/api/sessions/{sessionID}/assets/{assetID}/content"
+    }
+  ],
+  "nextCursor": null
+}
+```
+
+The response URLs contain actual session and asset IDs; placeholders above show their shape. The admin response adds `hidden` to each item and uses admin URLs. Limit defaults to 30 with a documented maximum of 100; malformed cursors or limits return `400`.
+
+**Auth**: participant token for this session or admin cookie for the tenant, according to route. Reads remain available after session close.
+
+### GetAssetPreview / GetAssetContent
+
+`GET /api/sessions/{sessionID}/assets/{assetID}/preview`
+
+`GET /api/sessions/{sessionID}/assets/{assetID}/content[?download=1]`
+
+Admin routes use the same suffix under `/api/admin/sessions/{sessionID}`. The content endpoint serves the original inline or as an attachment when `download=1`; preview serves the bounded rendition inline. Responses use verified `Content-Type`, safe `Content-Disposition`, `X-Content-Type-Options: nosniff`, and private cache policy. The current global `/api/assets/{assetID}/content` placeholder is replaced by these session-scoped routes.
+
+| Asset purpose/state | Participant access | Admin access |
+| --- | --- | --- |
+| Current `MENU_PHOTO` | Read while the menu item is visible to that participant. Never listed in the session photo gallery. | Read for the admin's tenant/session. |
+| Shared `CHALLENGE_EVIDENCE` | Read by an authenticated participant in that session. | Read for the admin's tenant/session. |
+| Hidden `CHALLENGE_EVIDENCE` | Only its uploader may read it through their completion history; no guest gallery/export access. | Read for moderation; excluded from the live carousel. |
+| Deleted asset | No content access; completion/reward metadata remains. | No content access; metadata can remain for audit/cleanup. |
+
+An invalid, cross-session, cross-tenant, hidden, or deleted asset ID is returned as `404` to callers without access, so its existence is not disclosed. Missing/invalid credentials return `401`. Storage failure after successful authorization returns a server error and is logged for reconciliation.
+
+### DownloadSessionPhotos
+
+`POST /api/sessions/{sessionID}/photos/downloads`
+
+`POST /api/admin/sessions/{sessionID}/photos/downloads`
+
+The JSON body contains exactly one of `{ "assetIDs": ["..."] }` or `{ "all": true }`. Selected IDs are deduplicated and all must belong to the authorized challenge-photo set in this session; a foreign or inaccessible ID fails the request rather than silently disappearing. `all: true` resolves the full permitted set on the server, including hidden photos for admin only. No menu photos enter these archives. A single original can also use the content route with `download=1`.
+
+The response is a streamed `application/zip` attachment with deterministic, path-safe, collision-free entry names. The server resolves/authorizes the full set and checks object availability before response headers; a later read failure aborts the transfer and is logged rather than completing a corrupt archive as successful. An empty permitted set returns a valid empty ZIP. Exports remain available after session close. The UI can select individual images, a page range, or the full set without sending thousands of IDs.
+
+### ModerateSessionPhoto
+
+`PATCH /api/admin/sessions/{sessionID}/photos/{assetID}` with `{ "hidden": true|false }` hides or restores challenge evidence from guest gallery/content access and the live carousel without changing completion or reward records. `DELETE` on the same route marks the photo deleted and removes its objects after the metadata change; failed object deletion is reported for the orphan cleanup path. Only the tenant admin may moderate, including after close. Menu-photo replacement/removal uses its admin menu route instead.
 
 ---
 
@@ -1119,3 +1194,4 @@ Serves uploaded asset content through the Go app. Raw filesystem paths are never
 - Participant metrics: every 5 seconds while visible.
 - Barista active queue: every 2 seconds while visible.
 - Admin setup pages: refetch after mutations; no constant polling required.
+- Admin photo carousel: refresh its first page every 5 seconds while visible; gallery pagination and previews load on demand.
