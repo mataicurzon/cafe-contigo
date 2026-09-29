@@ -283,7 +283,7 @@ it('keeps choices after an insufficient-balance rejection and allows a corrected
 it.each([
   ['unavailable', 422, 'RULE_VIOLATION', 'order rule violated: menu item is unavailable', 'An item is no longer available'],
   ['validation', 400, 'INVALID_REQUEST', 'invalid order customization', 'review your item choices'],
-  ['closed', 422, 'RULE_VIOLATION', 'order rule violated: session is not open', 'This cafe is closed'],
+  ['closed', 409, 'CONFLICT', 'resource conflict: session is not open', 'This cafe is closed'],
 ])('explains %s placement errors without discarding the cart', async (_, status, code, message, expected) => {
   const user = userEvent.setup()
   rememberGuestSession({ sessionID, publicSlug: 'sunday-cafe' })
@@ -295,6 +295,24 @@ it.each([
   expect(await screen.findByRole('alert')).toHaveTextContent(expected)
   expect(readCart(sessionID).lines).toHaveLength(1)
   expect(screen.queryByText('Your order is PLACED')).not.toBeInTheDocument()
+})
+
+it('refreshes a stale checkout after the cafe closes and keeps the cart for reopening', async () => {
+  const user = userEvent.setup()
+  rememberGuestSession({ sessionID, publicSlug: 'sunday-cafe' })
+  writeCart(sessionID, { lines: [{ menuItemID: teaID, name: 'Tea', quantity: 1, customizations: {} }], note: 'hot' })
+  let state = 'OPEN'
+  reply = (path, method) => path === contextPath ? { body: context(20, state) } : path === menuPath ? { body: [tea] }
+    : path === ordersPath && method === 'POST' ? (state = 'CLOSED', { status: 409, body: { error: { code: 'CONFLICT', message: 'resource conflict: session is not open' } } })
+      : { body: [] }
+  page('/app/checkout')
+  await user.click(await screen.findByRole('button', { name: 'Place order' }))
+  expect(await screen.findByText('This cafe is closed. Your cart is saved for review.')).toBeInTheDocument()
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Place order' })).toBeDisabled())
+  expect(screen.getByText('This cafe is closed. Ordering is unavailable.')).toBeInTheDocument()
+  expect(readCart(sessionID).lines).toHaveLength(1)
+  expect(screen.getByLabelText('Order note (optional)')).toHaveValue('hot')
+  expect(requests.filter((request) => request.path === ordersPath && request.method === 'POST')).toHaveLength(1)
 })
 
 it('blocks checkout for a locally closed cafe or stale item and recovers from an orders network error', async () => {

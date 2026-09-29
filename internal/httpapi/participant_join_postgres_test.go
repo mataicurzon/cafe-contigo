@@ -83,6 +83,7 @@ func TestParticipantJoinWithPostgres(t *testing.T) {
 	tenantB := newTenant("join-test-b-" + suffix)
 	sessionA := newSession(tenantA, "join-test-open-a-"+suffix, "OPEN")
 	sessionB := newSession(tenantB, "join-test-open-b-"+suffix, "OPEN")
+	sessionRace := newSession(tenantA, "join-test-race-"+suffix, "OPEN")
 	newSession(tenantA, "join-test-draft-"+suffix, "DRAFT")
 	queries := database.New(pool)
 	repository := &store.Store{Queries: queries}
@@ -283,5 +284,40 @@ func TestParticipantJoinWithPostgres(t *testing.T) {
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM participants
 		WHERE session_id = $1 AND normalized_display_name = 'racer'`, sessionB).Scan(&count); err != nil || count != 1 {
 		t.Fatalf("concurrent join rows = %d, %v; want 1", count, err)
+	}
+	// Closing and first-time joining compete for the session row. A join may
+	// commit first, but it must never create a participant after close wins.
+	start := make(chan struct{})
+	joined := make(chan *httptest.ResponseRecorder, 1)
+	closed := make(chan error, 1)
+	go func() {
+		<-start
+		response, _ := join("join-test-race-"+suffix, "Late Guest", nil)
+		joined <- response
+	}()
+	go func() {
+		<-start
+		_, closeErr := pool.Exec(ctx, `UPDATE sessions SET state = 'CLOSED' WHERE id = $1 AND state = 'OPEN'`, sessionRace)
+		closed <- closeErr
+	}()
+	close(start)
+	response := <-joined
+	if err := <-closed; err != nil {
+		t.Fatal(err)
+	}
+	if response.Code != 201 && response.Code != 409 {
+		t.Fatalf("join/close race status=%d body=%s", response.Code, response.Body)
+	}
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM participants WHERE session_id = $1`, sessionRace).Scan(&count); err != nil || count != map[bool]int{true: 1, false: 0}[response.Code == 201] {
+		t.Fatalf("join/close race rows=%d status=%d err=%v", count, response.Code, err)
+	}
+	if next, _ := join("join-test-race-"+suffix, "Another Guest", nil); next.Code != 409 {
+		t.Fatalf("join after race close status=%d body=%s", next.Code, next.Body)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE sessions SET state = 'OPEN' WHERE id = $1`, sessionRace); err != nil {
+		t.Fatal(err)
+	}
+	if next, _ := join("join-test-race-"+suffix, "Another Guest", nil); next.Code != 201 {
+		t.Fatalf("join after reopen status=%d body=%s", next.Code, next.Body)
 	}
 }

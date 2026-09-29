@@ -15,6 +15,7 @@ import (
 var (
 	ErrSessionSlugConflict  = errors.New("session public slug is already in use")
 	ErrSessionStateConflict = errors.New("session state changed")
+	ErrSessionNotOpen       = errors.New("session is not open")
 	ErrSessionTimeOrder     = errors.New("session planned end precedes start")
 )
 

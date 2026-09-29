@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { Button } from '@heroui/react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useParams } from '@tanstack/react-router'
-import { api, errorMessage, isUnauthorized, type ParticipantChallenge, type ParticipantContext } from './api'
+import { api, ApiError, errorMessage, isUnauthorized, type ParticipantChallenge, type ParticipantContext } from './api'
 import { Notice } from './AdminPages'
 import { GuestShell } from './GuestDashboard'
 import { readGuestSession } from './guestSession'
@@ -45,7 +45,10 @@ function GuestChallengesScreen({ challengeID }: { challengeID?: string }) {
       setResponseText('')
     },
     onError: (error) => {
-      if (error instanceof Error && 'status' in error && error.status === 422) {
+      if (error instanceof ApiError && error.status === 409 && error.code === 'CONFLICT') {
+        void queryClient.invalidateQueries({ queryKey: contextKey })
+        void queryClient.invalidateQueries({ queryKey: challengeKey })
+      } else if (error instanceof ApiError && error.status === 422) {
         void queryClient.invalidateQueries({ queryKey: challengeKey })
       }
     },

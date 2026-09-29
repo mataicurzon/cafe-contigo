@@ -183,11 +183,48 @@ func TestChallengeCompletionWithPostgres(t *testing.T) {
 		WHERE participant_id = $1`, participantID).Scan(&rewardCount, &rewardSum); err != nil || rewardCount != 4 || rewardSum != 12 {
 		t.Fatalf("ledger count=%d sum=%d err=%v", rewardCount, rewardSum, err)
 	}
-	if _, err := pool.Exec(ctx, "UPDATE sessions SET state='CLOSED' WHERE id=$1", sessionID); err != nil {
+	raceClose := challenge("Close race", "NONE", "REPEATABLE", 3, true, sessionID)
+	start := make(chan struct{})
+	completed := make(chan *httptest.ResponseRecorder, 1)
+	closed := make(chan error, 1)
+	go func() {
+		<-start
+		completed <- request("POST", path(raceClose), `{}`, cookie)
+	}()
+	go func() {
+		<-start
+		_, closeErr := pool.Exec(ctx, "UPDATE sessions SET state='CLOSED' WHERE id=$1 AND state='OPEN'", sessionID)
+		closed <- closeErr
+	}()
+	close(start)
+	raceResponse := <-completed
+	if err := <-closed; err != nil {
 		t.Fatal(err)
 	}
-	expect(request("POST", path(repeat), `{}`, cookie), 422)
+	if raceResponse.Code != 201 && raceResponse.Code != 409 {
+		t.Fatalf("completion/close race status=%d body=%s", raceResponse.Code, raceResponse.Body)
+	}
+	var raceCompletions, raceRewards int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM challenge_completions WHERE challenge_id = $1`, raceClose).Scan(&raceCompletions); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM currency_ledger_entries l JOIN challenge_completions c ON c.id = l.challenge_completion_id WHERE c.challenge_id = $1`, raceClose).Scan(&raceRewards); err != nil {
+		t.Fatal(err)
+	}
+	want := map[bool]int{true: 1, false: 0}[raceResponse.Code == 201]
+	if raceCompletions != want || raceRewards != want {
+		t.Fatalf("completion/close race rows: completions=%d rewards=%d status=%d", raceCompletions, raceRewards, raceResponse.Code)
+	}
+	closedCompletion := request("POST", path(repeat), `{}`, cookie)
+	expect(closedCompletion, 409)
+	if !strings.Contains(closedCompletion.Body.String(), `"code":"CONFLICT"`) {
+		t.Fatalf("closed-session completion = %s", closedCompletion.Body)
+	}
 	if w := request("GET", "/api/sessions/"+sessionID+"/challenges", "", cookie); w.Code != 200 {
 		t.Fatalf("closed-session challenge list status=%d", w.Code)
 	}
+	if _, err := pool.Exec(ctx, "UPDATE sessions SET state='OPEN' WHERE id=$1", sessionID); err != nil {
+		t.Fatal(err)
+	}
+	expect(request("POST", path(repeat), `{}`, cookie), 201)
 }

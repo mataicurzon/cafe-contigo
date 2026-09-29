@@ -68,7 +68,7 @@ func (s *Store) CompleteChallenge(ctx context.Context, in CompleteChallengeInput
 		return CompletedChallenge{}, err
 	}
 	if challenge.SessionState != string(domain.SessionStateOpen) {
-		return CompletedChallenge{}, fmt.Errorf("%w: session is not open", ErrChallengeRule)
+		return CompletedChallenge{}, fmt.Errorf("%w: %w", ErrChallengeRule, ErrSessionNotOpen)
 	}
 	if !challenge.IsActive {
 		return CompletedChallenge{}, fmt.Errorf("%w: challenge is inactive", ErrChallengeRule)

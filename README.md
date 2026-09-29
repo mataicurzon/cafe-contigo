@@ -186,6 +186,18 @@ stores only its SHA-256 hash. A name-based resume rotates the token, so a lost
 or expired cookie can be recovered by entering the same name on the public link.
 New joins are offered only while the session is open.
 
+Closing a session makes guest activity read-only. A new join, challenge
+completion, or order placement returns `409 CONFLICT` with no participant,
+reward, order, or spend written. These checks occur in the database transaction
+that performs each write, so an action racing with close either commits before
+close or receives the conflict. Existing guests can use their session cookie or
+re-enter their name to resume a closed session. They can still see their
+balance, completed challenges, menu, and order history; admins can still see
+participant summaries and queue history. The challenge and checkout pages
+disable submission when they learn the session closed, while preserving a
+checkout cart for a later reopening. Reopening permits new joins, completions,
+and orders again.
+
 `GET /api/sessions/{sessionID}/me` reads that session's cookie and returns the
 session, participant, ledger-derived balance, and active order count. Active
 orders have status `PLACED` or `IN_PROGRESS`; `READY` is terminal. The participant can read
