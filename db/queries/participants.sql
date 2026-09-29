@@ -18,7 +18,27 @@ WHERE tenant_id = $1 AND session_id = $2 AND normalized_display_name = $3;
 
 -- name: GetParticipantByTokenHash :one
 SELECT * FROM participants
-WHERE tenant_id = $1 AND session_id = $2 AND browser_token_hash = $3;
+WHERE tenant_id = $1 AND session_id = $2 AND browser_token_hash = $3 AND is_active;
+
+-- name: GetParticipantByID :one
+SELECT * FROM participants
+WHERE tenant_id = $1 AND session_id = $2 AND id = $3;
+
+-- name: RenameParticipant :one
+UPDATE participants SET
+    display_name = $4,
+    normalized_display_name = $5,
+    updated_at = statement_timestamp()
+WHERE tenant_id = $1 AND session_id = $2 AND id = $3
+RETURNING *;
+
+-- name: SetParticipantActive :one
+UPDATE participants SET
+    is_active = $4,
+    browser_token_hash = NULL,
+    updated_at = statement_timestamp()
+WHERE tenant_id = $1 AND session_id = $2 AND id = $3 AND is_active <> $4
+RETURNING *;
 
 -- name: RotateParticipantToken :one
 UPDATE participants SET
@@ -26,6 +46,7 @@ UPDATE participants SET
     last_seen_at = statement_timestamp(),
     updated_at = statement_timestamp()
 WHERE tenant_id = $1 AND session_id = $2 AND id = $3
+    AND normalized_display_name = $5 AND is_active
 RETURNING *;
 
 -- name: GetParticipantBalance :one
@@ -33,8 +54,20 @@ SELECT COALESCE(SUM(amount), 0)::bigint AS balance
 FROM currency_ledger_entries
 WHERE tenant_id = $1 AND session_id = $2 AND participant_id = $3;
 
+-- name: ListParticipantLedgerEntries :many
+SELECT id, amount, reason, admin_note, created_at
+FROM currency_ledger_entries
+WHERE tenant_id = $1 AND session_id = $2 AND participant_id = $3
+ORDER BY created_at DESC, id DESC;
+
+-- name: InsertAdminLedgerAdjustment :one
+INSERT INTO currency_ledger_entries (
+    tenant_id, session_id, participant_id, amount, reason, admin_note
+) VALUES ($1, $2, $3, $4, 'ADMIN_ADJUSTMENT', $5)
+RETURNING id, amount, reason, admin_note, created_at;
+
 -- name: ListAdminParticipants :many
-SELECT p.id, p.display_name, p.joined_at, p.last_seen_at,
+SELECT p.id, p.display_name, p.is_active, p.joined_at, p.last_seen_at,
     COALESCE(ledger.balance, 0)::bigint AS balance,
     COALESCE(completions.challenge_completion_count, 0)::bigint AS challenge_completion_count,
     COALESCE(placed_orders.order_count, 0)::bigint AS order_count

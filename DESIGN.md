@@ -405,6 +405,21 @@ Validate session/challenge/repeat policy, store asset metadata if any, insert co
 
 A challenge with `rewardAmount: 0` still records a completion. It inserts no ledger entry, returns `ledgerEntry: null`, and leaves the balance unchanged because ledger amounts cannot be zero.
 
+### ListParticipantCompletionHistory
+
+`GET /api/sessions/{sessionID}/challenges/completions/mine`
+
+Returns the authenticated participant's accepted completions, newest first,
+including completions of challenges later marked inactive. Each record has an
+`id`, `challengeID`, current `challengeTitle`, `completedAt`, and `earnedAmount`
+from its reward ledger entry (zero when no reward was awarded). The read is
+available after the session closes and never makes an inactive challenge
+available for another completion.
+
+**Auth**: participant token for the requested session.
+
+**Response**: `200` with an array, or `[]` when there is no history.
+
 ### ListSessionMenu
 
 `GET /api/sessions/{sessionID}/menu`
@@ -706,7 +721,8 @@ Transitions an open session to `CLOSED`.
 
 `GET /api/admin/sessions/{sessionID}/challenges`
 
-Lists all challenges for a session, including inactive ones.
+Lists challenges for a session, including deactivated ones. Deleted challenges
+are omitted even when their records are retained for completion history.
 
 **Auth**: admin cookie.
 
@@ -754,7 +770,9 @@ Updates challenge fields.
 
 `DELETE /api/admin/sessions/{sessionID}/challenges/{challengeID}`
 
-Hard deletes only if no completions exist; otherwise marks inactive.
+Hard deletes only if no completions exist; otherwise marks inactive and records
+deletion. Retained deleted challenges are omitted from the admin and guest setup
+lists, while existing completion history remains readable.
 
 **Auth**: admin cookie.
 
@@ -858,6 +876,36 @@ Hard deletes only if no orders reference it; otherwise marks unavailable.
 
 ## Admin participants and ledger API
 
+### CreateAdminParticipant
+
+`POST /api/admin/sessions/{sessionID}/participants`
+
+Creates a participant in an `OPEN` session with `{ "displayName": "Alex" }`.
+The name follows the same normalization and per-session uniqueness rules as a
+guest join. The participant has no browser token until they enter the public
+session link with that name. Returns `201` with the participant record.
+
+### RenameAdminParticipant
+
+`PATCH /api/admin/sessions/{sessionID}/participants/{participantID}`
+
+Corrects the display name with `{ "displayName": "Alex Doe" }` while keeping
+the participant ID, token, balance, orders, and challenge history. This is
+available in open and closed sessions. Returns `200` with the participant record.
+
+### DeactivateAdminParticipant / ReactivateAdminParticipant
+
+`POST /api/admin/sessions/{sessionID}/participants/{participantID}/deactivate`
+
+`POST /api/admin/sessions/{sessionID}/participants/{participantID}/reactivate`
+
+These transitions are available in open and closed sessions. Deactivation
+revokes the participant token and blocks name-based resume, challenge
+completion, and new orders. Reactivation leaves the token empty; the guest
+enters the current display name to get a new token. Both retain all historical
+data and return `200` with the participant record. Repeating a transition
+returns `409`.
+
 ### ListAdminParticipants
 
 `GET /api/admin/sessions/{sessionID}/participants`
@@ -873,6 +921,7 @@ Lists participants with balances and activity counts.
   {
     "id": "00000000-0000-0000-0000-000000000001",
     "displayName": "Matai",
+    "isActive": true,
     "balance": 17,
     "challengeCompletionCount": 3,
     "orderCount": 1,
@@ -887,6 +936,9 @@ Lists participants with balances and activity counts.
 `POST /api/admin/sessions/{sessionID}/participants/{participantID}/ledger-adjustments`
 
 Adds or subtracts participant currency by inserting an admin adjustment ledger entry.
+The amount must fit a signed 32-bit integer, and the note must contain non-whitespace text.
+Adjustments are allowed while a session is open or closed, including for inactive participants.
+A debit that would make the balance negative is rejected without writing a ledger entry.
 
 **Auth**: admin cookie.
 
@@ -911,10 +963,38 @@ Adds or subtracts participant currency by inserting an admin adjustment ledger e
   "ledgerEntry": {
     "id": "00000000-0000-0000-0000-000000000050",
     "amount": 5,
-    "reason": "ADMIN_ADJUSTMENT"
+    "reason": "ADMIN_ADJUSTMENT",
+    "note": "bonus beans",
+    "createdAt": "2026-08-18T02:30:00Z"
   },
   "balance": 22
 }
+```
+
+### ListAdminParticipantLedger
+
+`GET /api/admin/sessions/{sessionID}/participants/{participantID}/ledger-adjustments`
+
+Returns all ledger entries for one participant in newest-first order, including
+challenge rewards, order spends, refunds, and signed admin adjustments. The
+`note` is the saved admin reason for an adjustment and is empty for other entry
+types. History remains readable when the participant is inactive or the session
+is closed.
+
+**Auth**: admin cookie. A participant in another tenant or session returns `404`.
+
+**Response**
+
+```json
+[
+  {
+    "id": "00000000-0000-0000-0000-000000000050",
+    "amount": -2,
+    "reason": "ADMIN_ADJUSTMENT",
+    "note": "corrected duplicate reward",
+    "createdAt": "2026-08-18T02:30:00Z"
+  }
+]
 ```
 
 ---

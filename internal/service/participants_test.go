@@ -19,13 +19,14 @@ type participantRepositoryStub struct {
 	rotates          int
 	balance          int64
 	activeOrderCount int64
+	beforeRotate     func(*participantRepositoryStub)
 }
 
 func (r *participantRepositoryStub) GetSession(_ context.Context, tenantID, sessionID string) (domain.Session, error) {
 	if tenantID != r.session.TenantID || sessionID != r.session.ID {
 		return domain.Session{}, store.ErrNotFound
 	}
-	return domain.Session{ID: sessionID}, nil
+	return domain.Session{ID: sessionID, State: r.session.State}, nil
 }
 
 func (r *participantRepositoryStub) ListAdminParticipants(context.Context, string, string) ([]domain.ParticipantSummary, error) {
@@ -56,29 +57,102 @@ func (r *participantRepositoryStub) GetParticipantByName(_ context.Context, tena
 	}
 	return store.Participant{}, store.ErrNotFound
 }
+func (r *participantRepositoryStub) GetParticipantByID(_ context.Context, tenantID, sessionID, id string) (store.Participant, error) {
+	if tenantID == r.session.TenantID && sessionID == r.session.ID && id == r.person.ID {
+		return r.person, nil
+	}
+	return store.Participant{}, store.ErrNotFound
+}
+func (r *participantRepositoryStub) ListParticipantLedgerEntries(context.Context, string, string, string) ([]store.LedgerHistoryEntry, error) {
+	return []store.LedgerHistoryEntry{}, nil
+}
 func (r *participantRepositoryStub) CreateParticipant(_ context.Context, tenantID, sessionID string, in store.CreateParticipantInput) (store.Participant, error) {
 	r.creates++
 	r.hash = in.TokenHash
 	r.person = store.Participant{
 		ID: "participant-1", TenantID: tenantID, SessionID: sessionID,
 		DisplayName: in.DisplayName, NormalizedDisplayName: in.NormalizedDisplayName,
+		IsActive: true,
 		JoinedAt: time.Date(2026, 9, 24, 12, 0, 0, 0, time.UTC),
 	}
 	return r.person, nil
 }
-func (r *participantRepositoryStub) RotateParticipantToken(_ context.Context, tenantID, sessionID, participantID, hash string) (store.Participant, error) {
+func (r *participantRepositoryStub) RenameParticipant(_ context.Context, tenantID, sessionID, participantID, displayName, normalizedName string) (store.Participant, error) {
 	if tenantID != r.session.TenantID || sessionID != r.session.ID || participantID != r.person.ID {
+		return store.Participant{}, store.ErrNotFound
+	}
+	r.person.DisplayName, r.person.NormalizedDisplayName = displayName, normalizedName
+	return r.person, nil
+}
+func (r *participantRepositoryStub) SetParticipantActive(_ context.Context, tenantID, sessionID, participantID string, active bool) (store.Participant, error) {
+	if tenantID != r.session.TenantID || sessionID != r.session.ID || participantID != r.person.ID {
+		return store.Participant{}, store.ErrNotFound
+	}
+	if r.person.IsActive == active {
+		return store.Participant{}, store.ErrParticipantStateConflict
+	}
+	r.person.IsActive = active
+	r.hash = ""
+	return r.person, nil
+}
+func (r *participantRepositoryStub) RotateParticipantToken(_ context.Context, tenantID, sessionID, participantID, normalizedName, hash string) (store.Participant, error) {
+	if r.beforeRotate != nil {
+		r.beforeRotate(r)
+		r.beforeRotate = nil
+	}
+	if tenantID != r.session.TenantID || sessionID != r.session.ID || participantID != r.person.ID ||
+		normalizedName != r.person.NormalizedDisplayName || !r.person.IsActive {
 		return store.Participant{}, store.ErrNotFound
 	}
 	r.rotates++
 	r.hash = hash
 	return r.person, nil
 }
+
+func TestParticipantResumeRacingAdminChanges(t *testing.T) {
+	for _, test := range []struct {
+		name   string
+		change func(*participantRepositoryStub)
+		want   error
+	}{
+		{name: "rename", change: func(r *participantRepositoryStub) {
+			r.person.DisplayName, r.person.NormalizedDisplayName = "Alex Doe", "alex doe"
+		}, want: ErrParticipantIdentityChanged},
+		{name: "deactivate", change: func(r *participantRepositoryStub) {
+			r.person.IsActive = false
+			r.hash = ""
+		}, want: ErrParticipantInactive},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			svc, repo := newParticipantTestService()
+			ctx := context.Background()
+			if _, err := svc.JoinOrResumeParticipant(ctx, JoinOrResumeParticipantInput{
+				PublicSlug: "cafe-night", DisplayName: "Alex",
+			}); err != nil {
+				t.Fatal(err)
+			}
+			repo.beforeRotate = test.change
+			if _, err := svc.JoinOrResumeParticipant(ctx, JoinOrResumeParticipantInput{
+				PublicSlug: "cafe-night", DisplayName: "Alex",
+			}); !errors.Is(err, test.want) {
+				t.Fatalf("racing resume = %v, want %v", err, test.want)
+			}
+		})
+	}
+}
 func (r *participantRepositoryStub) GetParticipantBalance(_ context.Context, tenantID, sessionID, participantID string) (int64, error) {
 	if tenantID != r.session.TenantID || sessionID != r.session.ID || participantID != r.person.ID {
 		return 0, store.ErrNotFound
 	}
 	return r.balance, nil
+}
+func (r *participantRepositoryStub) AdjustParticipantCurrency(_ context.Context, in store.LedgerAdjustmentInput) (store.LedgerAdjustment, error) {
+	if in.TenantID != r.session.TenantID || in.SessionID != r.session.ID || in.ParticipantID != r.person.ID {
+		return store.LedgerAdjustment{}, store.ErrNotFound
+	}
+	r.balance += int64(in.Amount)
+	return store.LedgerAdjustment{ID: "adjustment-1", Amount: in.Amount,
+		Reason: domain.LedgerReasonAdminAdjustment, Note: in.Note, Balance: r.balance}, nil
 }
 func (r *participantRepositoryStub) CountActiveParticipantOrders(_ context.Context, tenantID, sessionID, participantID string) (int64, error) {
 	if tenantID != r.session.TenantID || sessionID != r.session.ID || participantID != r.person.ID {

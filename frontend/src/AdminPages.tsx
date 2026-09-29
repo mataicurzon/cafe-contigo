@@ -253,11 +253,12 @@ export function PublicSessionPage() {
     retry: false,
   })
   useEffect(() => {
-    if (session.data && participant.data) {
+    // A cached participant can remain while a fresh auth check is still in flight.
+    if (session.data && participant.isSuccess && !participant.isFetching && participant.data) {
       rememberGuestSession({ sessionID: session.data.id, publicSlug })
       void navigate({ to: '/app/dashboard' })
     }
-  }, [navigate, participant.data, publicSlug, session.data])
+  }, [navigate, participant.data, participant.isFetching, participant.isSuccess, publicSlug, session.data])
   const join = useMutation({
     mutationFn: (name: string) => api.joinParticipant(publicSlug, name),
     onSuccess: (result) => {

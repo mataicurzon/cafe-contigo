@@ -15,6 +15,7 @@ import (
 type ChallengeRepository interface {
 	GetSession(context.Context, string, string) (domain.Session, error)
 	ListParticipantChallenges(context.Context, string, string, string) ([]domain.ParticipantChallenge, error)
+	ListParticipantCompletionHistory(context.Context, string, string, string) ([]domain.ChallengeCompletionHistory, error)
 	ListAdminChallenges(context.Context, string, string) ([]domain.Challenge, error)
 	CreateChallenge(context.Context, string, string, domain.Challenge) (domain.Challenge, error)
 	GetChallenge(context.Context, string, string, string) (domain.Challenge, error)
@@ -192,6 +193,14 @@ func (s *ChallengeService) ListChallenges(ctx context.Context, identity Authenti
 	return result, err
 }
 
+func (s *ChallengeService) ListCompletionHistory(ctx context.Context, identity AuthenticatedParticipant) ([]domain.ChallengeCompletionHistory, error) {
+	result, err := s.repository.ListParticipantCompletionHistory(ctx, identity.TenantID, identity.SessionID, identity.ParticipantID)
+	if result == nil {
+		result = []domain.ChallengeCompletionHistory{}
+	}
+	return result, err
+}
+
 func (s *ChallengeService) CompleteChallenge(ctx context.Context, in CompleteChallengeInput) (ChallengeCompletionResult, error) {
 	if err := validateSessionID(in.ChallengeID); err != nil {
 		return ChallengeCompletionResult{}, invalidInput("challengeID must be a UUID")
@@ -205,6 +214,8 @@ func (s *ChallengeService) CompleteChallenge(ctx context.Context, in CompleteCha
 		switch {
 		case errors.Is(err, store.ErrNotFound):
 			return ChallengeCompletionResult{}, ErrNotFound
+		case errors.Is(err, store.ErrSessionNotOpen):
+			return ChallengeCompletionResult{}, fmt.Errorf("%w: session is not open", ErrConflict)
 		case errors.Is(err, store.ErrChallengeRule):
 			return ChallengeCompletionResult{}, fmt.Errorf("%w: %s", ErrRuleViolation,
 				strings.TrimPrefix(err.Error(), store.ErrChallengeRule.Error()+": "))

@@ -219,6 +219,8 @@ func (s *OrderService) PlaceOrder(ctx context.Context, in PlaceOrderInput) (Plac
 		switch {
 		case errors.Is(err, store.ErrNotFound):
 			return PlaceOrderResult{}, ErrNotFound
+		case errors.Is(err, store.ErrSessionNotOpen):
+			return PlaceOrderResult{}, fmt.Errorf("%w: session is not open", ErrConflict)
 		case errors.Is(err, store.ErrInsufficientBalance):
 			return PlaceOrderResult{}, ErrInsufficientBalance
 		case errors.Is(err, store.ErrOrderRule):

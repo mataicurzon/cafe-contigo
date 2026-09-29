@@ -263,4 +263,53 @@ func TestMilestoneFiveWithPostgres(t *testing.T) {
 		readyOrder.Order.ID, cancelledPlaced.Order.ID, cancelledInProgress.Order.ID).Scan(&spendCount, &spendTotal); err != nil || spendCount != 3 || spendTotal != -18 {
 		t.Fatalf("order spends count=%d total=%d err=%v", spendCount, spendTotal, err)
 	}
+	// Closing freezes guest writes while keeping their earned balance, challenge,
+	// menu, and order history available through the same scoped credentials.
+	expect(request("POST", "/api/admin/sessions/"+session.ID+"/close", "", adminCookie), 200)
+	closedContext := expect(request("GET", guestPath+"/me", "", guestCookie), 200)
+	if !strings.Contains(closedContext.Body.String(), `"state":"CLOSED"`) || !strings.Contains(closedContext.Body.String(), `"balance":12`) {
+		t.Fatalf("closed guest context=%s", closedContext.Body)
+	}
+	if challenges := expect(request("GET", guestPath+"/challenges", "", guestCookie), 200); !strings.Contains(challenges.Body.String(), `"completed":true`) {
+		t.Fatalf("closed challenge history=%s", challenges.Body)
+	}
+	if menu := expect(request("GET", guestPath+"/menu", "", guestCookie), 200); !strings.Contains(menu.Body.String(), `"name":"Latte"`) {
+		t.Fatalf("closed menu=%s", menu.Body)
+	}
+	if history := getHistory(); len(history) != 3 {
+		t.Fatalf("closed order history=%v", history)
+	}
+	if queue := getQueue(); len(queue) != 0 {
+		t.Fatalf("closed active queue=%+v", queue)
+	}
+	if all := expect(request("GET", queuePath+"?status=READY", "", adminCookie), 200); !strings.Contains(all.Body.String(), readyOrder.Order.ID) {
+		t.Fatalf("closed admin order history=%s", all.Body)
+	}
+	if summary := expect(request("GET", "/api/admin/sessions/"+session.ID+"/participants", "", adminCookie), 200); !strings.Contains(summary.Body.String(), `"balance":12`) {
+		t.Fatalf("closed admin participant summary=%s", summary.Body)
+	}
+	if w := request("POST", guestPath+"/challenges/"+challenge.ID+"/completions", `{}`, guestCookie); w.Code != 409 {
+		t.Fatalf("closed completion status=%d body=%s", w.Code, w.Body)
+	}
+	if w := request("POST", guestPath+"/orders", orderBody, guestCookie); w.Code != 409 {
+		t.Fatalf("closed order status=%d body=%s", w.Code, w.Body)
+	}
+	if w := request("POST", "/api/public/sessions/"+session.PublicSlug+"/participants", `{"displayName":"New guest"}`, nil); w.Code != 409 {
+		t.Fatalf("closed new join status=%d body=%s", w.Code, w.Body)
+	}
+	if w := request("GET", "/api/sessions/"+otherSession.ID+"/me", "", guestCookie); w.Code != 401 {
+		t.Fatalf("cross-session closed read status=%d", w.Code)
+	}
+	if w := request("GET", queuePath+"?status=READY", "", foreignCookie); w.Code != 404 {
+		t.Fatalf("foreign tenant closed order read status=%d", w.Code)
+	}
+	resumed := expect(request("POST", "/api/public/sessions/"+session.PublicSlug+"/participants", `{"displayName":"Alex"}`, guestCookie), 200)
+	if !strings.Contains(resumed.Body.String(), `"state":"CLOSED"`) {
+		t.Fatalf("closed token resume=%s", resumed.Body)
+	}
+	resumed = expect(request("POST", "/api/public/sessions/"+session.PublicSlug+"/participants", `{"displayName":"Alex"}`, nil), 200)
+	guestCookie = resumed.Result().Cookies()[0]
+	expect(request("GET", guestPath+"/orders/mine", "", guestCookie), 200)
+	expect(request("POST", "/api/admin/sessions/"+session.ID+"/open", "", adminCookie), 200)
+	expect(request("POST", guestPath+"/orders", orderBody, guestCookie), 201)
 }

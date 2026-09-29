@@ -51,6 +51,7 @@ function AdminChallengesScreen({ sessionId }: { sessionId: string }) {
     onSuccess: async () => {
       const message = editingID ? 'Challenge saved.' : 'Challenge created.'
       await queryClient.invalidateQueries({ queryKey })
+      remove.reset()
       resetForm()
       setSuccess(message)
     },
@@ -59,10 +60,27 @@ function AdminChallengesScreen({ sessionId }: { sessionId: string }) {
     mutationFn: (challenge: Challenge) => api.updateAdminChallenge(sessionId, challenge.id, { isActive: false }),
     onSuccess: async (_, challenge) => {
       await queryClient.invalidateQueries({ queryKey })
+      remove.reset()
       if (editingID === challenge.id) resetForm()
       setSuccess('Challenge deactivated.')
     },
   })
+  const remove = useMutation({
+    mutationFn: (challenge: Challenge) => api.deleteAdminChallenge(sessionId, challenge.id),
+    onSuccess: async (result, challenge) => {
+      await queryClient.invalidateQueries({ queryKey })
+      if (editingID === challenge.id) resetForm()
+      setSuccess(result ? 'Challenge removed from setup; history retained.' : 'Challenge deleted.')
+    },
+  })
+  const busy = save.isPending || deactivate.isPending || remove.isPending
+
+  function confirmDelete(challenge: Challenge) {
+    if (!window.confirm(`Delete ${challenge.title}? Challenges with completion history will be kept as inactive for history and removed from setup.`)) return
+    setSuccess('')
+    remove.reset()
+    remove.mutate(challenge)
+  }
 
   function edit(challenge: Challenge) {
     setEditingID(challenge.id)
@@ -70,6 +88,7 @@ function AdminChallengesScreen({ sessionId }: { sessionId: string }) {
     setValidation('')
     setSuccess('')
     save.reset()
+    remove.reset()
     document.getElementById('challenge-title')?.focus()
   }
 
@@ -99,11 +118,12 @@ function AdminChallengesScreen({ sessionId }: { sessionId: string }) {
         <div className="session-list-title"><h3>{challenge.title}</h3><span className={`state-badge state-badge--${challenge.isActive ? 'open' : 'closed'}`}>{challenge.isActive ? 'Active' : 'Inactive'}</span></div>
         {challenge.description && <p>{challenge.description}</p>}
         <div className="challenge-meta"><span>{challenge.rewardAmount} points</span><span>{formatEvidence(challenge.evidenceType)}</span><span>{challenge.repeatPolicy === 'REPEATABLE' ? 'Repeatable' : 'Once per guest'}</span><span>Order {challenge.sortOrder}</span></div>
-        <div className="challenge-actions"><Button size="sm" variant="secondary" onPress={() => edit(challenge)} isDisabled={save.isPending || deactivate.isPending}>Edit</Button>{challenge.isActive && <Button size="sm" variant="tertiary" onPress={() => deactivate.mutate(challenge)} isDisabled={save.isPending || deactivate.isPending}>Deactivate</Button>}</div>
+        <div className="challenge-actions"><Button size="sm" variant="secondary" onPress={() => edit(challenge)} isDisabled={busy}>Edit</Button>{challenge.isActive && <Button size="sm" variant="tertiary" onPress={() => deactivate.mutate(challenge)} isDisabled={busy}>Deactivate</Button>}<Button size="sm" variant="tertiary" onPress={() => confirmDelete(challenge)} isDisabled={busy}>Delete</Button></div>
       </article>)}</div>}
       {deactivate.isError && <Notice>{errorMessage(deactivate.error)}</Notice>}
+      {remove.isError && <Notice>{errorMessage(remove.error)}</Notice>}
     </section>
-    <section className="form-card" id="challenge-form" aria-labelledby="challenge-form-title"><p className="eyebrow">{editingID ? 'Update a challenge' : 'Add a challenge'}</p><h2 id="challenge-form-title">{editingID ? 'Edit challenge' : 'New challenge'}</h2><p className="subtle-copy">Guests can complete active challenges while the session is open. Deactivating a challenge keeps its completion history.</p>
+    <section className="form-card" id="challenge-form" aria-labelledby="challenge-form-title"><p className="eyebrow">{editingID ? 'Update a challenge' : 'Add a challenge'}</p><h2 id="challenge-form-title">{editingID ? 'Edit challenge' : 'New challenge'}</h2><p className="subtle-copy">Guests can complete active challenges while the session is open. Deleting a completed challenge removes it from setup and keeps its history available.</p>
       <form className="admin-form" onSubmit={submit} noValidate>
         <label className="field"><span>Title <b>*</b></span><input id="challenge-title" value={fields.title} onChange={(e) => setFields({ ...fields, title: e.target.value })} /></label>
         <label className="field"><span>Description</span><textarea rows={3} value={fields.description} onChange={(e) => setFields({ ...fields, description: e.target.value })} /></label>
@@ -113,7 +133,7 @@ function AdminChallengesScreen({ sessionId }: { sessionId: string }) {
         <label className="field"><span>Sort order</span><input type="number" step="1" value={fields.sortOrder} onChange={(e) => setFields({ ...fields, sortOrder: e.target.value })} /><small>Lower numbers appear first.</small></label>
         <label className="challenge-active"><input type="checkbox" checked={fields.isActive} onChange={(e) => setFields({ ...fields, isActive: e.target.checked })} /> Active</label>
         {validation && <Notice>{validation}</Notice>}{save.isError && <Notice>{errorMessage(save.error)}</Notice>}
-        <div className="challenge-form-actions"><Button type="submit" variant="primary" isDisabled={save.isPending || deactivate.isPending}>{save.isPending ? 'Saving…' : editingID ? 'Save challenge' : 'Create challenge'}</Button>{editingID && <Button variant="secondary" onPress={() => { resetForm(); save.reset() }} isDisabled={save.isPending}>Cancel</Button>}</div>
+        <div className="challenge-form-actions"><Button type="submit" variant="primary" isDisabled={busy}>{save.isPending ? 'Saving…' : editingID ? 'Save challenge' : 'Create challenge'}</Button>{editingID && <Button variant="secondary" onPress={() => { resetForm(); save.reset() }} isDisabled={busy}>Cancel</Button>}</div>
       </form>
     </section></div>
   </AdminLayout>

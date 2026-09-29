@@ -1,6 +1,6 @@
 -- name: ListAdminChallenges :many
 SELECT * FROM challenges
-WHERE tenant_id = $1 AND session_id = $2
+WHERE tenant_id = $1 AND session_id = $2 AND deleted_at IS NULL
 ORDER BY sort_order, created_at, id;
 
 -- name: CreateChallenge :one
@@ -27,18 +27,20 @@ UPDATE challenges SET
     is_active = COALESCE(sqlc.narg(is_active)::boolean, is_active),
     updated_at = statement_timestamp()
 WHERE tenant_id = sqlc.arg(tenant_id) AND session_id = sqlc.arg(session_id) AND id = sqlc.arg(id)
+    AND deleted_at IS NULL
 RETURNING *;
 
 -- name: DeleteUnusedChallenge :execrows
 DELETE FROM challenges AS c
 WHERE c.tenant_id = $1 AND c.session_id = $2 AND c.id = $3
+    AND c.deleted_at IS NULL
     AND NOT EXISTS (
         SELECT 1 FROM challenge_completions WHERE challenge_id = $3
     );
 
--- name: DeactivateChallenge :one
-UPDATE challenges SET is_active = false, updated_at = statement_timestamp()
-WHERE tenant_id = $1 AND session_id = $2 AND id = $3
+-- name: MarkChallengeDeleted :one
+UPDATE challenges SET is_active = false, deleted_at = statement_timestamp(), updated_at = statement_timestamp()
+WHERE tenant_id = $1 AND session_id = $2 AND id = $3 AND deleted_at IS NULL
 RETURNING *;
 
 -- name: ListParticipantChallenges :many
@@ -50,13 +52,22 @@ SELECT c.id, c.title, c.description, c.reward_amount, c.evidence_type,
             AND cc.status = 'ACCEPTED'
     ) AS completed
 FROM challenges c
-WHERE c.tenant_id = $1 AND c.session_id = $2 AND c.is_active
+WHERE c.tenant_id = $1 AND c.session_id = $2 AND c.is_active AND c.deleted_at IS NULL
 ORDER BY c.sort_order, c.created_at, c.id;
 
 -- name: CountAcceptedChallengesByParticipant :one
 SELECT count(*)::bigint FROM challenge_completions
 WHERE tenant_id = $1 AND session_id = $2 AND participant_id = $3
     AND status = 'ACCEPTED';
+
+-- name: ListParticipantCompletionHistory :many
+SELECT cc.id, cc.challenge_id, c.title AS challenge_title, cc.completed_at,
+    COALESCE(l.amount, 0)::integer AS earned_amount
+FROM challenge_completions cc
+JOIN challenges c ON c.id = cc.challenge_id AND c.tenant_id = cc.tenant_id AND c.session_id = cc.session_id
+LEFT JOIN currency_ledger_entries l ON l.challenge_completion_id = cc.id AND l.reason = 'CHALLENGE_REWARD'
+WHERE cc.tenant_id = $1 AND cc.session_id = $2 AND cc.participant_id = $3 AND cc.status = 'ACCEPTED'
+ORDER BY cc.completed_at DESC, cc.id DESC;
 
 -- name: InsertChallengeCompletion :one
 INSERT INTO challenge_completions (

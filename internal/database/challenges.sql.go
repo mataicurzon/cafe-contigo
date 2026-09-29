@@ -37,7 +37,7 @@ INSERT INTO challenges (
 )
 SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9 FROM sessions
 WHERE tenant_id = $1 AND id = $2
-RETURNING id, tenant_id, session_id, title, description, reward_amount, evidence_type, repeat_policy, sort_order, is_active, created_at, updated_at
+RETURNING id, tenant_id, session_id, title, description, reward_amount, evidence_type, repeat_policy, sort_order, is_active, created_at, updated_at, deleted_at
 `
 
 type CreateChallengeParams struct {
@@ -78,38 +78,7 @@ func (q *Queries) CreateChallenge(ctx context.Context, arg CreateChallengeParams
 		&i.IsActive,
 		&i.CreatedAt,
 		&i.UpdatedAt,
-	)
-	return i, err
-}
-
-const deactivateChallenge = `-- name: DeactivateChallenge :one
-UPDATE challenges SET is_active = false, updated_at = statement_timestamp()
-WHERE tenant_id = $1 AND session_id = $2 AND id = $3
-RETURNING id, tenant_id, session_id, title, description, reward_amount, evidence_type, repeat_policy, sort_order, is_active, created_at, updated_at
-`
-
-type DeactivateChallengeParams struct {
-	TenantID  pgtype.UUID
-	SessionID pgtype.UUID
-	ID        pgtype.UUID
-}
-
-func (q *Queries) DeactivateChallenge(ctx context.Context, arg DeactivateChallengeParams) (Challenge, error) {
-	row := q.db.QueryRow(ctx, deactivateChallenge, arg.TenantID, arg.SessionID, arg.ID)
-	var i Challenge
-	err := row.Scan(
-		&i.ID,
-		&i.TenantID,
-		&i.SessionID,
-		&i.Title,
-		&i.Description,
-		&i.RewardAmount,
-		&i.EvidenceType,
-		&i.RepeatPolicy,
-		&i.SortOrder,
-		&i.IsActive,
-		&i.CreatedAt,
-		&i.UpdatedAt,
+		&i.DeletedAt,
 	)
 	return i, err
 }
@@ -117,6 +86,7 @@ func (q *Queries) DeactivateChallenge(ctx context.Context, arg DeactivateChallen
 const deleteUnusedChallenge = `-- name: DeleteUnusedChallenge :execrows
 DELETE FROM challenges AS c
 WHERE c.tenant_id = $1 AND c.session_id = $2 AND c.id = $3
+    AND c.deleted_at IS NULL
     AND NOT EXISTS (
         SELECT 1 FROM challenge_completions WHERE challenge_id = $3
     )
@@ -137,7 +107,7 @@ func (q *Queries) DeleteUnusedChallenge(ctx context.Context, arg DeleteUnusedCha
 }
 
 const getChallenge = `-- name: GetChallenge :one
-SELECT id, tenant_id, session_id, title, description, reward_amount, evidence_type, repeat_policy, sort_order, is_active, created_at, updated_at FROM challenges
+SELECT id, tenant_id, session_id, title, description, reward_amount, evidence_type, repeat_policy, sort_order, is_active, created_at, updated_at, deleted_at FROM challenges
 WHERE tenant_id = $1 AND session_id = $2 AND id = $3
 `
 
@@ -163,6 +133,7 @@ func (q *Queries) GetChallenge(ctx context.Context, arg GetChallengeParams) (Cha
 		&i.IsActive,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.DeletedAt,
 	)
 	return i, err
 }
@@ -264,8 +235,8 @@ func (q *Queries) InsertChallengeReward(ctx context.Context, arg InsertChallenge
 }
 
 const listAdminChallenges = `-- name: ListAdminChallenges :many
-SELECT id, tenant_id, session_id, title, description, reward_amount, evidence_type, repeat_policy, sort_order, is_active, created_at, updated_at FROM challenges
-WHERE tenant_id = $1 AND session_id = $2
+SELECT id, tenant_id, session_id, title, description, reward_amount, evidence_type, repeat_policy, sort_order, is_active, created_at, updated_at, deleted_at FROM challenges
+WHERE tenant_id = $1 AND session_id = $2 AND deleted_at IS NULL
 ORDER BY sort_order, created_at, id
 `
 
@@ -296,6 +267,7 @@ func (q *Queries) ListAdminChallenges(ctx context.Context, arg ListAdminChalleng
 			&i.IsActive,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.DeletedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -316,7 +288,7 @@ SELECT c.id, c.title, c.description, c.reward_amount, c.evidence_type,
             AND cc.status = 'ACCEPTED'
     ) AS completed
 FROM challenges c
-WHERE c.tenant_id = $1 AND c.session_id = $2 AND c.is_active
+WHERE c.tenant_id = $1 AND c.session_id = $2 AND c.is_active AND c.deleted_at IS NULL
 ORDER BY c.sort_order, c.created_at, c.id
 `
 
@@ -357,6 +329,56 @@ func (q *Queries) ListParticipantChallenges(ctx context.Context, arg ListPartici
 			&i.SortOrder,
 			&i.IsActive,
 			&i.Completed,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listParticipantCompletionHistory = `-- name: ListParticipantCompletionHistory :many
+SELECT cc.id, cc.challenge_id, c.title AS challenge_title, cc.completed_at,
+    COALESCE(l.amount, 0)::integer AS earned_amount
+FROM challenge_completions cc
+JOIN challenges c ON c.id = cc.challenge_id AND c.tenant_id = cc.tenant_id AND c.session_id = cc.session_id
+LEFT JOIN currency_ledger_entries l ON l.challenge_completion_id = cc.id AND l.reason = 'CHALLENGE_REWARD'
+WHERE cc.tenant_id = $1 AND cc.session_id = $2 AND cc.participant_id = $3 AND cc.status = 'ACCEPTED'
+ORDER BY cc.completed_at DESC, cc.id DESC
+`
+
+type ListParticipantCompletionHistoryParams struct {
+	TenantID      pgtype.UUID
+	SessionID     pgtype.UUID
+	ParticipantID pgtype.UUID
+}
+
+type ListParticipantCompletionHistoryRow struct {
+	ID             pgtype.UUID
+	ChallengeID    pgtype.UUID
+	ChallengeTitle string
+	CompletedAt    pgtype.Timestamptz
+	EarnedAmount   int32
+}
+
+func (q *Queries) ListParticipantCompletionHistory(ctx context.Context, arg ListParticipantCompletionHistoryParams) ([]ListParticipantCompletionHistoryRow, error) {
+	rows, err := q.db.Query(ctx, listParticipantCompletionHistory, arg.TenantID, arg.SessionID, arg.ParticipantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListParticipantCompletionHistoryRow
+	for rows.Next() {
+		var i ListParticipantCompletionHistoryRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ChallengeID,
+			&i.ChallengeTitle,
+			&i.CompletedAt,
+			&i.EarnedAmount,
 		); err != nil {
 			return nil, err
 		}
@@ -410,6 +432,39 @@ func (q *Queries) LockChallengeForCompletion(ctx context.Context, arg LockChalle
 	return i, err
 }
 
+const markChallengeDeleted = `-- name: MarkChallengeDeleted :one
+UPDATE challenges SET is_active = false, deleted_at = statement_timestamp(), updated_at = statement_timestamp()
+WHERE tenant_id = $1 AND session_id = $2 AND id = $3 AND deleted_at IS NULL
+RETURNING id, tenant_id, session_id, title, description, reward_amount, evidence_type, repeat_policy, sort_order, is_active, created_at, updated_at, deleted_at
+`
+
+type MarkChallengeDeletedParams struct {
+	TenantID  pgtype.UUID
+	SessionID pgtype.UUID
+	ID        pgtype.UUID
+}
+
+func (q *Queries) MarkChallengeDeleted(ctx context.Context, arg MarkChallengeDeletedParams) (Challenge, error) {
+	row := q.db.QueryRow(ctx, markChallengeDeleted, arg.TenantID, arg.SessionID, arg.ID)
+	var i Challenge
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.SessionID,
+		&i.Title,
+		&i.Description,
+		&i.RewardAmount,
+		&i.EvidenceType,
+		&i.RepeatPolicy,
+		&i.SortOrder,
+		&i.IsActive,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeletedAt,
+	)
+	return i, err
+}
+
 const updateChallenge = `-- name: UpdateChallenge :one
 UPDATE challenges SET
     title = COALESCE($1::text, title),
@@ -421,7 +476,8 @@ UPDATE challenges SET
     is_active = COALESCE($7::boolean, is_active),
     updated_at = statement_timestamp()
 WHERE tenant_id = $8 AND session_id = $9 AND id = $10
-RETURNING id, tenant_id, session_id, title, description, reward_amount, evidence_type, repeat_policy, sort_order, is_active, created_at, updated_at
+    AND deleted_at IS NULL
+RETURNING id, tenant_id, session_id, title, description, reward_amount, evidence_type, repeat_policy, sort_order, is_active, created_at, updated_at, deleted_at
 `
 
 type UpdateChallengeParams struct {
@@ -464,6 +520,7 @@ func (q *Queries) UpdateChallenge(ctx context.Context, arg UpdateChallengeParams
 		&i.IsActive,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.DeletedAt,
 	)
 	return i, err
 }

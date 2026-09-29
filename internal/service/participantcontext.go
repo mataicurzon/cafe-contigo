@@ -52,6 +52,9 @@ func (s *ParticipantService) AuthenticateParticipant(ctx context.Context, sessio
 	if err != nil {
 		return AuthenticatedParticipant{}, fmt.Errorf("authenticate participant: %w", err)
 	}
+	if !participant.IsActive {
+		return AuthenticatedParticipant{}, ErrParticipantUnauthenticated
+	}
 	return AuthenticatedParticipant{
 		TenantID: session.TenantID, SessionID: session.ID, SessionName: session.Name, SessionState: session.State,
 		ParticipantID: participant.ID, DisplayName: participant.DisplayName,

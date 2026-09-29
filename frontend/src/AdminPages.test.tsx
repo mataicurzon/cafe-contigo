@@ -136,6 +136,47 @@ describe('admin challenges', () => {
   }
   const path = `/api/admin/sessions/${draft.id}/challenges`
 
+  it('confirms deletion and removes an unused challenge', async () => {
+    const user = userEvent.setup()
+    let list = [challenge]
+    reply = (requestPath, method) => {
+      if (requestPath === path && method === 'GET') return { body: list }
+      if (requestPath === `${path}/${challenge.id}` && method === 'DELETE') { list = []; return { status: 204 } }
+      return { status: 404 }
+    }
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    page(`/admin/sessions/${draft.id}/challenges`)
+    await screen.findByRole('heading', { name: 'Say hello' })
+    await user.click(screen.getByRole('button', { name: 'Delete' }))
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining('completion history'))
+    expect(requests.filter((request) => request.method === 'DELETE')).toHaveLength(0)
+    confirm.mockReturnValue(true)
+    await user.click(screen.getByRole('button', { name: 'Delete' }))
+    expect(await screen.findByText('Challenge deleted.')).toBeInTheDocument()
+    expect(screen.getByText('No challenges yet.')).toBeInTheDocument()
+  })
+
+  it('hides a completed challenge after Delete while preserving the inactive record', async () => {
+    const user = userEvent.setup()
+    let list = [challenge]
+    reply = (requestPath, method) => {
+      if (requestPath === path && method === 'GET') return { body: list }
+      if (requestPath === `${path}/${challenge.id}` && method === 'DELETE') {
+        list = []
+        return { body: { ...challenge, isActive: false } }
+      }
+      return { status: 404 }
+    }
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    page(`/admin/sessions/${draft.id}/challenges`)
+    await screen.findByRole('heading', { name: 'Say hello' })
+    await user.click(screen.getByRole('button', { name: 'Delete' }))
+    expect(await screen.findByText('Challenge removed from setup; history retained.')).toBeInTheDocument()
+    expect(requests.filter((request) => request.path === path && request.method === 'GET')).toHaveLength(2)
+    expect(screen.queryByRole('heading', { name: 'Say hello' })).not.toBeInTheDocument()
+    expect(screen.getByText('No challenges yet.')).toBeInTheDocument()
+  })
+
   it('creates, edits, and deactivates a challenge without deleting history', async () => {
     const user = userEvent.setup()
     let list: Challenge[] = []
@@ -201,16 +242,18 @@ describe('admin challenges', () => {
 
 describe('admin participants', () => {
   const path = `/api/admin/sessions/${draft.id}/participants`
+  const sessionPath = `/api/admin/sessions/${draft.id}`
+  const openSession = { ...draft, state: 'OPEN' }
   const guest = {
     id: '33333333-3333-3333-3333-333333333333', displayName: 'Alex Doe', balance: 0,
-    challengeCompletionCount: 0, orderCount: 0,
+    challengeCompletionCount: 0, orderCount: 0, isActive: true,
     joinedAt: '2026-09-25T00:00:00Z', lastSeenAt: '2026-09-25T01:00:00Z',
   }
 
   it('shows zero activity, refreshes rewards, and reloads the latest summary', async () => {
     const user = userEvent.setup()
     let current = guest
-    reply = (requestPath) => requestPath === path ? { body: [current] } : { status: 404 }
+    reply = (requestPath) => requestPath === path ? { body: [current] } : requestPath === sessionPath ? { body: openSession } : { status: 404 }
     page(`/admin/sessions/${draft.id}/participants`)
     const card = await screen.findByRole('heading', { name: 'Alex Doe' })
     expect(within(card.closest('article')!).getByText('Balance').nextElementSibling).toHaveTextContent('0')
@@ -227,17 +270,17 @@ describe('admin participants', () => {
   })
 
   it('shows empty, service error, and expired admin states', async () => {
-    reply = (requestPath) => requestPath === path ? { body: [] } : { status: 404 }
+    reply = (requestPath) => requestPath === path ? { body: [] } : requestPath === sessionPath ? { body: openSession } : { status: 404 }
     page(`/admin/sessions/${draft.id}/participants`)
     expect(await screen.findByRole('heading', { name: 'No participants yet' })).toBeInTheDocument()
     cleanup()
-    reply = () => ({ status: 500, body: { error: { message: 'Service unavailable' } } })
+    reply = (requestPath) => requestPath === sessionPath ? { body: openSession } : { status: 500, body: { error: { message: 'Service unavailable' } } }
     page(`/admin/sessions/${draft.id}/participants`)
     expect(await screen.findByText('Service unavailable')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: '← Session details' })).toBeInTheDocument()
     cleanup()
-    reply = () => ({ status: 401, body: { error: { message: 'Invalid session' } } })
+    reply = (requestPath) => requestPath === sessionPath ? { body: openSession } : { status: 401, body: { error: { message: 'Invalid session' } } }
     page(`/admin/sessions/${draft.id}/participants`)
     expect(await screen.findByRole('heading', { name: 'Host sign in' })).toBeInTheDocument()
   })

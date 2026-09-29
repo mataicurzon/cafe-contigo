@@ -183,11 +183,90 @@ func TestChallengeCompletionWithPostgres(t *testing.T) {
 		WHERE participant_id = $1`, participantID).Scan(&rewardCount, &rewardSum); err != nil || rewardCount != 4 || rewardSum != 12 {
 		t.Fatalf("ledger count=%d sum=%d err=%v", rewardCount, rewardSum, err)
 	}
-	if _, err := pool.Exec(ctx, "UPDATE sessions SET state='CLOSED' WHERE id=$1", sessionID); err != nil {
+	raceClose := challenge("Close race", "NONE", "REPEATABLE", 3, true, sessionID)
+	start := make(chan struct{})
+	completed := make(chan *httptest.ResponseRecorder, 1)
+	closed := make(chan error, 1)
+	go func() {
+		<-start
+		completed <- request("POST", path(raceClose), `{}`, cookie)
+	}()
+	go func() {
+		<-start
+		_, closeErr := pool.Exec(ctx, "UPDATE sessions SET state='CLOSED' WHERE id=$1 AND state='OPEN'", sessionID)
+		closed <- closeErr
+	}()
+	close(start)
+	raceResponse := <-completed
+	if err := <-closed; err != nil {
 		t.Fatal(err)
 	}
-	expect(request("POST", path(repeat), `{}`, cookie), 422)
+	if raceResponse.Code != 201 && raceResponse.Code != 409 {
+		t.Fatalf("completion/close race status=%d body=%s", raceResponse.Code, raceResponse.Body)
+	}
+	var raceCompletions, raceRewards int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM challenge_completions WHERE challenge_id = $1`, raceClose).Scan(&raceCompletions); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM currency_ledger_entries l JOIN challenge_completions c ON c.id = l.challenge_completion_id WHERE c.challenge_id = $1`, raceClose).Scan(&raceRewards); err != nil {
+		t.Fatal(err)
+	}
+	want := map[bool]int{true: 1, false: 0}[raceResponse.Code == 201]
+	if raceCompletions != want || raceRewards != want {
+		t.Fatalf("completion/close race rows: completions=%d rewards=%d status=%d", raceCompletions, raceRewards, raceResponse.Code)
+	}
+	closedCompletion := request("POST", path(repeat), `{}`, cookie)
+	expect(closedCompletion, 409)
+	if !strings.Contains(closedCompletion.Body.String(), `"code":"CONFLICT"`) {
+		t.Fatalf("closed-session completion = %s", closedCompletion.Body)
+	}
 	if w := request("GET", "/api/sessions/"+sessionID+"/challenges", "", cookie); w.Code != 200 {
 		t.Fatalf("closed-session challenge list status=%d", w.Code)
+	}
+	if _, err := pool.Exec(ctx, "UPDATE sessions SET state='OPEN' WHERE id=$1", sessionID); err != nil {
+		t.Fatal(err)
+	}
+	expect(request("POST", path(repeat), `{}`, cookie), 201)
+	deleteRace := challenge("Delete race", "NONE", "REPEATABLE", 4, true, sessionID)
+	start = make(chan struct{})
+	completed = make(chan *httptest.ResponseRecorder, 1)
+	type deletion struct {
+		retained bool
+		err      error
+	}
+	deleted := make(chan deletion, 1)
+	go func() {
+		<-start
+		completed <- request("POST", path(deleteRace), `{}`, cookie)
+	}()
+	go func() {
+		<-start
+		resource, deleteErr := repo.DeleteChallenge(ctx, tenantID, sessionID, deleteRace)
+		deleted <- deletion{retained: resource != nil && !resource.IsActive, err: deleteErr}
+	}()
+	close(start)
+	completion := <-completed
+	deletionResult := <-deleted
+	if deletionResult.err != nil {
+		t.Fatalf("concurrent challenge delete leaked error: %v", deletionResult.err)
+	}
+	if completion.Code != 201 && completion.Code != 404 {
+		t.Fatalf("completion/delete race status=%d body=%s", completion.Code, completion.Body)
+	}
+	if deletionResult.retained != (completion.Code == 201) {
+		t.Fatalf("completion/delete race retained=%t completion status=%d", deletionResult.retained, completion.Code)
+	}
+	if completion.Code == 201 {
+		var count, rewards int
+		if err := pool.QueryRow(ctx, `SELECT count(*) FROM challenge_completions WHERE challenge_id = $1`, deleteRace).Scan(&count); err != nil {
+			t.Fatal(err)
+		}
+		if err := pool.QueryRow(ctx, `SELECT count(*) FROM currency_ledger_entries l JOIN challenge_completions c ON c.id = l.challenge_completion_id WHERE c.challenge_id = $1`, deleteRace).Scan(&rewards); err != nil {
+			t.Fatal(err)
+		}
+		if count != 1 || rewards != 1 {
+			t.Fatalf("completion/delete race history: completions=%d rewards=%d", count, rewards)
+		}
+		expect(request("POST", path(deleteRace), `{}`, cookie), 422)
 	}
 }

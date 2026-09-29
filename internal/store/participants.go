@@ -12,7 +12,10 @@ import (
 	"github.com/mataicurzon/cafe-contigo/internal/domain"
 )
 
-var ErrParticipantNameConflict = errors.New("participant name is already in use in this session")
+var (
+	ErrParticipantNameConflict  = errors.New("participant name is already in use in this session")
+	ErrParticipantStateConflict = errors.New("participant is already in the requested state")
+)
 
 type ParticipantSession struct {
 	ID       string
@@ -61,6 +64,7 @@ type Participant struct {
 	SessionID             string
 	DisplayName           string
 	NormalizedDisplayName string
+	IsActive              bool
 	JoinedAt              time.Time
 	LastSeenAt            time.Time
 }
@@ -109,7 +113,60 @@ func (s *Store) GetParticipantByTokenHash(ctx context.Context, tenantID, session
 	return participantFromRow(row), participantStoreError(err)
 }
 
-func (s *Store) RotateParticipantToken(ctx context.Context, tenantID, sessionID, participantID, tokenHash string) (Participant, error) {
+func (s *Store) GetParticipantByID(ctx context.Context, tenantID, sessionID, participantID string) (Participant, error) {
+	tenant, session, err := sessionIDs(tenantID, sessionID)
+	if err != nil {
+		return Participant{}, err
+	}
+	id, err := sessionUUID(participantID)
+	if err != nil {
+		return Participant{}, err
+	}
+	row, err := s.Queries.GetParticipantByID(ctx, database.GetParticipantByIDParams{
+		TenantID: tenant, SessionID: session, ID: id,
+	})
+	return participantFromRow(row), participantStoreError(err)
+}
+
+func (s *Store) RenameParticipant(ctx context.Context, tenantID, sessionID, participantID, displayName, normalizedName string) (Participant, error) {
+	tenant, session, err := sessionIDs(tenantID, sessionID)
+	if err != nil {
+		return Participant{}, err
+	}
+	id, err := sessionUUID(participantID)
+	if err != nil {
+		return Participant{}, err
+	}
+	row, err := s.Queries.RenameParticipant(ctx, database.RenameParticipantParams{
+		TenantID: tenant, SessionID: session, ID: id,
+		DisplayName: displayName, NormalizedDisplayName: normalizedName,
+	})
+	return participantFromRow(row), participantStoreError(err)
+}
+
+func (s *Store) SetParticipantActive(ctx context.Context, tenantID, sessionID, participantID string, active bool) (Participant, error) {
+	tenant, session, err := sessionIDs(tenantID, sessionID)
+	if err != nil {
+		return Participant{}, err
+	}
+	id, err := sessionUUID(participantID)
+	if err != nil {
+		return Participant{}, err
+	}
+	row, err := s.Queries.SetParticipantActive(ctx, database.SetParticipantActiveParams{
+		TenantID: tenant, SessionID: session, ID: id, IsActive: active,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		if _, lookupErr := s.GetParticipantByID(ctx, tenantID, sessionID, participantID); lookupErr == nil {
+			return Participant{}, ErrParticipantStateConflict
+		} else if !errors.Is(lookupErr, ErrNotFound) {
+			return Participant{}, lookupErr
+		}
+	}
+	return participantFromRow(row), participantStoreError(err)
+}
+
+func (s *Store) RotateParticipantToken(ctx context.Context, tenantID, sessionID, participantID, normalizedName, tokenHash string) (Participant, error) {
 	tenant, session, err := sessionIDs(tenantID, sessionID)
 	if err != nil {
 		return Participant{}, err
@@ -120,6 +177,7 @@ func (s *Store) RotateParticipantToken(ctx context.Context, tenantID, sessionID,
 	}
 	row, err := s.Queries.RotateParticipantToken(ctx, database.RotateParticipantTokenParams{
 		TenantID: tenant, SessionID: session, ID: id, BrowserTokenHash: participantTokenHash(tokenHash),
+		NormalizedDisplayName: normalizedName,
 	})
 	return participantFromRow(row), participantStoreError(err)
 }
@@ -153,7 +211,8 @@ func (s *Store) ListAdminParticipants(ctx context.Context, tenantID, sessionID s
 	for _, row := range rows {
 		result = append(result, domain.ParticipantSummary{
 			ID: row.ID.String(), DisplayName: row.DisplayName,
-			Balance: row.Balance, ChallengeCompletionCount: row.ChallengeCompletionCount,
+			IsActive: row.IsActive,
+			Balance:  row.Balance, ChallengeCompletionCount: row.ChallengeCompletionCount,
 			OrderCount: row.OrderCount, JoinedAt: row.JoinedAt.Time.UTC(),
 			LastSeenAt: row.LastSeenAt.Time.UTC(),
 		})
@@ -181,6 +240,7 @@ func participantFromRow(row database.Participant) Participant {
 	return Participant{
 		ID: row.ID.String(), TenantID: row.TenantID.String(), SessionID: row.SessionID.String(),
 		DisplayName: row.DisplayName, NormalizedDisplayName: row.NormalizedDisplayName,
+		IsActive: row.IsActive,
 		JoinedAt: row.JoinedAt.Time.UTC(), LastSeenAt: row.LastSeenAt.Time.UTC(),
 	}
 }

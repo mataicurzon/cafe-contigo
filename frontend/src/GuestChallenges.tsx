@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { Button } from '@heroui/react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useParams } from '@tanstack/react-router'
-import { api, errorMessage, isUnauthorized, type ParticipantChallenge, type ParticipantContext } from './api'
+import { api, ApiError, errorMessage, isUnauthorized, type ParticipantChallenge, type ParticipantContext } from './api'
 import { Notice } from './AdminPages'
 import { GuestShell } from './GuestDashboard'
 import { readGuestSession } from './guestSession'
@@ -21,10 +21,12 @@ function GuestChallengesScreen({ challengeID }: { challengeID?: string }) {
   const [responseText, setResponseText] = useState('')
   const [validation, setValidation] = useState('')
   const [success, setSuccess] = useState('')
+  const [showHistory, setShowHistory] = useState(false)
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const contextKey = ['participant', 'context', session?.sessionID]
   const challengeKey = ['participant', 'challenges', session?.sessionID]
+  const historyKey = ['participant', 'completionHistory', session?.sessionID]
   const context = useQuery({
     queryKey: contextKey, queryFn: () => api.getParticipantContext(session!.sessionID),
     enabled: Boolean(session), retry: false,
@@ -33,6 +35,10 @@ function GuestChallengesScreen({ challengeID }: { challengeID?: string }) {
     queryKey: challengeKey, queryFn: () => api.listParticipantChallenges(session!.sessionID),
     enabled: Boolean(session) && context.isSuccess, retry: false,
   })
+  const history = useQuery({
+    queryKey: historyKey, queryFn: () => api.listParticipantCompletionHistory(session!.sessionID),
+    enabled: Boolean(session) && context.isSuccess && showHistory, retry: false,
+  })
   const complete = useMutation({
     mutationFn: (response: { text?: string }) => api.completeChallenge(session!.sessionID, challengeID!, response),
     onSuccess: (result) => {
@@ -40,22 +46,26 @@ function GuestChallengesScreen({ challengeID }: { challengeID?: string }) {
       queryClient.setQueryData<ParticipantContext>(contextKey, (current) => current && { ...current, balance: result.balance })
       void queryClient.invalidateQueries({ queryKey: challengeKey })
       void queryClient.invalidateQueries({ queryKey: contextKey })
+      void queryClient.invalidateQueries({ queryKey: historyKey })
       setSuccess(`Challenge complete. You earned ${result.ledgerEntry?.amount ?? 0} points. Your balance is ${result.balance}.`)
       setValidation('')
       setResponseText('')
     },
     onError: (error) => {
-      if (error instanceof Error && 'status' in error && error.status === 422) {
+      if (error instanceof ApiError && error.status === 409 && error.code === 'CONFLICT') {
+        void queryClient.invalidateQueries({ queryKey: contextKey })
+        void queryClient.invalidateQueries({ queryKey: challengeKey })
+      } else if (error instanceof ApiError && error.status === 422) {
         void queryClient.invalidateQueries({ queryKey: challengeKey })
       }
     },
   })
 
   useEffect(() => {
-    if (session && [context.error, challenges.error, complete.error].some((error) => isUnauthorized(error))) {
+    if (session && [context.error, challenges.error, history.error, complete.error].some((error) => isUnauthorized(error))) {
       void navigate({ to: '/s/$publicSlug', params: { publicSlug: session.publicSlug }, replace: true })
     }
-  }, [challenges.error, complete.error, context.error, navigate, session])
+  }, [challenges.error, complete.error, context.error, history.error, navigate, session])
 
   function submit(event: FormEvent<HTMLFormElement>, challenge: ParticipantChallenge) {
     event.preventDefault()
@@ -107,5 +117,9 @@ function GuestChallengesScreen({ challengeID }: { challengeID?: string }) {
       {item.completed && <span className="guest-challenge-done">Completed{item.repeatPolicy === 'REPEATABLE' ? ' before' : ''}</span>}
       <span aria-hidden="true">→</span>
     </Link>)}</div>}
+    <section className="participant-state" aria-label="Completion history">
+      <Button variant="secondary" onPress={() => setShowHistory((shown) => !shown)}>{showHistory ? 'Hide past completions' : 'View past completions'}</Button>
+      {showHistory && (history.isPending ? <p role="status">Loading past completions…</p> : history.isError ? <p role="alert">{errorMessage(history.error)} <Button variant="secondary" onPress={() => void history.refetch()}>Try again</Button></p> : history.data.length === 0 ? <p>No past completions yet.</p> : <div className="guest-challenge-list">{history.data.map((entry) => <article className="guest-challenge-card" key={entry.id}><span><strong>{entry.challengeTitle}</strong><small>{new Date(entry.completedAt).toLocaleDateString()}</small></span><span className="guest-challenge-reward">{entry.earnedAmount} points earned</span></article>)}</div>)}
+    </section>
   </GuestShell>
 }

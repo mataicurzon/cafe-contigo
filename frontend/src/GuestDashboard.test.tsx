@@ -83,6 +83,30 @@ it('returns an expired participant to the relevant guest join page', async () =>
   expect(router.state.location.pathname).toBe('/s/sunday-cafe')
 })
 
+it.each(['context', 'orders'] as const)('leaves a usable join page after deactivation is detected by %s', async (firstFailure) => {
+  rememberGuestSession(reference)
+  let active = true
+  reply = (path) => path.startsWith('/api/public/')
+    ? { body: { ...context.session, publicSlug: reference.publicSlug, description: '' } }
+    : !active ? { status: 401, body: { error: { message: 'Invalid participant token' } } }
+      : { body: path === activePath ? [] : context }
+  const { router, queryClient } = page()
+  expect(await screen.findByText('Alex Doe')).toBeInTheDocument()
+  const originalNavigate = router.navigate.bind(router)
+  const targets: string[] = []
+  vi.spyOn(router, 'navigate').mockImplementation((options) => {
+    targets.push(String(options.to))
+    if (targets.length > 4) return Promise.resolve()
+    return originalNavigate(options)
+  })
+  active = false
+  await queryClient.invalidateQueries({ queryKey: firstFailure === 'context'
+    ? ['participant', 'context', sessionID] : ['participant', 'orders', sessionID, 'active'] })
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Join this cafe' })).toBeInTheDocument(), { timeout: 1500 })
+  expect(router.state.location.pathname).toBe('/s/sunday-cafe')
+  expect(targets).toEqual(['/s/$publicSlug'])
+})
+
 it('explains how to recover when this browser has no saved cafe', async () => {
   page()
   expect(await screen.findByRole('heading', { name: 'Open your invitation link' })).toBeInTheDocument()

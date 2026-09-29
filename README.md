@@ -150,6 +150,29 @@ Lookup is exact and returns the current state for draft, open, closed, or archiv
 sessions. Unknown slugs return the common `404` response. Tenant identity,
 credentials, planned times, and internal timestamps are never included.
 
+## Admin participant management
+
+Authenticated admins can list participants with balances, order and challenge
+counts, and active status at `GET /api/admin/sessions/{sessionID}/participants`.
+They can create a participant while the session is open with
+`POST /api/admin/sessions/{sessionID}/participants` and a `displayName` JSON
+field. The guest claims the record by entering that name at the public link.
+
+`PATCH /api/admin/sessions/{sessionID}/participants/{participantID}` corrects a
+display name. `POST` to that participant's `/deactivate` or `/reactivate` path
+changes access. Deactivation revokes the browser token and blocks name-based
+resume, challenge completion, and new orders without deleting balances or
+history. A restored guest re-enters the current name for a fresh token.
+Name and status corrections remain available after the session closes; adding
+a participant requires an open session. These operations return `400` for
+invalid input, `404` for missing or foreign records, and `409` for duplicate
+names or invalid state transitions. The participant admin screen offers these
+controls alongside order and challenge counts, status, and activity times. An
+admin can also credit or debit a participant with a signed ledger adjustment
+and required reason note. The screen previews the resulting balance and asks
+for confirmation before a debit or deactivation. Corrections and adjustments
+remain available after close, while new participants cannot be added.
+
 ## Guest join and dashboard
 
 The public link `/s/{publicSlug}` looks up a session without admin credentials.
@@ -162,6 +185,38 @@ use it over local HTTP. The response never exposes the raw token, and Postgres
 stores only its SHA-256 hash. A name-based resume rotates the token, so a lost
 or expired cookie can be recovered by entering the same name on the public link.
 New joins are offered only while the session is open.
+
+Closing a session makes guest activity read-only. A new join, challenge
+completion, or order placement returns `409 CONFLICT` with no participant,
+reward, order, or spend written. These checks occur in the database transaction
+that performs each write, so an action racing with close either commits before
+close or receives the conflict. Existing guests can use their session cookie or
+re-enter their name to resume a closed session. They can still see their
+balance, completed challenges, menu, and order history; admins can still see
+participant summaries and queue history. The challenge and checkout pages
+disable submission when they learn the session closed, while preserving a
+checkout cart for a later reopening. Reopening permits new joins, completions,
+and orders again.
+
+## Setup-resource deletion and history
+
+Admins can delete challenges and menu items from their session setup pages.
+`DELETE /api/admin/sessions/{sessionID}/challenges/{challengeID}` and the
+corresponding `/menu/{menuItemID}` route return `204` when an unused resource is
+removed. If a completion or order references it, deletion returns `200` with
+the retained challenge marked inactive or menu item marked unavailable. A
+deleted challenge disappears from admin setup; its record remains available to
+completion history. Retained menu items remain visible in admin setup. Guests
+cannot complete or order deleted resources. The delete confirmation explains
+this outcome.
+
+Guests can view their past completions, including those for inactive
+challenges, through **View past completions** on the Challenges page or
+`GET /api/sessions/{sessionID}/challenges/completions/mine`. The response is
+scoped to their participant cookie and includes the challenge title, completion
+time, and points actually earned. This history remains available after close.
+Past order item names, prices, and customizations remain available in order
+history after menu deletion.
 
 `GET /api/sessions/{sessionID}/me` reads that session's cookie and returns the
 session, participant, ledger-derived balance, and active order count. Active
@@ -198,6 +253,32 @@ confirmation.
 
 ## Verification
 
+For the full Milestone 6 admin and guest workflow, run from the repository root:
+
+```sh
+make verify-milestone-6
+```
+
+The command starts a fresh disposable Postgres database, applies every
+migration, and runs all Go tests, frontend lint, build, and UI tests. It also
+checks Compose startup upgrades a version 1 database through migration 7, then upgrades a seeded
+version 5 database while preserving an existing participant and their noted
+ledger entry. The scripts remove only their own disposable containers and
+volumes. `TestMilestoneSixWithPostgres` checks session setup, guest earning and
+spending, admin add/rename/deactivate/reactivate, signed adjustments, inactive
+challenge and menu records, final counts and balance, closed-session reads and
+rejected writes, tenant and session isolation, and reopening. The focused
+Postgres tests in the same suite check concurrent balance and close races,
+including that rejected requests leave no partial ledger writes.
+
+For a browser check after `docker compose up --build`:
+
+1. Sign in at `/admin/login`, create a session, add a challenge worth 10 and a menu item priced at 4, then open the session. Follow its guest link in another browser, join as Alex, complete the challenge, and order the item. The guest balance should be 6.
+2. On the admin session page, open **Participants**. Alex should show one completed challenge, one order, and balance 6. Add Blair. Rename Alex, deactivate Alex, and confirm the existing guest tab loses access. Reactivate Alex; join again with the new name to receive a new guest cookie.
+3. Adjust Alex by +5 with a reason note, then by -2 with another note. Confirm the balance is 9. Open **View ledger** and confirm the two signed adjustments and their notes appear above the order spend and challenge reward. Attempt a debit that would make the balance negative; confirm the balance and history do not change.
+4. Remove the challenge and menu item in the admin view. The guest should no longer see them as available, while Alex's completed challenge, order history, counts, balance, and ledger remain intact.
+5. Close the session. New guest joins, challenge completions, and orders should be rejected. Existing guests can still read their balance and history, and the admin can still review participant summaries and ledger notes. Apply one documented correction while closed, then reopen the session and confirm a new guest can join.
+
 For a fresh Milestone 5 queue and order-progress check, run from the repository
 root:
 
@@ -207,7 +288,7 @@ make verify-milestone-5
 
 This starts disposable Postgres, applies all migrations, runs the backend suite,
 then runs frontend lint, build, and UI tests. It also builds the Compose app and
-checks that startup upgrades a version 1 database through migration 5, including
+checks that startup upgrades a version 1 database through migration 7, including
 the order transition timestamps. The command removes only its disposable
 containers. `TestMilestoneFiveWithPostgres` follows admin login, session/menu/
 challenge setup, guest checkout, queue pickup, every legal status transition,

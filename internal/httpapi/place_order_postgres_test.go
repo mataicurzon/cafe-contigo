@@ -333,15 +333,95 @@ func TestPlaceOrderWithPostgres(t *testing.T) {
 	if err := pool.QueryRow(ctx, `SELECT COALESCE(sum(amount), 0) FROM currency_ledger_entries WHERE participant_id = $1`, otherParticipantID).Scan(&minBalance); err != nil || minBalance != 9 {
 		t.Fatalf("balance after rolled-back order = %d, %v", minBalance, err)
 	}
+	if _, err := pool.Exec(ctx, fmt.Sprintf(`DROP TRIGGER %s ON order_items`, triggerName)); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := pool.Exec(ctx, `UPDATE sessions SET state = 'CLOSED' WHERE id = $1`, sessionID); err != nil {
 		t.Fatal(err)
 	}
-	expect(request("POST", path, body(water, 1, `{}`), cookie), 422)
+	closedOrder := request("POST", path, body(water, 1, `{}`), cookie)
+	expect(closedOrder, 409)
+	if !strings.Contains(closedOrder.Body.String(), `"code":"CONFLICT"`) {
+		t.Fatalf("closed-session order = %s", closedOrder.Body)
+	}
 	wantOrders, wantItems, wantSpends := 7, 8, 3
 	if orderStatus == 201 {
 		wantOrders, wantItems, wantSpends = 8, 9, 4
 	}
 	if orders, items, spends := count(); orders != wantOrders || items != wantItems || spends != wantSpends {
 		t.Fatalf("closed-session request wrote rows: orders=%d items=%d spends=%d", orders, items, spends)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE sessions SET state = 'OPEN' WHERE id = $1`, sessionID); err != nil {
+		t.Fatal(err)
+	}
+	beforeOrders, beforeItems, beforeSpends = count()
+	start = make(chan struct{})
+	ordered := make(chan *httptest.ResponseRecorder, 1)
+	closed := make(chan error, 1)
+	go func() {
+		<-start
+		ordered <- request("POST", path, body(latte, 1, `{}`), otherCookie)
+	}()
+	go func() {
+		<-start
+		_, closeErr := pool.Exec(ctx, `UPDATE sessions SET state = 'CLOSED' WHERE id = $1 AND state = 'OPEN'`, sessionID)
+		closed <- closeErr
+	}()
+	close(start)
+	raceOrder := <-ordered
+	if err := <-closed; err != nil {
+		t.Fatal(err)
+	}
+	if raceOrder.Code != 201 && raceOrder.Code != 409 {
+		t.Fatalf("order/close race status=%d body=%s", raceOrder.Code, raceOrder.Body)
+	}
+	orders, items, spends := count()
+	wantDelta := map[bool]int{true: 1, false: 0}[raceOrder.Code == 201]
+	if orders != beforeOrders+wantDelta || items != beforeItems+wantDelta || spends != beforeSpends+wantDelta {
+		t.Fatalf("order/close race rows: orders=%d items=%d spends=%d status=%d", orders, items, spends, raceOrder.Code)
+	}
+	expect(request("POST", path, body(water, 1, `{}`), cookie), 409)
+	if orders, items, spends := count(); orders != beforeOrders+wantDelta || items != beforeItems+wantDelta || spends != beforeSpends+wantDelta {
+		t.Fatalf("post-close order wrote rows: orders=%d items=%d spends=%d", orders, items, spends)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE sessions SET state = 'OPEN' WHERE id = $1`, sessionID); err != nil {
+		t.Fatal(err)
+	}
+	expect(request("POST", path, body(water, 1, `{}`), cookie), 201)
+	deleteRaceItem := item(sessionID, "Delete race", 0, true, `{}`)
+	start = make(chan struct{})
+	ordered = make(chan *httptest.ResponseRecorder, 1)
+	type deletion struct {
+		retained bool
+		err      error
+	}
+	deleted := make(chan deletion, 1)
+	go func() {
+		<-start
+		ordered <- request("POST", path, body(deleteRaceItem, 1, `{}`), cookie)
+	}()
+	go func() {
+		<-start
+		resource, deleteErr := repo.DeleteMenuItem(ctx, tenantID, sessionID, deleteRaceItem)
+		deleted <- deletion{retained: resource != nil && !resource.IsAvailable, err: deleteErr}
+	}()
+	close(start)
+	placed := <-ordered
+	deletionResult := <-deleted
+	if deletionResult.err != nil {
+		t.Fatalf("concurrent menu delete leaked error: %v", deletionResult.err)
+	}
+	if placed.Code != 201 && placed.Code != 404 {
+		t.Fatalf("order/delete race status=%d body=%s", placed.Code, placed.Body)
+	}
+	if deletionResult.retained != (placed.Code == 201) {
+		t.Fatalf("order/delete race retained=%t order status=%d", deletionResult.retained, placed.Code)
+	}
+	if placed.Code == 201 {
+		history := request("GET", path+"/mine", "", cookie)
+		if history.Code != 200 || !strings.Contains(history.Body.String(), `"menuItemName":"Delete race"`) {
+			t.Fatalf("order/delete race history status=%d body=%s", history.Code, history.Body)
+		}
+		expect(request("POST", path, body(deleteRaceItem, 1, `{}`), cookie), 422)
 	}
 }
