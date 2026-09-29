@@ -119,6 +119,13 @@ export type AdminLedgerAdjustment = {
   ledgerEntry: { id: string; amount: number; reason: 'ADMIN_ADJUSTMENT'; note: string; createdAt: string }
   balance: number
 }
+export type AdminLedgerEntry = {
+  id: string
+  amount: number
+  reason: 'CHALLENGE_REWARD' | 'ORDER_SPEND' | 'ADMIN_ADJUSTMENT' | 'ORDER_REFUND'
+  note: string
+  createdAt: string
+}
 
 export class ApiError extends Error {
   status: number
@@ -185,6 +192,9 @@ export const api = {
   createAdminLedgerAdjustment: (sessionID: string, participantID: string, amount: number, note: string) => request<AdminLedgerAdjustment>(
     `/api/admin/sessions/${encodeURIComponent(sessionID)}/participants/${encodeURIComponent(participantID)}/ledger-adjustments`,
     { method: 'POST', body: JSON.stringify({ amount, note }) },
+  ),
+  listAdminParticipantLedger: (sessionID: string, participantID: string) => request<AdminLedgerEntry[]>(
+    `/api/admin/sessions/${encodeURIComponent(sessionID)}/participants/${encodeURIComponent(participantID)}/ledger-adjustments`,
   ),
   listAdminOrders: (sessionID: string) => request<AdminOrder[]>(`/api/admin/sessions/${encodeURIComponent(sessionID)}/orders`),
   updateAdminOrderStatus: (sessionID: string, orderID: string, status: OrderStatus) => request<UpdatedOrder>(

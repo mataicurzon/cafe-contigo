@@ -251,6 +251,32 @@ confirmation.
 
 ## Verification
 
+For the full Milestone 6 admin and guest workflow, run from the repository root:
+
+```sh
+make verify-milestone-6
+```
+
+The command starts a fresh disposable Postgres database, applies every
+migration, and runs all Go tests, frontend lint, build, and UI tests. It also
+checks Compose startup upgrades a version 1 database, then upgrades a seeded
+version 5 database while preserving an existing participant and their noted
+ledger entry. The scripts remove only their own disposable containers and
+volumes. `TestMilestoneSixWithPostgres` checks session setup, guest earning and
+spending, admin add/rename/deactivate/reactivate, signed adjustments, inactive
+challenge and menu records, final counts and balance, closed-session reads and
+rejected writes, tenant and session isolation, and reopening. The focused
+Postgres tests in the same suite check concurrent balance and close races,
+including that rejected requests leave no partial ledger writes.
+
+For a browser check after `docker compose up --build`:
+
+1. Sign in at `/admin/login`, create a session, add a challenge worth 10 and a menu item priced at 4, then open the session. Follow its guest link in another browser, join as Alex, complete the challenge, and order the item. The guest balance should be 6.
+2. On the admin session page, open **Participants**. Alex should show one completed challenge, one order, and balance 6. Add Blair. Rename Alex, deactivate Alex, and confirm the existing guest tab loses access. Reactivate Alex; join again with the new name to receive a new guest cookie.
+3. Adjust Alex by +5 with a reason note, then by -2 with another note. Confirm the balance is 9. Open **View ledger** and confirm the two signed adjustments and their notes appear above the order spend and challenge reward. Attempt a debit that would make the balance negative; confirm the balance and history do not change.
+4. Remove the challenge and menu item in the admin view. The guest should no longer see them as available, while Alex's completed challenge, order history, counts, balance, and ledger remain intact.
+5. Close the session. New guest joins, challenge completions, and orders should be rejected. Existing guests can still read their balance and history, and the admin can still review participant summaries and ledger notes. Apply one documented correction while closed, then reopen the session and confirm a new guest can join.
+
 For a fresh Milestone 5 queue and order-progress check, run from the repository
 root:
 
@@ -260,7 +286,7 @@ make verify-milestone-5
 
 This starts disposable Postgres, applies all migrations, runs the backend suite,
 then runs frontend lint, build, and UI tests. It also builds the Compose app and
-checks that startup upgrades a version 1 database through migration 5, including
+checks that startup upgrades a version 1 database through migration 6, including
 the order transition timestamps. The command removes only its disposable
 containers. `TestMilestoneFiveWithPostgres` follows admin login, session/menu/
 challenge setup, guest checkout, queue pickup, every legal status transition,

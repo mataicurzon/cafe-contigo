@@ -22,6 +22,7 @@ type AdminParticipantService interface {
 	RenameAdminParticipant(context.Context, string, string, string, string) (domain.ParticipantRecord, error)
 	SetAdminParticipantActive(context.Context, string, string, string, bool) (domain.ParticipantRecord, error)
 	CreateLedgerAdjustment(context.Context, service.LedgerAdjustmentInput) (service.LedgerAdjustmentResult, error)
+	ListAdminParticipantLedger(context.Context, string, string, string) ([]service.LedgerAdjustmentEntry, error)
 }
 
 type Handler struct {
@@ -43,6 +44,21 @@ func (h *Handler) RegisterAdminRoutes(r chi.Router) {
 	r.Post("/sessions/{sessionID}/participants/{participantID}/deactivate", h.DeactivateAdminParticipant)
 	r.Post("/sessions/{sessionID}/participants/{participantID}/reactivate", h.ReactivateAdminParticipant)
 	r.Post("/sessions/{sessionID}/participants/{participantID}/ledger-adjustments", h.CreateAdminLedgerAdjustment)
+	r.Get("/sessions/{sessionID}/participants/{participantID}/ledger-adjustments", h.ListAdminParticipantLedger)
+}
+
+func (h *Handler) ListAdminParticipantLedger(w http.ResponseWriter, r *http.Request) {
+	tenantID, ok := h.adminTenantID(w, r)
+	if !ok {
+		return
+	}
+	entries, err := h.service.ListAdminParticipantLedger(r.Context(), tenantID,
+		chi.URLParam(r, "sessionID"), chi.URLParam(r, "participantID"))
+	if err != nil {
+		h.writeMutationError(w, err)
+		return
+	}
+	response.WriteJSON(w, http.StatusOK, entries)
 }
 
 func (h *Handler) ListAdminParticipants(w http.ResponseWriter, r *http.Request) {

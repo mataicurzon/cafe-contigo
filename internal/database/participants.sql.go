@@ -319,6 +319,53 @@ func (q *Queries) ListAdminParticipants(ctx context.Context, arg ListAdminPartic
 	return items, nil
 }
 
+const listParticipantLedgerEntries = `-- name: ListParticipantLedgerEntries :many
+SELECT id, amount, reason, admin_note, created_at
+FROM currency_ledger_entries
+WHERE tenant_id = $1 AND session_id = $2 AND participant_id = $3
+ORDER BY created_at DESC, id DESC
+`
+
+type ListParticipantLedgerEntriesParams struct {
+	TenantID      pgtype.UUID
+	SessionID     pgtype.UUID
+	ParticipantID pgtype.UUID
+}
+
+type ListParticipantLedgerEntriesRow struct {
+	ID        pgtype.UUID
+	Amount    int32
+	Reason    string
+	AdminNote string
+	CreatedAt pgtype.Timestamptz
+}
+
+func (q *Queries) ListParticipantLedgerEntries(ctx context.Context, arg ListParticipantLedgerEntriesParams) ([]ListParticipantLedgerEntriesRow, error) {
+	rows, err := q.db.Query(ctx, listParticipantLedgerEntries, arg.TenantID, arg.SessionID, arg.ParticipantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListParticipantLedgerEntriesRow
+	for rows.Next() {
+		var i ListParticipantLedgerEntriesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Amount,
+			&i.Reason,
+			&i.AdminNote,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const renameParticipant = `-- name: RenameParticipant :one
 UPDATE participants SET
     display_name = $4,

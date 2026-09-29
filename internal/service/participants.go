@@ -25,6 +25,7 @@ type ParticipantRepository interface {
 	GetParticipantSessionByID(context.Context, string) (store.ParticipantSession, error)
 	GetParticipantByTokenHash(context.Context, string, string, string) (store.Participant, error)
 	GetParticipantByName(context.Context, string, string, string) (store.Participant, error)
+	GetParticipantByID(context.Context, string, string, string) (store.Participant, error)
 	CreateParticipant(context.Context, string, string, store.CreateParticipantInput) (store.Participant, error)
 	RenameParticipant(context.Context, string, string, string, string, string) (store.Participant, error)
 	SetParticipantActive(context.Context, string, string, string, bool) (store.Participant, error)
@@ -32,6 +33,7 @@ type ParticipantRepository interface {
 	GetParticipantBalance(context.Context, string, string, string) (int64, error)
 	CountActiveParticipantOrders(context.Context, string, string, string) (int64, error)
 	AdjustParticipantCurrency(context.Context, store.LedgerAdjustmentInput) (store.LedgerAdjustment, error)
+	ListParticipantLedgerEntries(context.Context, string, string, string) ([]store.LedgerHistoryEntry, error)
 }
 
 func (s *ParticipantService) ListAdminParticipants(ctx context.Context, tenantID, sessionID string) ([]domain.ParticipantSummary, error) {
@@ -187,6 +189,29 @@ type LedgerAdjustmentEntry struct {
 type LedgerAdjustmentResult struct {
 	LedgerEntry LedgerAdjustmentEntry `json:"ledgerEntry"`
 	Balance     int64                 `json:"balance"`
+}
+
+func (s *ParticipantService) ListAdminParticipantLedger(ctx context.Context, tenantID, sessionID, participantID string) ([]LedgerAdjustmentEntry, error) {
+	if err := validateAdminParticipantIDs(sessionID, participantID); err != nil {
+		return nil, err
+	}
+	if _, err := s.repository.GetSession(ctx, tenantID, sessionID); err != nil {
+		return nil, sessionError(err)
+	}
+	if _, err := s.repository.GetParticipantByID(ctx, tenantID, sessionID, participantID); err != nil {
+		return nil, participantAdminError(err)
+	}
+	rows, err := s.repository.ListParticipantLedgerEntries(ctx, tenantID, sessionID, participantID)
+	if err != nil {
+		return nil, err
+	}
+	entries := make([]LedgerAdjustmentEntry, 0, len(rows))
+	for _, row := range rows {
+		entries = append(entries, LedgerAdjustmentEntry{
+			ID: row.ID, Amount: row.Amount, Reason: row.Reason, Note: row.Note, CreatedAt: row.CreatedAt,
+		})
+	}
+	return entries, nil
 }
 
 func (s *ParticipantService) JoinOrResumeParticipant(ctx context.Context, in JoinOrResumeParticipantInput) (JoinOrResumeParticipantResult, error) {
