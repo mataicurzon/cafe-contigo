@@ -166,8 +166,12 @@ history. A restored guest re-enters the current name for a fresh token.
 Name and status corrections remain available after the session closes; adding
 a participant requires an open session. These operations return `400` for
 invalid input, `404` for missing or foreign records, and `409` for duplicate
-names or invalid state transitions. The admin screen controls for these API
-operations are tracked in issue #93.
+names or invalid state transitions. The participant admin screen offers these
+controls alongside order and challenge counts, status, and activity times. An
+admin can also credit or debit a participant with a signed ledger adjustment
+and required reason note. The screen previews the resulting balance and asks
+for confirmation before a debit or deactivation. Corrections and adjustments
+remain available after close, while new participants cannot be added.
 
 ## Guest join and dashboard
 
