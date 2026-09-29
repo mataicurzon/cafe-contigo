@@ -918,6 +918,9 @@ Lists participants with balances and activity counts.
 `POST /api/admin/sessions/{sessionID}/participants/{participantID}/ledger-adjustments`
 
 Adds or subtracts participant currency by inserting an admin adjustment ledger entry.
+The amount must fit a signed 32-bit integer, and the note must contain non-whitespace text.
+Adjustments are allowed while a session is open or closed, including for inactive participants.
+A debit that would make the balance negative is rejected without writing a ledger entry.
 
 **Auth**: admin cookie.
 
@@ -942,7 +945,9 @@ Adds or subtracts participant currency by inserting an admin adjustment ledger e
   "ledgerEntry": {
     "id": "00000000-0000-0000-0000-000000000050",
     "amount": 5,
-    "reason": "ADMIN_ADJUSTMENT"
+    "reason": "ADMIN_ADJUSTMENT",
+    "note": "bonus beans",
+    "createdAt": "2026-08-18T02:30:00Z"
   },
   "balance": 22
 }

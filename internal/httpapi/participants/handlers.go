@@ -21,6 +21,7 @@ type AdminParticipantService interface {
 	CreateAdminParticipant(context.Context, string, string, string) (domain.ParticipantRecord, error)
 	RenameAdminParticipant(context.Context, string, string, string, string) (domain.ParticipantRecord, error)
 	SetAdminParticipantActive(context.Context, string, string, string, bool) (domain.ParticipantRecord, error)
+	CreateLedgerAdjustment(context.Context, service.LedgerAdjustmentInput) (service.LedgerAdjustmentResult, error)
 }
 
 type Handler struct {
@@ -77,7 +78,30 @@ func (h *Handler) ListAdminParticipants(w http.ResponseWriter, r *http.Request) 
 }
 
 func (h *Handler) CreateAdminLedgerAdjustment(w http.ResponseWriter, r *http.Request) {
-	response.WriteNotImplemented(w, "participants.CreateAdminLedgerAdjustment")
+	tenantID, ok := h.adminTenantID(w, r)
+	if !ok {
+		return
+	}
+	var input struct {
+		Amount *int64  `json:"amount"`
+		Note   *string `json:"note"`
+	}
+	if !decodeParticipantJSON(w, r, &input, "amount and note") {
+		return
+	}
+	if input.Amount == nil || input.Note == nil {
+		h.writeAPIError(w, http.StatusBadRequest, "INVALID_REQUEST", "amount and note are required")
+		return
+	}
+	result, err := h.service.CreateLedgerAdjustment(r.Context(), service.LedgerAdjustmentInput{
+		TenantID: tenantID, SessionID: chi.URLParam(r, "sessionID"),
+		ParticipantID: chi.URLParam(r, "participantID"), Amount: *input.Amount, Note: *input.Note,
+	})
+	if err != nil {
+		h.writeMutationError(w, err)
+		return
+	}
+	response.WriteJSON(w, http.StatusCreated, result)
 }
 
 func (h *Handler) CreateAdminParticipant(w http.ResponseWriter, r *http.Request) {
@@ -88,7 +112,7 @@ func (h *Handler) CreateAdminParticipant(w http.ResponseWriter, r *http.Request)
 	var input struct {
 		DisplayName string `json:"displayName"`
 	}
-	if !decodeParticipantJSON(w, r, &input) {
+	if !decodeParticipantJSON(w, r, &input, "displayName") {
 		return
 	}
 	result, err := h.service.CreateAdminParticipant(r.Context(), tenantID, chi.URLParam(r, "sessionID"), input.DisplayName)
@@ -107,7 +131,7 @@ func (h *Handler) RenameAdminParticipant(w http.ResponseWriter, r *http.Request)
 	var input struct {
 		DisplayName string `json:"displayName"`
 	}
-	if !decodeParticipantJSON(w, r, &input) {
+	if !decodeParticipantJSON(w, r, &input, "displayName") {
 		return
 	}
 	result, err := h.service.RenameAdminParticipant(r.Context(), tenantID,
@@ -155,7 +179,7 @@ func (h *Handler) adminTenantID(w http.ResponseWriter, r *http.Request) (string,
 	return tenant.ID, true
 }
 
-func decodeParticipantJSON(w http.ResponseWriter, r *http.Request, target any) bool {
+func decodeParticipantJSON(w http.ResponseWriter, r *http.Request, target any, fields string) bool {
 	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || mediaType != "application/json" {
 		response.WriteJSON(w, http.StatusUnsupportedMediaType, response.APIError{Error: response.APIErrorBody{
@@ -168,7 +192,7 @@ func decodeParticipantJSON(w http.ResponseWriter, r *http.Request, target any) b
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(target); err != nil {
 		response.WriteJSON(w, http.StatusBadRequest, response.APIError{Error: response.APIErrorBody{
-			Code: "INVALID_REQUEST", Message: "Expected a JSON object with displayName",
+			Code: "INVALID_REQUEST", Message: "Expected a JSON object with " + fields,
 		}})
 		return false
 	}
@@ -189,6 +213,10 @@ func (h *Handler) writeMutationError(w http.ResponseWriter, err error) {
 		h.writeAPIError(w, http.StatusNotFound, "NOT_FOUND", "Participant or session not found")
 	case errors.Is(err, service.ErrConflict):
 		h.writeAPIError(w, http.StatusConflict, "CONFLICT", err.Error())
+	case errors.Is(err, service.ErrInsufficientBalance):
+		h.writeAPIError(w, http.StatusUnprocessableEntity, "INSUFFICIENT_BALANCE", "Adjustment would make the balance negative")
+	case errors.Is(err, service.ErrRuleViolation):
+		h.writeAPIError(w, http.StatusUnprocessableEntity, "RULE_VIOLATION", err.Error())
 	default:
 		h.logger.Error("admin participant mutation failed", "error", err)
 		h.writeAPIError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Unable to manage participant")

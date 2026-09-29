@@ -137,6 +137,14 @@ func (r *participantRepositoryStub) GetParticipantBalance(_ context.Context, ten
 	}
 	return r.balance, nil
 }
+func (r *participantRepositoryStub) AdjustParticipantCurrency(_ context.Context, in store.LedgerAdjustmentInput) (store.LedgerAdjustment, error) {
+	if in.TenantID != r.session.TenantID || in.SessionID != r.session.ID || in.ParticipantID != r.person.ID {
+		return store.LedgerAdjustment{}, store.ErrNotFound
+	}
+	r.balance += int64(in.Amount)
+	return store.LedgerAdjustment{ID: "adjustment-1", Amount: in.Amount,
+		Reason: domain.LedgerReasonAdminAdjustment, Note: in.Note, Balance: r.balance}, nil
+}
 func (r *participantRepositoryStub) CountActiveParticipantOrders(_ context.Context, tenantID, sessionID, participantID string) (int64, error) {
 	if tenantID != r.session.TenantID || sessionID != r.session.ID || participantID != r.person.ID {
 		return 0, store.ErrNotFound
