@@ -70,13 +70,13 @@ function AdminChallengesScreen({ sessionId }: { sessionId: string }) {
     onSuccess: async (result, challenge) => {
       await queryClient.invalidateQueries({ queryKey })
       if (editingID === challenge.id) resetForm()
-      setSuccess(result ? 'Completed challenge kept as inactive.' : 'Challenge deleted.')
+      setSuccess(result ? 'Challenge removed from setup; history retained.' : 'Challenge deleted.')
     },
   })
   const busy = save.isPending || deactivate.isPending || remove.isPending
 
   function confirmDelete(challenge: Challenge) {
-    if (!window.confirm(`Delete ${challenge.title}? Challenges with completion history will be kept as inactive.`)) return
+    if (!window.confirm(`Delete ${challenge.title}? Challenges with completion history will be kept as inactive for history and removed from setup.`)) return
     setSuccess('')
     remove.reset()
     remove.mutate(challenge)
@@ -123,7 +123,7 @@ function AdminChallengesScreen({ sessionId }: { sessionId: string }) {
       {deactivate.isError && <Notice>{errorMessage(deactivate.error)}</Notice>}
       {remove.isError && <Notice>{errorMessage(remove.error)}</Notice>}
     </section>
-    <section className="form-card" id="challenge-form" aria-labelledby="challenge-form-title"><p className="eyebrow">{editingID ? 'Update a challenge' : 'Add a challenge'}</p><h2 id="challenge-form-title">{editingID ? 'Edit challenge' : 'New challenge'}</h2><p className="subtle-copy">Guests can complete active challenges while the session is open. Deleting a completed challenge keeps it inactive so its history stays available.</p>
+    <section className="form-card" id="challenge-form" aria-labelledby="challenge-form-title"><p className="eyebrow">{editingID ? 'Update a challenge' : 'Add a challenge'}</p><h2 id="challenge-form-title">{editingID ? 'Edit challenge' : 'New challenge'}</h2><p className="subtle-copy">Guests can complete active challenges while the session is open. Deleting a completed challenge removes it from setup and keeps its history available.</p>
       <form className="admin-form" onSubmit={submit} noValidate>
         <label className="field"><span>Title <b>*</b></span><input id="challenge-title" value={fields.title} onChange={(e) => setFields({ ...fields, title: e.target.value })} /></label>
         <label className="field"><span>Description</span><textarea rows={3} value={fields.description} onChange={(e) => setFields({ ...fields, description: e.target.value })} /></label>

@@ -143,6 +143,11 @@ func TestMilestoneSixWithPostgres(t *testing.T) {
 	expect(request("POST", ledgerPath, `{"amount":5,"note":"Bonus for helping"}`, adminCookie), 201)
 	expect(request("DELETE", adminPath+"/challenges/"+challenge.ID, "", adminCookie), 200)
 	expect(request("DELETE", adminPath+"/menu/"+item.ID, "", adminCookie), 200)
+	var adminChallenges []domain.Challenge
+	decode(expect(request("GET", adminPath+"/challenges", "", adminCookie), 200), &adminChallenges)
+	if len(adminChallenges) != 0 {
+		t.Fatalf("deleted challenge remains in admin setup=%+v", adminChallenges)
+	}
 	if w := expect(request("GET", guestPath+"/challenges", "", guestCookie), 200); strings.Contains(w.Body.String(), `"title":"Meet a guest"`) {
 		t.Fatalf("inactive challenge remains visible: %s", w.Body)
 	}

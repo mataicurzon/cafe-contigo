@@ -204,9 +204,11 @@ Admins can delete challenges and menu items from their session setup pages.
 `DELETE /api/admin/sessions/{sessionID}/challenges/{challengeID}` and the
 corresponding `/menu/{menuItemID}` route return `204` when an unused resource is
 removed. If a completion or order references it, deletion returns `200` with
-the retained challenge marked inactive or menu item marked unavailable. These
-records remain visible in admin setup, while guests cannot complete or order
-them. The delete confirmation explains this outcome.
+the retained challenge marked inactive or menu item marked unavailable. A
+deleted challenge disappears from admin setup; its record remains available to
+completion history. Retained menu items remain visible in admin setup. Guests
+cannot complete or order deleted resources. The delete confirmation explains
+this outcome.
 
 Guests can view their past completions, including those for inactive
 challenges, through **View past completions** on the Challenges page or
@@ -259,7 +261,7 @@ make verify-milestone-6
 
 The command starts a fresh disposable Postgres database, applies every
 migration, and runs all Go tests, frontend lint, build, and UI tests. It also
-checks Compose startup upgrades a version 1 database, then upgrades a seeded
+checks Compose startup upgrades a version 1 database through migration 7, then upgrades a seeded
 version 5 database while preserving an existing participant and their noted
 ledger entry. The scripts remove only their own disposable containers and
 volumes. `TestMilestoneSixWithPostgres` checks session setup, guest earning and
@@ -286,7 +288,7 @@ make verify-milestone-5
 
 This starts disposable Postgres, applies all migrations, runs the backend suite,
 then runs frontend lint, build, and UI tests. It also builds the Compose app and
-checks that startup upgrades a version 1 database through migration 6, including
+checks that startup upgrades a version 1 database through migration 7, including
 the order transition timestamps. The command removes only its disposable
 containers. `TestMilestoneFiveWithPostgres` follows admin login, session/menu/
 challenge setup, guest checkout, queue pickup, every legal status transition,

@@ -183,9 +183,20 @@ func TestAdminChallengeAPIWithPostgres(t *testing.T) {
 	}
 	w = request("DELETE", path+"/"+first.ID, "", cookieA)
 	expect(w, 200)
-	if decodeChallenge(w).IsActive || len(decodeList(request("GET", path, "", cookieA))) != 1 {
-		t.Fatal("challenge with completion was not retained inactive")
+	if decodeChallenge(w).IsActive || len(decodeList(request("GET", path, "", cookieA))) != 0 {
+		t.Fatal("deleted challenge remained in admin setup")
 	}
+	var retained bool
+	if err := pool.QueryRow(ctx, `SELECT deleted_at IS NOT NULL AND NOT is_active FROM challenges WHERE id = $1`, first.ID).Scan(&retained); err != nil || !retained {
+		t.Fatalf("challenge completion history lost or deletion unmarked: retained=%v err=%v", retained, err)
+	}
+	expect(request("PATCH", path+"/"+first.ID, `{"isActive":true}`, cookieA), 404)
 	expect(request("PATCH", path+"/"+first.ID, `{"isActive":true}`, cookieB), 404)
 	expect(request("DELETE", "/api/admin/sessions/"+sessionB+"/challenges/"+first.ID, "", cookieB), 404)
+	w = request("POST", path, `{"title":"Paused","rewardAmount":1,"evidenceType":"NONE","repeatPolicy":"REPEATABLE","isActive":false}`, cookieA)
+	expect(w, 201)
+	paused := decodeChallenge(w)
+	if paused.IsActive || len(decodeList(request("GET", path, "", cookieA))) != 1 {
+		t.Fatal("deactivated challenge should stay in admin setup")
+	}
 }

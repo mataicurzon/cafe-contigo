@@ -721,7 +721,8 @@ Transitions an open session to `CLOSED`.
 
 `GET /api/admin/sessions/{sessionID}/challenges`
 
-Lists all challenges for a session, including inactive ones.
+Lists challenges for a session, including deactivated ones. Deleted challenges
+are omitted even when their records are retained for completion history.
 
 **Auth**: admin cookie.
 
@@ -769,7 +770,9 @@ Updates challenge fields.
 
 `DELETE /api/admin/sessions/{sessionID}/challenges/{challengeID}`
 
-Hard deletes only if no completions exist; otherwise marks inactive.
+Hard deletes only if no completions exist; otherwise marks inactive and records
+deletion. Retained deleted challenges are omitted from the admin and guest setup
+lists, while existing completion history remains readable.
 
 **Auth**: admin cookie.
 

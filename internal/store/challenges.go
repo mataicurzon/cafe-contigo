@@ -147,7 +147,7 @@ func (s *Store) DeleteChallenge(ctx context.Context, tenantID, sessionID, challe
 	if deleted > 0 {
 		return nil, nil
 	}
-	row, err := s.Queries.DeactivateChallenge(ctx, database.DeactivateChallengeParams{TenantID: tenant, SessionID: session, ID: id})
+	row, err := s.Queries.MarkChallengeDeleted(ctx, database.MarkChallengeDeletedParams{TenantID: tenant, SessionID: session, ID: id})
 	if err != nil {
 		return nil, challengeStoreError(err)
 	}

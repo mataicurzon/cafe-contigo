@@ -19,7 +19,6 @@ type Querier interface {
 	CreateMenuItem(ctx context.Context, arg CreateMenuItemParams) (MenuItem, error)
 	CreateParticipant(ctx context.Context, arg CreateParticipantParams) (Participant, error)
 	CreateSession(ctx context.Context, arg CreateSessionParams) (Session, error)
-	DeactivateChallenge(ctx context.Context, arg DeactivateChallengeParams) (Challenge, error)
 	DeactivateMenuItem(ctx context.Context, arg DeactivateMenuItemParams) (MenuItem, error)
 	DeleteAdminSession(ctx context.Context, tokenHash string) error
 	DeleteUnusedChallenge(ctx context.Context, arg DeleteUnusedChallengeParams) (int64, error)
@@ -58,6 +57,7 @@ type Querier interface {
 	ListSessions(ctx context.Context, tenantID pgtype.UUID) ([]Session, error)
 	LockAvailableMenuItemForOrder(ctx context.Context, arg LockAvailableMenuItemForOrderParams) (MenuItem, error)
 	LockChallengeForCompletion(ctx context.Context, arg LockChallengeForCompletionParams) (LockChallengeForCompletionRow, error)
+	MarkChallengeDeleted(ctx context.Context, arg MarkChallengeDeletedParams) (Challenge, error)
 	NextOrderQueuePosition(ctx context.Context, arg NextOrderQueuePositionParams) (int32, error)
 	Ping(ctx context.Context) (int32, error)
 	RenameParticipant(ctx context.Context, arg RenameParticipantParams) (Participant, error)

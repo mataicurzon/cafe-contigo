@@ -156,14 +156,14 @@ describe('admin challenges', () => {
     expect(screen.getByText('No challenges yet.')).toBeInTheDocument()
   })
 
-  it('keeps a completed challenge inactive and visible after Delete', async () => {
+  it('hides a completed challenge after Delete while preserving the inactive record', async () => {
     const user = userEvent.setup()
     let list = [challenge]
     reply = (requestPath, method) => {
       if (requestPath === path && method === 'GET') return { body: list }
       if (requestPath === `${path}/${challenge.id}` && method === 'DELETE') {
-        list = [{ ...challenge, isActive: false }]
-        return { body: list[0] }
+        list = []
+        return { body: { ...challenge, isActive: false } }
       }
       return { status: 404 }
     }
@@ -171,9 +171,10 @@ describe('admin challenges', () => {
     page(`/admin/sessions/${draft.id}/challenges`)
     await screen.findByRole('heading', { name: 'Say hello' })
     await user.click(screen.getByRole('button', { name: 'Delete' }))
-    expect(await screen.findByText('Completed challenge kept as inactive.')).toBeInTheDocument()
-    expect(within(screen.getByRole('article')).getByText('Inactive')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Deactivate' })).not.toBeInTheDocument()
+    expect(await screen.findByText('Challenge removed from setup; history retained.')).toBeInTheDocument()
+    expect(requests.filter((request) => request.path === path && request.method === 'GET')).toHaveLength(2)
+    expect(screen.queryByRole('heading', { name: 'Say hello' })).not.toBeInTheDocument()
+    expect(screen.getByText('No challenges yet.')).toBeInTheDocument()
   })
 
   it('creates, edits, and deactivates a challenge without deleting history', async () => {
