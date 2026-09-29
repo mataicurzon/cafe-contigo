@@ -968,6 +968,32 @@ A debit that would make the balance negative is rejected without writing a ledge
 }
 ```
 
+### ListAdminParticipantLedger
+
+`GET /api/admin/sessions/{sessionID}/participants/{participantID}/ledger-adjustments`
+
+Returns all ledger entries for one participant in newest-first order, including
+challenge rewards, order spends, refunds, and signed admin adjustments. The
+`note` is the saved admin reason for an adjustment and is empty for other entry
+types. History remains readable when the participant is inactive or the session
+is closed.
+
+**Auth**: admin cookie. A participant in another tenant or session returns `404`.
+
+**Response**
+
+```json
+[
+  {
+    "id": "00000000-0000-0000-0000-000000000050",
+    "amount": -2,
+    "reason": "ADMIN_ADJUSTMENT",
+    "note": "corrected duplicate reward",
+    "createdAt": "2026-08-18T02:30:00Z"
+  }
+]
+```
+
 ---
 
 ## Admin/barista order API

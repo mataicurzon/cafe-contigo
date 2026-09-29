@@ -172,6 +172,23 @@ func TestAdminLedgerAdjustmentsWithPostgres(t *testing.T) {
 	if err := json.Unmarshal(closed.Body.Bytes(), &result); err != nil || result.Balance != 4 {
 		t.Fatalf("closed-session adjustment = %s, %v", closed.Body, err)
 	}
+	history := request("GET", adjustmentPath, "", adminA)
+	expect(history, 200)
+	var entries []struct {
+		Amount int32  `json:"amount"`
+		Reason string `json:"reason"`
+		Note   string `json:"note"`
+	}
+	if err := json.Unmarshal(history.Body.Bytes(), &entries); err != nil || len(entries) != 3 ||
+		entries[0].Amount != -2 || entries[0].Note != "after close" ||
+		entries[1].Amount != -4 || entries[1].Note != "correction" ||
+		entries[2].Amount != 10 || entries[2].Note != "initial balance" ||
+		entries[0].Reason != "ADMIN_ADJUSTMENT" {
+		t.Fatalf("closed ledger history = %s, %v", history.Body, err)
+	}
+	expect(request("GET", adjustmentPath, "", nil), 401)
+	expect(request("GET", adjustmentPath, "", adminB), 404)
+	expect(request("GET", path(otherSessionID, person), "", adminA), 404)
 	if _, err := pool.Exec(ctx, `UPDATE sessions SET state = 'OPEN' WHERE id = $1`, sessionIDs[0]); err != nil {
 		t.Fatal(err)
 	}

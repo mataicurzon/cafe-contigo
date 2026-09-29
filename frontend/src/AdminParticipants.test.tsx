@@ -168,6 +168,23 @@ it('keeps corrections available when closed and hides mutation controls in draft
   expect(screen.queryByLabelText('Name for Alex Closed')).not.toBeInTheDocument()
 })
 
+it('shows note-backed ledger history after a session closes', async () => {
+  const user = userEvent.setup()
+  reply = (path) => path === sessionPath ? { body: { ...session, state: 'CLOSED' } }
+    : path === listPath ? { body: [person] }
+      : path === `${personPath}/ledger-adjustments` ? { body: [
+        { id: 'entry-2', amount: -3, reason: 'ADMIN_ADJUSTMENT', note: 'Corrected duplicate reward', createdAt: '2026-09-25T03:00:00Z' },
+        { id: 'entry-1', amount: 10, reason: 'CHALLENGE_REWARD', note: '', createdAt: '2026-09-25T02:00:00Z' },
+      ] } : { status: 404 }
+  page()
+  const card = (await screen.findByRole('heading', { name: 'Alex Doe' })).closest('article')!
+  await user.click(within(card).getByRole('button', { name: 'View ledger' }))
+  expect(await within(card).findByText('Corrected duplicate reward')).toBeInTheDocument()
+  expect(within(card).getByText('-3')).toBeInTheDocument()
+  expect(within(card).getByText('+10')).toBeInTheDocument()
+  expect(requests.filter((request) => request.path === `${personPath}/ledger-adjustments` && request.method === 'GET')).toHaveLength(1)
+})
+
 it('does not submit a pending participant creation twice', async () => {
   const user = userEvent.setup()
   let finish!: (result: Reply) => void

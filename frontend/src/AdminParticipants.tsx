@@ -103,6 +103,13 @@ function ParticipantCard({ sessionId, participant, canManage, onChanged }: {
   const [note, setNote] = useState('')
   const [validation, setValidation] = useState('')
   const [success, setSuccess] = useState('')
+  const [showLedger, setShowLedger] = useState(false)
+  const queryClient = useQueryClient()
+  const ledger = useQuery({
+    queryKey: ['admin', 'ledger', sessionId, participant.id],
+    queryFn: () => api.listAdminParticipantLedger(sessionId, participant.id),
+    enabled: showLedger,
+  })
 
   const rename = useMutation({
     mutationFn: (displayName: string) => api.renameAdminParticipant(sessionId, participant.id, displayName),
@@ -123,6 +130,7 @@ function ParticipantCard({ sessionId, participant, canManage, onChanged }: {
     mutationFn: ({ value, reason }: { value: number; reason: string }) => api.createAdminLedgerAdjustment(sessionId, participant.id, value, reason),
     onSuccess: async () => {
       await onChanged()
+      await queryClient.invalidateQueries({ queryKey: ['admin', 'ledger', sessionId, participant.id] })
       setAmount('')
       setNote('')
       setAction(null)
@@ -192,6 +200,11 @@ function ParticipantCard({ sessionId, participant, canManage, onChanged }: {
     <div className="participant-card-heading"><h3 id={`participant-${participant.id}`}>{participant.displayName}</h3><span className={`state-badge state-badge--${participant.isActive ? 'open' : 'closed'}`}>{participant.isActive ? 'Active' : 'Inactive'}</span></div>
     <dl><div><dt>Balance</dt><dd>{participant.balance}</dd></div><div><dt>Orders</dt><dd>{participant.orderCount}</dd></div><div><dt>Challenges completed</dt><dd>{participant.challengeCompletionCount}</dd></div><div><dt>Joined</dt><dd>{displayDate(participant.joinedAt)}</dd></div><div><dt>Last seen</dt><dd>{displayDate(participant.lastSeenAt)}</dd></div></dl>
     {canManage && <div className="participant-card-actions"><Button size="sm" variant="secondary" onPress={() => open('rename')} isDisabled={busy}>Edit name</Button><Button size="sm" variant="secondary" onPress={() => open('adjust')} isDisabled={busy}>Adjust balance</Button><Button size="sm" variant="tertiary" onPress={changeStatus} isDisabled={busy}>{status.isPending ? 'Updating…' : participant.isActive ? 'Deactivate' : 'Reactivate'}</Button></div>}
+    <div className="participant-card-actions"><Button size="sm" variant="tertiary" onPress={() => setShowLedger(!showLedger)}>{showLedger ? 'Hide ledger' : 'View ledger'}</Button></div>
+    {showLedger && <section className="participant-ledger" aria-label={`Ledger for ${participant.displayName}`}>
+      <h4>Ledger history</h4>
+      {ledger.isPending ? <p>Loading ledger…</p> : ledger.isError ? <LoadError error={ledger.error} retry={() => void ledger.refetch()} /> : ledger.data.length === 0 ? <p>No ledger entries yet.</p> : <ol>{ledger.data.map((entry) => <li key={entry.id}><span>{entry.reason.replaceAll('_', ' ').toLowerCase()}</span><strong>{entry.amount > 0 ? '+' : ''}{entry.amount}</strong><time dateTime={entry.createdAt}>{displayDate(entry.createdAt)}</time>{entry.note && <p>{entry.note}</p>}</li>)}</ol>}
+    </section>}
     {canManage && action === 'rename' && <form className="participant-action-form" onSubmit={submitRename} noValidate><h4>Edit name</h4><label className="field"><span>Name for {participant.displayName}</span><input value={name} onChange={(event) => setName(event.target.value)} maxLength={160} /></label>{validation && <Notice>{validation}</Notice>}{rename.isError && <Notice>{errorMessage(rename.error)}</Notice>}<div className="participant-card-actions"><Button size="sm" variant="primary" type="submit" isDisabled={busy}>{rename.isPending ? 'Saving…' : 'Save name'}</Button><Button size="sm" variant="tertiary" onPress={() => setAction(null)} isDisabled={busy}>Cancel</Button></div></form>}
     {canManage && action === 'adjust' && <form className="participant-action-form" onSubmit={submitAdjustment} noValidate><h4>Adjust balance</h4><div className="participant-adjust-fields"><label className="field"><span>Amount for {participant.displayName}</span><input inputMode="numeric" value={amount} onChange={(event) => setAmount(event.target.value)} placeholder="+5 or -5" /></label><label className="field"><span>Reason note <b>*</b></span><textarea rows={2} value={note} onChange={(event) => setNote(event.target.value)} /></label></div><p className="participant-balance-preview" aria-live="polite">Current balance: <strong>{participant.balance}</strong>{canPreview && <> → Resulting balance: <strong>{nextBalance}</strong></>}</p>{validation && <Notice>{validation}</Notice>}{adjust.isError && <Notice>{errorMessage(adjust.error)}</Notice>}<div className="participant-card-actions"><Button size="sm" variant="primary" type="submit" isDisabled={busy}>{adjust.isPending ? 'Applying…' : 'Apply adjustment'}</Button><Button size="sm" variant="tertiary" onPress={() => setAction(null)} isDisabled={busy}>Cancel</Button></div></form>}
     {status.isError && <Notice>{errorMessage(status.error)}</Notice>}

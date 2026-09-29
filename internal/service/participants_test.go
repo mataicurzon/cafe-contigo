@@ -57,6 +57,15 @@ func (r *participantRepositoryStub) GetParticipantByName(_ context.Context, tena
 	}
 	return store.Participant{}, store.ErrNotFound
 }
+func (r *participantRepositoryStub) GetParticipantByID(_ context.Context, tenantID, sessionID, id string) (store.Participant, error) {
+	if tenantID == r.session.TenantID && sessionID == r.session.ID && id == r.person.ID {
+		return r.person, nil
+	}
+	return store.Participant{}, store.ErrNotFound
+}
+func (r *participantRepositoryStub) ListParticipantLedgerEntries(context.Context, string, string, string) ([]store.LedgerHistoryEntry, error) {
+	return []store.LedgerHistoryEntry{}, nil
+}
 func (r *participantRepositoryStub) CreateParticipant(_ context.Context, tenantID, sessionID string, in store.CreateParticipantInput) (store.Participant, error) {
 	r.creates++
 	r.hash = in.TokenHash

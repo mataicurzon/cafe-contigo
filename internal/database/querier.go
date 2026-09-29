@@ -52,6 +52,7 @@ type Querier interface {
 	ListOrderItemsForOrders(ctx context.Context, arg ListOrderItemsForOrdersParams) ([]OrderItem, error)
 	ListParticipantChallenges(ctx context.Context, arg ListParticipantChallengesParams) ([]ListParticipantChallengesRow, error)
 	ListParticipantCompletionHistory(ctx context.Context, arg ListParticipantCompletionHistoryParams) ([]ListParticipantCompletionHistoryRow, error)
+	ListParticipantLedgerEntries(ctx context.Context, arg ListParticipantLedgerEntriesParams) ([]ListParticipantLedgerEntriesRow, error)
 	ListParticipantOrders(ctx context.Context, arg ListParticipantOrdersParams) ([]Order, error)
 	ListSessionOrders(ctx context.Context, arg ListSessionOrdersParams) ([]ListSessionOrdersRow, error)
 	ListSessions(ctx context.Context, tenantID pgtype.UUID) ([]Session, error)

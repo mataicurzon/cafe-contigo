@@ -35,6 +35,39 @@ type LedgerAdjustment struct {
 	Balance   int64
 }
 
+type LedgerHistoryEntry struct {
+	ID        string
+	Amount    int32
+	Reason    domain.LedgerReason
+	Note      string
+	CreatedAt time.Time
+}
+
+func (s *Store) ListParticipantLedgerEntries(ctx context.Context, tenantID, sessionID, participantID string) ([]LedgerHistoryEntry, error) {
+	tenant, session, err := sessionIDs(tenantID, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	participant, err := sessionUUID(participantID)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.Queries.ListParticipantLedgerEntries(ctx, database.ListParticipantLedgerEntriesParams{
+		TenantID: tenant, SessionID: session, ParticipantID: participant,
+	})
+	if err != nil {
+		return nil, err
+	}
+	entries := make([]LedgerHistoryEntry, 0, len(rows))
+	for _, row := range rows {
+		entries = append(entries, LedgerHistoryEntry{
+			ID: row.ID.String(), Amount: row.Amount, Reason: domain.LedgerReason(row.Reason),
+			Note: row.AdminNote, CreatedAt: row.CreatedAt.Time.UTC(),
+		})
+	}
+	return entries, nil
+}
+
 // AdjustParticipantCurrency shares the participant row lock used by order
 // spending and challenge rewards. The balance check, ledger insert, and
 // returned balance all happen before the same transaction commits.
