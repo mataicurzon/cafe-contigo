@@ -126,6 +126,12 @@ func TestParticipantChallengeListWithPostgres(t *testing.T) {
 		VALUES ($1, $2, $3, $4)`, tenantA, sessionA, first, personA); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := pool.Exec(ctx, `INSERT INTO currency_ledger_entries
+		(tenant_id, session_id, participant_id, amount, reason, challenge_completion_id)
+		SELECT $1, $2, $3, 5, 'CHALLENGE_REWARD', id FROM challenge_completions
+		WHERE challenge_id = $4 AND participant_id = $3`, tenantA, sessionA, personA, first); err != nil {
+		t.Fatal(err)
+	}
 	read := func(cookie *http.Cookie) []domain.ParticipantChallenge {
 		t.Helper()
 		w := request("GET", path, "", cookie)
@@ -150,6 +156,25 @@ func TestParticipantChallengeListWithPostgres(t *testing.T) {
 	}
 	if closed := read(cookieA); len(closed) != 2 || !closed[0].Completed {
 		t.Fatalf("closed-session read = %+v", closed)
+	}
+	retained, err := repo.DeleteChallenge(ctx, tenantA, sessionA, first)
+	if err != nil || retained == nil || retained.IsActive {
+		t.Fatalf("completed challenge deletion = %+v, %v", retained, err)
+	}
+	if inactive := read(cookieA); len(inactive) != 1 || inactive[0].Title != "Second" {
+		t.Fatalf("inactive challenge remained actionable = %+v", inactive)
+	}
+	historyPath := "/api/sessions/" + sessionA + "/challenges/completions/mine"
+	history := request("GET", historyPath, "", cookieA)
+	if history.Code != 200 || !strings.Contains(history.Body.String(), `"challengeTitle":"First"`) ||
+		!strings.Contains(history.Body.String(), `"earnedAmount":5`) || !strings.Contains(history.Body.String(), `"completedAt":`) {
+		t.Fatalf("closed completion history status=%d body=%s", history.Code, history.Body)
+	}
+	if other := request("GET", historyPath, "", cookieC); other.Code != 200 || strings.TrimSpace(other.Body.String()) != "[]" {
+		t.Fatalf("other participant history status=%d body=%s", other.Code, other.Body)
+	}
+	if foreign := request("GET", historyPath, "", cookieB); foreign.Code != 401 {
+		t.Fatalf("foreign participant history status=%d body=%s", foreign.Code, foreign.Body)
 	}
 	forged := &http.Cookie{Name: public.ParticipantCookieName(sessionA), Value: cookieB.Value}
 	if w := request("GET", path, "", forged); w.Code != 401 {

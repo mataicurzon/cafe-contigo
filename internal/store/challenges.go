@@ -53,6 +53,32 @@ func (s *Store) ListParticipantChallenges(ctx context.Context, tenantID, session
 	return result, nil
 }
 
+func (s *Store) ListParticipantCompletionHistory(ctx context.Context, tenantID, sessionID, participantID string) ([]domain.ChallengeCompletionHistory, error) {
+	tenant, session, err := sessionIDs(tenantID, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	participant, err := sessionUUID(participantID)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.Queries.ListParticipantCompletionHistory(ctx, database.ListParticipantCompletionHistoryParams{
+		TenantID: tenant, SessionID: session, ParticipantID: participant,
+	})
+	if err != nil {
+		return nil, err
+	}
+	result := make([]domain.ChallengeCompletionHistory, 0, len(rows))
+	for _, row := range rows {
+		result = append(result, domain.ChallengeCompletionHistory{
+			ID: row.ID.String(), ChallengeID: row.ChallengeID.String(),
+			ChallengeTitle: row.ChallengeTitle, CompletedAt: row.CompletedAt.Time.UTC(),
+			EarnedAmount: row.EarnedAmount,
+		})
+	}
+	return result, nil
+}
+
 func (s *Store) CreateChallenge(ctx context.Context, tenantID, sessionID string, challenge domain.Challenge) (domain.Challenge, error) {
 	tenant, session, err := sessionIDs(tenantID, sessionID)
 	if err != nil {

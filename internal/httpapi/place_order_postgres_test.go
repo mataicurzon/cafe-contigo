@@ -388,4 +388,40 @@ func TestPlaceOrderWithPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 	expect(request("POST", path, body(water, 1, `{}`), cookie), 201)
+	deleteRaceItem := item(sessionID, "Delete race", 0, true, `{}`)
+	start = make(chan struct{})
+	ordered = make(chan *httptest.ResponseRecorder, 1)
+	type deletion struct {
+		retained bool
+		err      error
+	}
+	deleted := make(chan deletion, 1)
+	go func() {
+		<-start
+		ordered <- request("POST", path, body(deleteRaceItem, 1, `{}`), cookie)
+	}()
+	go func() {
+		<-start
+		resource, deleteErr := repo.DeleteMenuItem(ctx, tenantID, sessionID, deleteRaceItem)
+		deleted <- deletion{retained: resource != nil && !resource.IsAvailable, err: deleteErr}
+	}()
+	close(start)
+	placed := <-ordered
+	deletionResult := <-deleted
+	if deletionResult.err != nil {
+		t.Fatalf("concurrent menu delete leaked error: %v", deletionResult.err)
+	}
+	if placed.Code != 201 && placed.Code != 404 {
+		t.Fatalf("order/delete race status=%d body=%s", placed.Code, placed.Body)
+	}
+	if deletionResult.retained != (placed.Code == 201) {
+		t.Fatalf("order/delete race retained=%t order status=%d", deletionResult.retained, placed.Code)
+	}
+	if placed.Code == 201 {
+		history := request("GET", path+"/mine", "", cookie)
+		if history.Code != 200 || !strings.Contains(history.Body.String(), `"menuItemName":"Delete race"`) {
+			t.Fatalf("order/delete race history status=%d body=%s", history.Code, history.Body)
+		}
+		expect(request("POST", path, body(deleteRaceItem, 1, `{}`), cookie), 422)
+	}
 }

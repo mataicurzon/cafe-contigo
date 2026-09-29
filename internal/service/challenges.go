@@ -15,6 +15,7 @@ import (
 type ChallengeRepository interface {
 	GetSession(context.Context, string, string) (domain.Session, error)
 	ListParticipantChallenges(context.Context, string, string, string) ([]domain.ParticipantChallenge, error)
+	ListParticipantCompletionHistory(context.Context, string, string, string) ([]domain.ChallengeCompletionHistory, error)
 	ListAdminChallenges(context.Context, string, string) ([]domain.Challenge, error)
 	CreateChallenge(context.Context, string, string, domain.Challenge) (domain.Challenge, error)
 	GetChallenge(context.Context, string, string, string) (domain.Challenge, error)
@@ -188,6 +189,14 @@ func (s *ChallengeService) ListChallenges(ctx context.Context, identity Authenti
 	result, err := s.repository.ListParticipantChallenges(ctx, identity.TenantID, identity.SessionID, identity.ParticipantID)
 	if result == nil {
 		result = []domain.ParticipantChallenge{}
+	}
+	return result, err
+}
+
+func (s *ChallengeService) ListCompletionHistory(ctx context.Context, identity AuthenticatedParticipant) ([]domain.ChallengeCompletionHistory, error) {
+	result, err := s.repository.ListParticipantCompletionHistory(ctx, identity.TenantID, identity.SessionID, identity.ParticipantID)
+	if result == nil {
+		result = []domain.ChallengeCompletionHistory{}
 	}
 	return result, err
 }

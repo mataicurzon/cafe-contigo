@@ -405,6 +405,21 @@ Validate session/challenge/repeat policy, store asset metadata if any, insert co
 
 A challenge with `rewardAmount: 0` still records a completion. It inserts no ledger entry, returns `ledgerEntry: null`, and leaves the balance unchanged because ledger amounts cannot be zero.
 
+### ListParticipantCompletionHistory
+
+`GET /api/sessions/{sessionID}/challenges/completions/mine`
+
+Returns the authenticated participant's accepted completions, newest first,
+including completions of challenges later marked inactive. Each record has an
+`id`, `challengeID`, current `challengeTitle`, `completedAt`, and `earnedAmount`
+from its reward ledger entry (zero when no reward was awarded). The read is
+available after the session closes and never makes an inactive challenge
+available for another completion.
+
+**Auth**: participant token for the requested session.
+
+**Response**: `200` with an array, or `[]` when there is no history.
+
 ### ListSessionMenu
 
 `GET /api/sessions/{sessionID}/menu`

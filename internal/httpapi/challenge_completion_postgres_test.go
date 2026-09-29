@@ -227,4 +227,46 @@ func TestChallengeCompletionWithPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 	expect(request("POST", path(repeat), `{}`, cookie), 201)
+	deleteRace := challenge("Delete race", "NONE", "REPEATABLE", 4, true, sessionID)
+	start = make(chan struct{})
+	completed = make(chan *httptest.ResponseRecorder, 1)
+	type deletion struct {
+		retained bool
+		err      error
+	}
+	deleted := make(chan deletion, 1)
+	go func() {
+		<-start
+		completed <- request("POST", path(deleteRace), `{}`, cookie)
+	}()
+	go func() {
+		<-start
+		resource, deleteErr := repo.DeleteChallenge(ctx, tenantID, sessionID, deleteRace)
+		deleted <- deletion{retained: resource != nil && !resource.IsActive, err: deleteErr}
+	}()
+	close(start)
+	completion := <-completed
+	deletionResult := <-deleted
+	if deletionResult.err != nil {
+		t.Fatalf("concurrent challenge delete leaked error: %v", deletionResult.err)
+	}
+	if completion.Code != 201 && completion.Code != 404 {
+		t.Fatalf("completion/delete race status=%d body=%s", completion.Code, completion.Body)
+	}
+	if deletionResult.retained != (completion.Code == 201) {
+		t.Fatalf("completion/delete race retained=%t completion status=%d", deletionResult.retained, completion.Code)
+	}
+	if completion.Code == 201 {
+		var count, rewards int
+		if err := pool.QueryRow(ctx, `SELECT count(*) FROM challenge_completions WHERE challenge_id = $1`, deleteRace).Scan(&count); err != nil {
+			t.Fatal(err)
+		}
+		if err := pool.QueryRow(ctx, `SELECT count(*) FROM currency_ledger_entries l JOIN challenge_completions c ON c.id = l.challenge_completion_id WHERE c.challenge_id = $1`, deleteRace).Scan(&rewards); err != nil {
+			t.Fatal(err)
+		}
+		if count != 1 || rewards != 1 {
+			t.Fatalf("completion/delete race history: completions=%d rewards=%d", count, rewards)
+		}
+		expect(request("POST", path(deleteRace), `{}`, cookie), 422)
+	}
 }

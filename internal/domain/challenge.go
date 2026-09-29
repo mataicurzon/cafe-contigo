@@ -51,3 +51,11 @@ type ParticipantChallenge struct {
 	RepeatPolicy RepeatPolicy `json:"repeatPolicy"`
 	Completed    bool         `json:"completed"`
 }
+
+type ChallengeCompletionHistory struct {
+	ID             string    `json:"id"`
+	ChallengeID    string    `json:"challengeID"`
+	ChallengeTitle string    `json:"challengeTitle"`
+	CompletedAt    time.Time `json:"completedAt"`
+	EarnedAmount   int32     `json:"earnedAmount"`
+}

@@ -17,6 +17,7 @@ const challenge: ParticipantChallenge = {
 const listPath = `/api/sessions/${sessionID}/challenges`
 const contextPath = `/api/sessions/${sessionID}/me`
 const completionPath = `${listPath}/${challengeID}/completions`
+const historyPath = `${listPath}/completions/mine`
 type Reply = { status?: number; body: unknown }
 let requests: Array<{ path: string; method: string; body: unknown }>
 let reply: (path: string, method: string, body: unknown) => Reply
@@ -123,6 +124,21 @@ it('shows empty, closed, missing, and API failure states', async () => {
   expect(await screen.findByRole('heading', { name: 'We couldn’t load challenges' })).toBeInTheDocument()
   expect(screen.getByText('Try later')).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
+})
+
+it('shows past completions after a completed challenge is removed from the active list', async () => {
+  const user = userEvent.setup()
+  rememberGuestSession(reference)
+  reply = (path) => path === listPath ? { body: [] } : path === historyPath ? { body: [{
+    id: 'completion-1', challengeID, challengeTitle: 'Say hello', completedAt: '2026-09-25T00:00:00Z', earnedAmount: 5,
+  }] } : { body: { session: { id: sessionID, name: 'Sunday Cafe', state: 'CLOSED' }, participant: { id: 'participant-1', displayName: 'Alex' }, balance: 5, activeOrderCount: 0 } }
+  page()
+  await screen.findByRole('heading', { name: 'No challenges yet' })
+  expect(requests.some((request) => request.path === historyPath)).toBe(false)
+  await user.click(screen.getByRole('button', { name: 'View past completions' }))
+  expect(await screen.findByText('Say hello')).toBeInTheDocument()
+  expect(screen.getByText('5 points earned')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Complete challenge' })).not.toBeInTheDocument()
 })
 
 it('turns a stale challenge page read-only when completion discovers the session closed', async () => {
