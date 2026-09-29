@@ -201,6 +201,8 @@ describe('admin challenges', () => {
 
 describe('admin participants', () => {
   const path = `/api/admin/sessions/${draft.id}/participants`
+  const sessionPath = `/api/admin/sessions/${draft.id}`
+  const openSession = { ...draft, state: 'OPEN' }
   const guest = {
     id: '33333333-3333-3333-3333-333333333333', displayName: 'Alex Doe', balance: 0,
     challengeCompletionCount: 0, orderCount: 0, isActive: true,
@@ -210,7 +212,7 @@ describe('admin participants', () => {
   it('shows zero activity, refreshes rewards, and reloads the latest summary', async () => {
     const user = userEvent.setup()
     let current = guest
-    reply = (requestPath) => requestPath === path ? { body: [current] } : { status: 404 }
+    reply = (requestPath) => requestPath === path ? { body: [current] } : requestPath === sessionPath ? { body: openSession } : { status: 404 }
     page(`/admin/sessions/${draft.id}/participants`)
     const card = await screen.findByRole('heading', { name: 'Alex Doe' })
     expect(within(card.closest('article')!).getByText('Balance').nextElementSibling).toHaveTextContent('0')
@@ -227,17 +229,17 @@ describe('admin participants', () => {
   })
 
   it('shows empty, service error, and expired admin states', async () => {
-    reply = (requestPath) => requestPath === path ? { body: [] } : { status: 404 }
+    reply = (requestPath) => requestPath === path ? { body: [] } : requestPath === sessionPath ? { body: openSession } : { status: 404 }
     page(`/admin/sessions/${draft.id}/participants`)
     expect(await screen.findByRole('heading', { name: 'No participants yet' })).toBeInTheDocument()
     cleanup()
-    reply = () => ({ status: 500, body: { error: { message: 'Service unavailable' } } })
+    reply = (requestPath) => requestPath === sessionPath ? { body: openSession } : { status: 500, body: { error: { message: 'Service unavailable' } } }
     page(`/admin/sessions/${draft.id}/participants`)
     expect(await screen.findByText('Service unavailable')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: '← Session details' })).toBeInTheDocument()
     cleanup()
-    reply = () => ({ status: 401, body: { error: { message: 'Invalid session' } } })
+    reply = (requestPath) => requestPath === sessionPath ? { body: openSession } : { status: 401, body: { error: { message: 'Invalid session' } } }
     page(`/admin/sessions/${draft.id}/participants`)
     expect(await screen.findByRole('heading', { name: 'Host sign in' })).toBeInTheDocument()
   })

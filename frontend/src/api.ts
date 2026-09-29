@@ -106,6 +106,12 @@ export type ParticipantSummary = {
   lastSeenAt: string
 }
 
+export type AdminParticipantRecord = Pick<ParticipantSummary, 'id' | 'displayName' | 'isActive' | 'joinedAt' | 'lastSeenAt'>
+export type AdminLedgerAdjustment = {
+  ledgerEntry: { id: string; amount: number; reason: 'ADMIN_ADJUSTMENT'; note: string; createdAt: string }
+  balance: number
+}
+
 export class ApiError extends Error {
   status: number
   code?: string
@@ -156,6 +162,22 @@ export const api = {
   closeSession: (id: string) => request<Session>(`/api/admin/sessions/${encodeURIComponent(id)}/close`, { method: 'POST' }),
   listAdminChallenges: (sessionID: string) => request<Challenge[]>(`/api/admin/sessions/${encodeURIComponent(sessionID)}/challenges`),
   listAdminParticipants: (sessionID: string) => request<ParticipantSummary[]>(`/api/admin/sessions/${encodeURIComponent(sessionID)}/participants`),
+  createAdminParticipant: (sessionID: string, displayName: string) => request<AdminParticipantRecord>(
+    `/api/admin/sessions/${encodeURIComponent(sessionID)}/participants`,
+    { method: 'POST', body: JSON.stringify({ displayName }) },
+  ),
+  renameAdminParticipant: (sessionID: string, participantID: string, displayName: string) => request<AdminParticipantRecord>(
+    `/api/admin/sessions/${encodeURIComponent(sessionID)}/participants/${encodeURIComponent(participantID)}`,
+    { method: 'PATCH', body: JSON.stringify({ displayName }) },
+  ),
+  setAdminParticipantActive: (sessionID: string, participantID: string, active: boolean) => request<AdminParticipantRecord>(
+    `/api/admin/sessions/${encodeURIComponent(sessionID)}/participants/${encodeURIComponent(participantID)}/${active ? 'reactivate' : 'deactivate'}`,
+    { method: 'POST' },
+  ),
+  createAdminLedgerAdjustment: (sessionID: string, participantID: string, amount: number, note: string) => request<AdminLedgerAdjustment>(
+    `/api/admin/sessions/${encodeURIComponent(sessionID)}/participants/${encodeURIComponent(participantID)}/ledger-adjustments`,
+    { method: 'POST', body: JSON.stringify({ amount, note }) },
+  ),
   listAdminOrders: (sessionID: string) => request<AdminOrder[]>(`/api/admin/sessions/${encodeURIComponent(sessionID)}/orders`),
   updateAdminOrderStatus: (sessionID: string, orderID: string, status: OrderStatus) => request<UpdatedOrder>(
     `/api/admin/sessions/${encodeURIComponent(sessionID)}/orders/${encodeURIComponent(orderID)}/status`,
