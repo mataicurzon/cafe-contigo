@@ -205,6 +205,8 @@ func (s *ChallengeService) CompleteChallenge(ctx context.Context, in CompleteCha
 		switch {
 		case errors.Is(err, store.ErrNotFound):
 			return ChallengeCompletionResult{}, ErrNotFound
+		case errors.Is(err, store.ErrSessionNotOpen):
+			return ChallengeCompletionResult{}, fmt.Errorf("%w: session is not open", ErrConflict)
 		case errors.Is(err, store.ErrChallengeRule):
 			return ChallengeCompletionResult{}, fmt.Errorf("%w: %s", ErrRuleViolation,
 				strings.TrimPrefix(err.Error(), store.ErrChallengeRule.Error()+": "))

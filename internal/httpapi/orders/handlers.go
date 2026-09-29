@@ -192,6 +192,8 @@ func (h *Handler) writeError(w http.ResponseWriter, err error) {
 		writeAPIError(w, http.StatusBadRequest, "INVALID_REQUEST", err.Error())
 	case errors.Is(err, service.ErrNotFound):
 		writeAPIError(w, http.StatusNotFound, "NOT_FOUND", "Menu item or session not found")
+	case errors.Is(err, service.ErrConflict):
+		writeAPIError(w, http.StatusConflict, "CONFLICT", err.Error())
 	case errors.Is(err, service.ErrInsufficientBalance):
 		writeAPIError(w, http.StatusUnprocessableEntity, "INSUFFICIENT_BALANCE", "Insufficient balance for this order")
 	case errors.Is(err, service.ErrRuleViolation):

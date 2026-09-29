@@ -189,5 +189,5 @@ func TestMilestoneThreeWithPostgres(t *testing.T) {
 		t.Fatalf("after accepted and rejected submissions: completions=%d rewards=%d sum=%d", completions, rewards, rewardSum)
 	}
 	expect(request("POST", "/api/admin/sessions/"+session.ID+"/close", "", adminCookie), 200)
-	expect(request("POST", completionPath, `{"response":{"text":"After close"}}`, participantCookie), 422)
+	expect(request("POST", completionPath, `{"response":{"text":"After close"}}`, participantCookie), 409)
 }

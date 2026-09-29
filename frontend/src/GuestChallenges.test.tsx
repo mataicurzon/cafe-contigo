@@ -125,6 +125,27 @@ it('shows empty, closed, missing, and API failure states', async () => {
   expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
 })
 
+it('turns a stale challenge page read-only when completion discovers the session closed', async () => {
+  const user = userEvent.setup()
+  rememberGuestSession(reference)
+  let state = 'OPEN'
+  reply = (path, method) => {
+    if (path === listPath) return { body: [challenge] }
+    if (path === contextPath) return { body: { session: { id: sessionID, name: 'Sunday Cafe', state }, participant: { id: 'participant-1', displayName: 'Alex' }, balance: 0, activeOrderCount: 0 } }
+    if (path === completionPath && method === 'POST') {
+      state = 'CLOSED'
+      return { status: 409, body: { error: { code: 'CONFLICT', message: 'session is not open' } } }
+    }
+    return { status: 404, body: { error: { message: 'Not found' } } }
+  }
+  page(`/app/challenges/${challengeID}`)
+  await user.click(await screen.findByRole('button', { name: 'Complete challenge' }))
+  expect(await screen.findByText('This cafe is closed. Challenges are read-only.')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Complete challenge' })).not.toBeInTheDocument()
+  expect(requests.filter((request) => request.path === completionPath)).toHaveLength(1)
+  expect(requests.filter((request) => request.path === contextPath)).toHaveLength(2)
+})
+
 it('sends an expired participant back to the join page and handles missing local session', async () => {
   page()
   expect(await screen.findByRole('heading', { name: 'Open your invitation link' })).toBeInTheDocument()

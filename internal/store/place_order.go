@@ -68,7 +68,7 @@ func (s *Store) PlaceOrder(ctx context.Context, in PlaceOrderInput) (PlacedOrder
 		return PlacedOrder{}, err
 	}
 	if state != string(domain.SessionStateOpen) {
-		return PlacedOrder{}, fmt.Errorf("%w: session is not open", ErrOrderRule)
+		return PlacedOrder{}, fmt.Errorf("%w: %w", ErrOrderRule, ErrSessionNotOpen)
 	}
 	var participantActive bool
 	err = tx.QueryRow(ctx, `SELECT is_active FROM participants WHERE tenant_id = $1 AND session_id = $2 AND id = $3 FOR UPDATE`, tenant, session, participant).Scan(&participantActive)
