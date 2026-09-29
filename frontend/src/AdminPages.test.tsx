@@ -136,6 +136,46 @@ describe('admin challenges', () => {
   }
   const path = `/api/admin/sessions/${draft.id}/challenges`
 
+  it('confirms deletion and removes an unused challenge', async () => {
+    const user = userEvent.setup()
+    let list = [challenge]
+    reply = (requestPath, method) => {
+      if (requestPath === path && method === 'GET') return { body: list }
+      if (requestPath === `${path}/${challenge.id}` && method === 'DELETE') { list = []; return { status: 204 } }
+      return { status: 404 }
+    }
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    page(`/admin/sessions/${draft.id}/challenges`)
+    await screen.findByRole('heading', { name: 'Say hello' })
+    await user.click(screen.getByRole('button', { name: 'Delete' }))
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining('completion history'))
+    expect(requests.filter((request) => request.method === 'DELETE')).toHaveLength(0)
+    confirm.mockReturnValue(true)
+    await user.click(screen.getByRole('button', { name: 'Delete' }))
+    expect(await screen.findByText('Challenge deleted.')).toBeInTheDocument()
+    expect(screen.getByText('No challenges yet.')).toBeInTheDocument()
+  })
+
+  it('keeps a completed challenge inactive and visible after Delete', async () => {
+    const user = userEvent.setup()
+    let list = [challenge]
+    reply = (requestPath, method) => {
+      if (requestPath === path && method === 'GET') return { body: list }
+      if (requestPath === `${path}/${challenge.id}` && method === 'DELETE') {
+        list = [{ ...challenge, isActive: false }]
+        return { body: list[0] }
+      }
+      return { status: 404 }
+    }
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    page(`/admin/sessions/${draft.id}/challenges`)
+    await screen.findByRole('heading', { name: 'Say hello' })
+    await user.click(screen.getByRole('button', { name: 'Delete' }))
+    expect(await screen.findByText('Completed challenge kept as inactive.')).toBeInTheDocument()
+    expect(within(screen.getByRole('article')).getByText('Inactive')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Deactivate' })).not.toBeInTheDocument()
+  })
+
   it('creates, edits, and deactivates a challenge without deleting history', async () => {
     const user = userEvent.setup()
     let list: Challenge[] = []

@@ -89,6 +89,14 @@ export type UpdatedOrder = Omit<AdminOrder, 'participant' | 'items'> & { partici
 
 export type ParticipantChallenge = Pick<Challenge, 'id' | 'title' | 'description' | 'rewardAmount' | 'evidenceType' | 'repeatPolicy'> & { completed: boolean }
 
+export type ChallengeCompletionHistory = {
+  id: string
+  challengeID: string
+  challengeTitle: string
+  completedAt: string
+  earnedAmount: number
+}
+
 export type ChallengeCompletion = {
   completion: { id: string; completedAt: string }
   ledgerEntry: { id: string; amount: number } | null
@@ -189,6 +197,9 @@ export const api = {
   updateAdminChallenge: (sessionID: string, challengeID: string, fields: Partial<ChallengeFields>) => request<Challenge>(
     `/api/admin/sessions/${encodeURIComponent(sessionID)}/challenges/${encodeURIComponent(challengeID)}`, { method: 'PATCH', body: JSON.stringify(fields) },
   ),
+  deleteAdminChallenge: (sessionID: string, challengeID: string) => request<Challenge | undefined>(
+    `/api/admin/sessions/${encodeURIComponent(sessionID)}/challenges/${encodeURIComponent(challengeID)}`, { method: 'DELETE' },
+  ),
   listAdminMenu: (sessionID: string) => request<MenuItem[]>(`/api/admin/sessions/${encodeURIComponent(sessionID)}/menu`),
   createAdminMenuItem: (sessionID: string, fields: MenuItemFields) => request<MenuItem>(
     `/api/admin/sessions/${encodeURIComponent(sessionID)}/menu`, { method: 'POST', body: JSON.stringify(fields) },
@@ -209,6 +220,9 @@ export const api = {
   ),
   listParticipantChallenges: (sessionID: string) => request<ParticipantChallenge[]>(
     `/api/sessions/${encodeURIComponent(sessionID)}/challenges`,
+  ),
+  listParticipantCompletionHistory: (sessionID: string) => request<ChallengeCompletionHistory[]>(
+    `/api/sessions/${encodeURIComponent(sessionID)}/challenges/completions/mine`,
   ),
   listParticipantMenu: (sessionID: string) => request<MenuItem[]>(
     `/api/sessions/${encodeURIComponent(sessionID)}/menu`,

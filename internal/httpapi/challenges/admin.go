@@ -25,6 +25,7 @@ type AdminChallengeService interface {
 type ChallengeService interface {
 	AdminChallengeService
 	ListChallenges(context.Context, service.AuthenticatedParticipant) ([]domain.ParticipantChallenge, error)
+	ListCompletionHistory(context.Context, service.AuthenticatedParticipant) ([]domain.ChallengeCompletionHistory, error)
 	CompleteChallenge(context.Context, service.CompleteChallengeInput) (service.ChallengeCompletionResult, error)
 }
 

@@ -26,7 +26,28 @@ func NewHandler(service ChallengeService, logger *slog.Logger) *Handler {
 
 func (h *Handler) RegisterParticipantRoutes(r chi.Router) {
 	r.Get("/challenges", h.ListSessionChallenges)
+	r.Get("/challenges/completions/mine", h.ListCompletionHistory)
 	r.Post("/challenges/{challengeID}/completions", h.CompleteChallenge)
+}
+
+func (h *Handler) ListCompletionHistory(w http.ResponseWriter, r *http.Request) {
+	identity, ok := participants.IdentityFromContext(r.Context())
+	if !ok {
+		writeAPIError(w, http.StatusUnauthorized, "UNAUTHENTICATED", "Invalid participant token")
+		return
+	}
+	if h.service == nil {
+		h.logger.Error("participant completion history failed", "error", "challenge service is not configured")
+		writeAPIError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Unable to load completion history")
+		return
+	}
+	result, err := h.service.ListCompletionHistory(r.Context(), identity)
+	if err != nil {
+		h.logger.Error("participant completion history failed", "error", err)
+		writeAPIError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Unable to load completion history")
+		return
+	}
+	response.WriteJSON(w, http.StatusOK, result)
 }
 
 func (h *Handler) RegisterAdminRoutes(r chi.Router) {

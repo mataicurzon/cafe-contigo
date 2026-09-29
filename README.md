@@ -198,6 +198,24 @@ disable submission when they learn the session closed, while preserving a
 checkout cart for a later reopening. Reopening permits new joins, completions,
 and orders again.
 
+## Setup-resource deletion and history
+
+Admins can delete challenges and menu items from their session setup pages.
+`DELETE /api/admin/sessions/{sessionID}/challenges/{challengeID}` and the
+corresponding `/menu/{menuItemID}` route return `204` when an unused resource is
+removed. If a completion or order references it, deletion returns `200` with
+the retained challenge marked inactive or menu item marked unavailable. These
+records remain visible in admin setup, while guests cannot complete or order
+them. The delete confirmation explains this outcome.
+
+Guests can view their past completions, including those for inactive
+challenges, through **View past completions** on the Challenges page or
+`GET /api/sessions/{sessionID}/challenges/completions/mine`. The response is
+scoped to their participant cookie and includes the challenge title, completion
+time, and points actually earned. This history remains available after close.
+Past order item names, prices, and customizations remain available in order
+history after menu deletion.
+
 `GET /api/sessions/{sessionID}/me` reads that session's cookie and returns the
 session, participant, ledger-derived balance, and active order count. Active
 orders have status `PLACED` or `IN_PROGRESS`; `READY` is terminal. The participant can read
