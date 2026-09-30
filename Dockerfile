@@ -21,6 +21,7 @@ COPY internal ./internal
 COPY pkg ./pkg
 
 RUN CGO_ENABLED=0 GOOS=linux go build -mod=vendor -trimpath -ldflags="-s -w" -o /out/cafe-contigo ./cmd/server
+RUN CGO_ENABLED=0 GOOS=linux go build -mod=vendor -trimpath -ldflags="-s -w" -o /out/cafe-asset-audit ./cmd/asset-audit
 
 FROM golang:1.26.1-alpine AS migrator-build
 
@@ -50,6 +51,7 @@ RUN apk add --no-cache ca-certificates \
 WORKDIR /app
 
 COPY --from=server-build --chown=app:app /out/cafe-contigo /app/cafe-contigo
+COPY --from=server-build --chown=app:app /out/cafe-asset-audit /app/cafe-asset-audit
 COPY --from=frontend-build --chown=app:app /src/frontend/dist /app/frontend/dist
 
 USER app

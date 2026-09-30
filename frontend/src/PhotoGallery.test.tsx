@@ -16,6 +16,7 @@ let secondPage: SessionPhotoPage
 let errorPath = ''
 let posts: Array<{ path: string; body: unknown }>
 let reads: string[]
+let moderation: Array<{ method: string; path: string; body: unknown }>
 
 function page(path: string) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -31,10 +32,18 @@ beforeEach(() => {
   errorPath = ''
   posts = []
   reads = []
+  moderation = []
   vi.stubGlobal('fetch', vi.fn(async (path: string, init?: RequestInit) => {
     reads.push(path)
     expect(init?.credentials).toBe('include')
     if (path === errorPath) return new Response(JSON.stringify({ error: { message: 'Unavailable' } }), { status: 503, headers: { 'Content-Type': 'application/json' } })
+    if (path.includes('/photos/photo-') && (init?.method === 'PATCH' || init?.method === 'DELETE')) {
+      const body = init.body ? JSON.parse(String(init.body)) : null
+      moderation.push({ method: init.method, path, body })
+      if (init.method === 'DELETE') firstPage = { ...firstPage, items: firstPage.items.filter((photo) => !path.endsWith(photo.assetID)) }
+      else firstPage = { ...firstPage, items: firstPage.items.map((photo) => path.endsWith(photo.assetID) ? { ...photo, hidden: body.hidden } : photo) }
+      return new Response(JSON.stringify(init.method === 'DELETE' ? { assetID: path.split('/').at(-1), deleted: true, cleanupPending: false } : { assetID: path.split('/').at(-1), hidden: body.hidden }), { headers: { 'Content-Type': 'application/json' } })
+    }
     if (path.endsWith('/photos/downloads')) {
       posts.push({ path, body: JSON.parse(String(init?.body)) })
       return new Response(new Blob(['zip'], { type: 'application/zip' }), { headers: { 'Content-Type': 'application/zip' } })
@@ -145,4 +154,28 @@ it('reports a failed archive request without claiming a download succeeded', asy
   await userEvent.click(screen.getByRole('button', { name: 'Download photos' }))
   expect(await screen.findByRole('alert')).toHaveTextContent('Download failed: Unavailable')
   expect(URL.createObjectURL).not.toHaveBeenCalled()
+})
+
+it('lets an admin hide, restore, and delete while keeping guest moderation unavailable', async () => {
+  vi.spyOn(window, 'confirm').mockReturnValue(false)
+  page(`/admin/sessions/${sessionID}/photos`)
+  await screen.findByText('Coffee art')
+  await userEvent.click(screen.getByRole('button', { name: 'Hide Find the cat by Alex' }))
+  expect(await screen.findByText('Photo hidden from guests and the live carousel.')).toBeInTheDocument()
+  await waitFor(() => expect(screen.getByText('Hidden from guests')).toBeInTheDocument())
+  expect(moderation[0]).toEqual({ method: 'PATCH', path: `/api/admin/sessions/${sessionID}/photos/photo-1`, body: { hidden: true } })
+  await userEvent.click(screen.getByRole('button', { name: 'Restore Find the cat by Alex' }))
+  await waitFor(() => expect(moderation[1].body).toEqual({ hidden: false }))
+  await userEvent.click(screen.getByRole('button', { name: 'Delete Find the cat by Alex' }))
+  expect(moderation).toHaveLength(2)
+  vi.mocked(window.confirm).mockReturnValue(true)
+  await userEvent.click(screen.getByRole('button', { name: 'Delete Find the cat by Alex' }))
+  await waitFor(() => expect(moderation[2]).toEqual({ method: 'DELETE', path: `/api/admin/sessions/${sessionID}/photos/photo-1`, body: null }))
+  await waitFor(() => expect(screen.queryByText('Find the cat')).not.toBeInTheDocument())
+  cleanup()
+  rememberGuestSession({ sessionID, publicSlug: 'sunday-cafe' })
+  page('/app/photos')
+  await screen.findByText('Coffee art')
+  expect(screen.queryByRole('button', { name: /Hide .* by/ })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /Delete .* by/ })).not.toBeInTheDocument()
 })

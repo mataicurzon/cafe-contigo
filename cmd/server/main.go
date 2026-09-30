@@ -45,6 +45,7 @@ func main() {
 		Assets:             application.Assets,
 		Photos:             application.Photos,
 		PhotoDownloads:     application.PhotoDownloads,
+		PhotoModeration:    application.PhotoModeration,
 		MaxUploadBytes:     cfg.MaxUploadBytes,
 		SecureCookies:      cfg.SecureCookies(),
 	})

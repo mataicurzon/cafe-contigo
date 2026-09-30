@@ -38,6 +38,7 @@ type RouterDeps struct {
 	Assets             assets.AssetService
 	Photos             photos.PhotoFeedService
 	PhotoDownloads     photos.PhotoArchiveService
+	PhotoModeration    photos.PhotoModerationService
 	MaxUploadBytes     int64
 }
 
@@ -81,7 +82,7 @@ func NewRouter(deps RouterDeps) http.Handler {
 			participants.NewHandler(deps.AdminParticipants, deps.Logger).RegisterAdminRoutes(r)
 			metrics.NewHandler().RegisterAdminRoutes(r)
 			assets.NewHandler(deps.Assets, deps.Logger).RegisterAdminRoutes(r)
-			photos.NewHandler(deps.Photos, deps.Logger, deps.PhotoDownloads).RegisterAdminRoutes(r)
+			photos.NewHandler(deps.Photos, deps.Logger, deps.PhotoDownloads).WithModeration(deps.PhotoModeration).RegisterAdminRoutes(r)
 		})
 	})
 

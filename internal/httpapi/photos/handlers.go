@@ -24,10 +24,21 @@ type PhotoArchiveService interface {
 	WritePhotoArchive(context.Context, service.AssetViewer, service.PreparedPhotoArchive, io.Writer) error
 }
 
+type PhotoModerationService interface {
+	SetPhotoHidden(context.Context, string, string, string, bool) (service.PhotoModerationResult, error)
+	DeletePhoto(context.Context, string, string, string) (service.PhotoDeletionResult, error)
+}
+
 type Handler struct {
-	service   PhotoFeedService
-	downloads PhotoArchiveService
-	logger    *slog.Logger
+	service    PhotoFeedService
+	downloads  PhotoArchiveService
+	moderation PhotoModerationService
+	logger     *slog.Logger
+}
+
+func (h *Handler) WithModeration(moderation PhotoModerationService) *Handler {
+	h.moderation = moderation
+	return h
 }
 
 func NewHandler(feed PhotoFeedService, logger *slog.Logger, downloads ...PhotoArchiveService) *Handler {
@@ -48,6 +59,8 @@ func (h *Handler) RegisterParticipantRoutes(r chi.Router) {
 func (h *Handler) RegisterAdminRoutes(r chi.Router) {
 	r.Get("/sessions/{sessionID}/photos", h.listAdmin)
 	r.Post("/sessions/{sessionID}/photos/downloads", h.downloadAdmin)
+	r.Patch("/sessions/{sessionID}/photos/{assetID}", h.setHidden)
+	r.Delete("/sessions/{sessionID}/photos/{assetID}", h.deletePhoto)
 }
 
 func (h *Handler) listParticipant(w http.ResponseWriter, r *http.Request) {

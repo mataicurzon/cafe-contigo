@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -81,6 +82,7 @@ func TestPhotoDownloadsWithPostgres(t *testing.T) {
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), AdminAuth: photoTestAdminAuth{tenant},
 		PublicSessions: sessions, ParticipantJoin: participants, ParticipantAuth: participants,
 		Assets: assets, Photos: feed, PhotoDownloads: service.NewPhotoDownloadService(feed, assets),
+		PhotoModeration: service.NewPhotoModerationService(repo, storage, nil),
 	})
 	join := httptest.NewRequest(http.MethodPost, "/api/public/sessions/"+slug+"/participants", bytes.NewBufferString(`{"displayName":"Alex"}`)).WithContext(ctx)
 	join.Header.Set("Content-Type", "application/json")
@@ -234,5 +236,69 @@ func TestPhotoDownloadsWithPostgres(t *testing.T) {
 	body, _ := json.Marshal(map[string]any{"assetIDs": []string{first, missing}})
 	if w := request(http.MethodPost, guestPath, string(body), guestCookie); w.Code != 500 || w.Header().Get("Content-Type") == "application/zip" {
 		t.Fatalf("missing object preflight: %d %v %s", w.Code, w.Header(), w.Body)
+	}
+	moderate := "/api/admin/sessions/" + sessionID + "/photos/" + first
+	if w := request(http.MethodPatch, moderate, `{"hidden":true}`, guestCookie); w.Code != 401 {
+		t.Fatalf("guest moderation: %d", w.Code)
+	}
+	if w := request(http.MethodPatch, moderate, `{"hidden":true}`, adminCookie); w.Code != 200 {
+		t.Fatalf("hide closed photo: %d %s", w.Code, w.Body)
+	}
+	if w := request(http.MethodGet, "/api/sessions/"+sessionID+"/photos?limit=100", "", guestCookie); w.Code != 200 || strings.Contains(w.Body.String(), first) {
+		t.Fatalf("hidden guest gallery: %d %s", w.Code, w.Body)
+	}
+	if w := request(http.MethodGet, "/api/sessions/"+sessionID+"/assets/"+first+"/content", "", guestCookie); w.Code != 200 {
+		t.Fatalf("uploader lost hidden photo: %d", w.Code)
+	}
+	hiddenSelection, _ := json.Marshal(map[string]any{"assetIDs": []string{first}})
+	if w := request(http.MethodPost, guestPath, string(hiddenSelection), guestCookie); w.Code != 404 {
+		t.Fatalf("hidden guest export: %d %s", w.Code, w.Body)
+	}
+	if w := request(http.MethodGet, "/api/admin/sessions/"+sessionID+"/photos?visible=1", "", adminCookie); w.Code != 200 || strings.Contains(w.Body.String(), first) {
+		t.Fatalf("hidden live feed: %d %s", w.Code, w.Body)
+	}
+	if w := request(http.MethodPatch, moderate, `{"hidden":false}`, adminCookie); w.Code != 200 {
+		t.Fatalf("restore photo: %d %s", w.Code, w.Body)
+	}
+	if w := request(http.MethodGet, "/api/sessions/"+sessionID+"/assets/"+first+"/content", "", guestCookie); w.Code != 200 {
+		t.Fatalf("restored guest content: %d %s", w.Code, w.Body)
+	}
+	firstKeys, err := assetstorage.KeysForAsset(tenant, sessionID, first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	inflight, err := storage.Open(ctx, firstKeys.Original)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer inflight.Close()
+	for _, id := range []string{menu, sibling, other} {
+		if w := request(http.MethodDelete, "/api/admin/sessions/"+sessionID+"/photos/"+id, "", adminCookie); w.Code != 404 {
+			t.Fatalf("unrelated delete %s: %d", id, w.Code)
+		}
+	}
+	for attempt := 0; attempt < 2; attempt++ {
+		if w := request(http.MethodDelete, moderate, "", adminCookie); w.Code != 200 || !strings.Contains(w.Body.String(), `"cleanupPending":false`) {
+			t.Fatalf("delete photo attempt %d: %d %s", attempt, w.Code, w.Body)
+		}
+	}
+	if w := request(http.MethodGet, "/api/admin/sessions/"+sessionID+"/assets/"+first+"/content", "", adminCookie); w.Code != 404 {
+		t.Fatalf("deleted admin content: %d", w.Code)
+	}
+	if _, err := storage.Open(ctx, firstKeys.Original); !errors.Is(err, assetstorage.ErrNotFound) {
+		t.Fatalf("deleted original: %v", err)
+	}
+	if _, err := storage.Open(ctx, firstKeys.Preview); !errors.Is(err, assetstorage.ErrNotFound) {
+		t.Fatalf("deleted preview: %v", err)
+	}
+	if data, err := io.ReadAll(inflight); err != nil || string(data) != "first original" {
+		t.Fatalf("in-flight read: %q %v", data, err)
+	}
+	var linked string
+	if err := pool.QueryRow(ctx, `SELECT photo_asset_id::text FROM challenge_completions WHERE tenant_id=$1 AND session_id=$2 AND photo_asset_id=$3`, tenant, sessionID, first).Scan(&linked); err != nil || linked != first {
+		t.Fatalf("completion retained: %q %v", linked, err)
+	}
+	if opened, err := storage.Open(ctx, firstKeys.Original); opened != nil || !errors.Is(err, assetstorage.ErrNotFound) {
+		t.Fatalf("deleted original reopened: %v", err)
 	}
 }

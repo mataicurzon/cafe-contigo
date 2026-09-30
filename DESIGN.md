@@ -1214,7 +1214,7 @@ The response is a streamed `application/zip` attachment with deterministic, path
 
 ### ModerateSessionPhoto
 
-`PATCH /api/admin/sessions/{sessionID}/photos/{assetID}` with `{ "hidden": true|false }` hides or restores challenge evidence from guest gallery/content access and the live carousel without changing completion or reward records. `DELETE` on the same route marks the photo deleted and removes its objects after the metadata change; failed object deletion is reported for the orphan cleanup path. Only the tenant admin may moderate, including after close. Menu-photo replacement/removal uses its admin menu route instead.
+`PATCH /api/admin/sessions/{sessionID}/photos/{assetID}` with `{ "hidden": true|false }` hides or restores challenge evidence from other guests' content access, the shared gallery, guest exports, and the live carousel without changing completion or reward records. The uploader retains direct access to their hidden photo. `DELETE` on the same route marks the photo deleted and removes its objects after the metadata change; its `cleanupPending` response field reports failed object cleanup, and repeating the request retries it. Only the tenant admin may moderate, including after close. Menu-photo replacement/removal uses its admin menu route instead. The local asset audit compares every undeleted asset key across the database with the whole volume, reports missing and unreferenced objects by age, and deletes old unreferenced objects only with an explicit operator flag while uploads are stopped.
 
 ---
 

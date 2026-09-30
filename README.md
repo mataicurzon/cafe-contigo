@@ -104,9 +104,11 @@ adapter is implemented.
 
 The storage layer uses server-generated asset IDs and keys. Client filenames
 are metadata and never become disk paths. Files survive app restarts and image
-rebuilds as long as the named volume is retained. `docker compose down -v`
-**deletes both the database and asset volumes**. No photo upload route is active
-yet; photo challenge integration follows in later milestone 7 subtasks.
+rebuilds as long as the named volume is retained. Closing a session keeps its
+challenge and menu photos available for permitted viewing and downloads.
+`docker compose down -v` **deletes both the database and asset volumes**.
+Cloud hosting must use durable object storage and database backups from the
+same recovery point; a temporary container filesystem is not a photo store.
 
 Back up both stores in the same maintenance window. Stop the app first so no
 database row or object changes between the two copies, then run:
@@ -137,6 +139,40 @@ provides `assetstorage.Verify` for a streaming integrity check. Restore and
 verification should first be rehearsed with a disposable Compose project.
 Run `bash scripts/verify-local-assets.sh` for a disposable restart, rebuild,
 and paired backup/restore check; it removes its test volumes afterward.
+
+An admin can hide a challenge photo from guests and the live carousel, restore
+it, or delete it from the admin gallery. Deletion revokes reads and downloads
+first, then removes its original and preview files. Challenge completion and
+reward history stay intact. Menu photos use the menu editor instead. If a file
+delete fails, the admin sees a cleanup pending notice; retry the photo delete
+or run the asset audit. Hidden photos remain available to the admin and their
+uploader, while deleted photos are unavailable to everyone.
+
+Audit the **whole** local asset volume against every undeleted database asset
+row, including other sessions and menu photos. Dry run is the default:
+
+```sh
+docker compose run --rm --no-deps --entrypoint /app/cafe-asset-audit app
+```
+
+The JSON report lists missing referenced keys, old and recent unreferenced
+objects, unknown files, and removed objects. Investigate missing keys and take
+a paired backup before cleanup. To remove only unreferenced objects at least
+24 hours old, stop the app to prevent concurrent uploads, keep the database
+running, and run:
+
+```sh
+docker compose stop app
+docker compose run --rm --no-deps --entrypoint /app/cafe-asset-audit app --delete-old-orphans
+docker compose up -d app
+```
+
+The audit never removes an unknown filename or an object referenced by any
+undeleted asset row. It cannot recover missing objects; restore those from a
+matching backup. Run the same reconciliation after a failed upload, menu photo
+replacement, or failed deletion. For cloud object storage, use a whole-bucket
+inventory and the same database comparison, age floor, dry run, and stopped
+writer procedure before deleting unreferenced keys.
 
 Open <http://localhost:3000/admin/login>, enter the configured tenant slug and
 passcode, create a draft cafe, open it, and follow its `/s/{publicSlug}` guest

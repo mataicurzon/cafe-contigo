@@ -119,6 +119,7 @@ export type SessionPhoto = {
 }
 
 export type SessionPhotoPage = { items: SessionPhoto[]; nextCursor: string | null }
+export type PhotoDeletion = { assetID: string; deleted: true; cleanupPending: boolean }
 
 export type ParticipantSummary = {
   id: string
@@ -247,6 +248,14 @@ export const api = {
   },
   downloadAdminPhotos: (sessionID: string, selection: { assetIDs: string[] } | { all: true }) =>
     downloadPhotos(`/api/admin/sessions/${encodeURIComponent(sessionID)}/photos/downloads`, selection),
+  setAdminPhotoHidden: (sessionID: string, assetID: string, hidden: boolean) => request<{ assetID: string; hidden: boolean }>(
+    `/api/admin/sessions/${encodeURIComponent(sessionID)}/photos/${encodeURIComponent(assetID)}`,
+    { method: 'PATCH', body: JSON.stringify({ hidden }) },
+  ),
+  deleteAdminPhoto: (sessionID: string, assetID: string) => request<PhotoDeletion>(
+    `/api/admin/sessions/${encodeURIComponent(sessionID)}/photos/${encodeURIComponent(assetID)}`,
+    { method: 'DELETE' },
+  ),
   createAdminMenuItem: (sessionID: string, fields: MenuItemFields) => request<MenuItem>(
     `/api/admin/sessions/${encodeURIComponent(sessionID)}/menu`, { method: 'POST', body: JSON.stringify(fields) },
   ),
