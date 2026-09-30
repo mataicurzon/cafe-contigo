@@ -337,6 +337,48 @@ confirmation.
 
 ## Verification
 
+For the complete local Milestone 7 photo workflow, run:
+
+```sh
+make verify-milestone-7
+```
+
+This uses disposable databases and Compose volumes. It runs all Go tests
+against fresh migrated Postgres, frontend lint/build/tests, migration upgrade
+checks, and the local asset restart/rebuild and paired backup/restore check.
+The photo integration tests cover one-file challenge completion and rewards,
+upload validation and retries, tenant/session access, menu photos, the live
+feed, paginated galleries and ZIP exports, moderation, and post-close reads.
+Unit tests cover JPEG/PNG/WebP decoding, EXIF orientation, the 40 MB boundary,
+large dimensions, bounded previews/exports, and orphan cleanup safety. The
+local command verifies the milestone's local storage path; hosted storage is
+tracked separately in #111.
+
+For a browser check, use a mobile-sized window for the guest and a second
+window for the admin:
+
+1. Sign in at `/admin/login`. Create a draft session with a `PHOTO` challenge
+   worth 5 and an available menu item. Upload a menu photo, then open the
+   session. Follow the guest invitation link and join as a new participant.
+2. Open the menu and confirm its photo appears. Open the challenge, use
+   **Take photo** or the library picker, confirm the sharing notice and local
+   preview, and submit. Check that the completion and five-credit balance
+   appear once, including after a page refresh.
+3. Keep the admin session page open and confirm the new challenge photo enters
+   the live carousel. Join as a second guest and complete the same challenge
+   with another photo. Open both galleries, view a preview, download an
+   original, select both photos for a ZIP, and download the full permitted set.
+   Check that each guest sees the other's shared photo.
+4. Hide one photo in the admin gallery. It should leave the guest gallery,
+   guest ZIP, and carousel; the uploader can still open their own evidence.
+   Restore it, then delete it. Check that completion and balance remain while
+   its image is unavailable to everyone.
+5. Close the session. Existing permitted photos and downloads still work, while
+   new photo challenge completions are rejected. Restart the app with
+   `docker compose restart app`; photos should still load. The automated
+   verification command checks the same persistence path on disposable
+   volumes, including image rebuild and paired backup/restore.
+
 For the full Milestone 6 admin and guest workflow, run from the repository root:
 
 ```sh

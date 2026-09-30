@@ -136,6 +136,7 @@ func TestPhotoChallengeCompletionWithPostgres(t *testing.T) {
 		Logger:         slog.New(slog.NewTextHandler(io.Discard, nil)),
 		PublicSessions: sessions, ParticipantJoin: participants, ParticipantAuth: participants, ParticipantContext: participants,
 		Challenges: challenges, Assets: assets, AdminAuth: photoTestAdminAuth{tenantID}, MaxUploadBytes: 1_000_000,
+		PhotoModeration: service.NewPhotoModerationService(repo, storage, nil),
 	})
 	request := func(method, path, contentType, key string, body []byte, cookie *http.Cookie) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(method, path, bytes.NewReader(body)).WithContext(ctx)
@@ -398,6 +399,33 @@ func TestPhotoChallengeCompletionWithPostgres(t *testing.T) {
 	var totalAssetCount int
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM assets WHERE tenant_id=$1`, tenantID).Scan(&totalAssetCount); err != nil || totalAssetCount != 3 {
 		t.Fatalf("asset count after retries=%d %v", totalAssetCount, err)
+	}
+	moderationPath := "/api/admin/sessions/" + sessionID + "/photos/" + assetID
+	adminCookie := &http.Cookie{Name: admin.CookieName, Value: "test-admin"}
+	if w := request("PATCH", moderationPath, "application/json", "", []byte(`{"hidden":true}`), adminCookie); w.Code != 200 {
+		t.Fatalf("hide rewarded photo after close: %d %s", w.Code, w.Body)
+	}
+	if w := request("DELETE", moderationPath, "", "", nil, adminCookie); w.Code != 200 {
+		t.Fatalf("delete rewarded photo after close: %d %s", w.Code, w.Body)
+	}
+	if w := request("GET", "/api/sessions/"+sessionID+"/assets/"+assetID+"/content", "", "", nil, owner); w.Code != 404 {
+		t.Fatalf("deleted uploader read: %d", w.Code)
+	}
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM challenge_completions WHERE id=$1 AND photo_asset_id=$2`, first.Completion.ID, assetID).Scan(&completionCount); err != nil || completionCount != 1 {
+		t.Fatalf("deleted photo completion retained: %d %v", completionCount, err)
+	}
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM currency_ledger_entries WHERE challenge_completion_id=$1 AND amount=5`, first.Completion.ID).Scan(&rewardCount); err != nil || rewardCount != 1 {
+		t.Fatalf("deleted photo reward retained: %d %v", rewardCount, err)
+	}
+	keys, err := assetstorage.KeysForAsset(tenantID, sessionID, assetID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := storage.Open(ctx, keys.Original); err != assetstorage.ErrNotFound {
+		t.Fatalf("deleted original remains: %v", err)
+	}
+	if _, err := storage.Open(ctx, keys.Preview); err != assetstorage.ErrNotFound {
+		t.Fatalf("deleted preview remains: %v", err)
 	}
 }
 

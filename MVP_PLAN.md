@@ -21,7 +21,7 @@ Build a usable MVP for a home cafe event where guests join a session, complete c
 - Admin participant tools, including manual currency adjustments.
 - Participant photo upload through photo challenges, optional admin menu photos, and a session gallery of shared challenge photos.
 - Live admin photo carousel and participant/admin single, selected, and full-session photo downloads.
-- Local and S3-compatible asset storage behind one storage interface.
+- Durable local asset storage behind an interface that can support hosted storage later.
 - SQL-computed goofy live metrics.
 - Docker Compose local development with app, Postgres, and asset storage.
 
@@ -35,6 +35,7 @@ Build a usable MVP for a home cafe event where guests join a session, complete c
 - WebSockets/SSE.
 - Standalone participant photo uploads outside challenge completions.
 - Participant profile photos and video/GIF uploads.
+- Hosted cloud photo storage, tracked separately in #111.
 - Advanced menu add-on pricing.
 - Background worker fleet.
 
@@ -49,7 +50,7 @@ Build a usable MVP for a home cafe event where guests join a session, complete c
 - UI library: HeroUI, themed toward a warm, modern, mobile-friendly cafe style.
 - Runtime: one Go app serves both `/api/*` and built frontend assets.
 - Local dev: Docker Compose with app + Postgres + a durable local asset volume.
-- Hosted deployment: the app uses a private S3-compatible bucket for assets; the Go app authenticates and proxies photo uploads and reads.
+- Hosted deployment of photo assets requires the separate private object-storage work in #111. The Go app will continue to authenticate and proxy uploads and reads.
 
 ## Domain model summary
 
@@ -157,9 +158,8 @@ Environment variables:
 - `ADMIN_TENANT_SLUG`
 - `ADMIN_TENANT_NAME`
 - `ADMIN_PASSCODE`
-- `ASSET_BACKEND` (`local` or `s3`)
+- `ASSET_BACKEND` (`local`; `s3` is reserved for #111 and currently fails startup)
 - `ASSET_LOCAL_DIR`
-- `ASSET_S3_BUCKET`, `ASSET_S3_REGION`, and optional `ASSET_S3_ENDPOINT`; hosted credentials come from the provider's environment or workload identity
 - `MAX_UPLOAD_BYTES`, default 40 MB
 - `LOG_LEVEL`
 
@@ -253,7 +253,8 @@ Acceptance:
 - Stored files survive app restart with Compose volume/bind mount.
 - Shared challenge photos appear in a live admin carousel and an authenticated participant gallery; admins can hide a photo without changing its completion or reward.
 - Admins and authorized participants can download one, selected, or all permitted challenge photos after upload and after session close.
-- A private S3-compatible backend can replace local disk for hosted deployment without changing the photo API.
+
+Hosted cloud photo storage is a separate follow-up (#111).
 
 ### Milestone 8: Goofy live metrics
 
