@@ -58,4 +58,5 @@ type ChallengeCompletionHistory struct {
 	ChallengeTitle string    `json:"challengeTitle"`
 	CompletedAt    time.Time `json:"completedAt"`
 	EarnedAmount   int32     `json:"earnedAmount"`
+	PhotoAssetID   *string   `json:"photoAssetID"`
 }

@@ -32,6 +32,8 @@ type CompletedChallenge struct {
 	LedgerID     string
 	RewardAmount int32
 	Balance      int64
+	PhotoAssetID string
+	Replayed     bool
 }
 
 // CompleteChallenge locks the session and challenge before checking repeat
@@ -88,7 +90,10 @@ func (s *Store) CompleteChallenge(ctx context.Context, in CompleteChallengeInput
 	if !participantActive {
 		return CompletedChallenge{}, fmt.Errorf("%w: participant is inactive", ErrChallengeRule)
 	}
-	response, err := normalizeChallengeResponse(domain.EvidenceType(challenge.EvidenceType), in.Response)
+	if domain.EvidenceType(challenge.EvidenceType) == domain.EvidenceTypePhoto || domain.EvidenceType(challenge.EvidenceType) == domain.EvidenceTypeTextAndPhoto {
+		return CompletedChallenge{}, fmt.Errorf("%w: photo evidence requires multipart upload", ErrChallengeRule)
+	}
+	response, err := NormalizeChallengeResponse(domain.EvidenceType(challenge.EvidenceType), in.Response)
 	if err != nil {
 		return CompletedChallenge{}, err
 	}
@@ -134,7 +139,7 @@ func (s *Store) CompleteChallenge(ctx context.Context, in CompleteChallengeInput
 	return result, nil
 }
 
-func normalizeChallengeResponse(evidence domain.EvidenceType, raw json.RawMessage) ([]byte, error) {
+func NormalizeChallengeResponse(evidence domain.EvidenceType, raw json.RawMessage) ([]byte, error) {
 	if len(raw) == 0 {
 		raw = []byte("{}")
 	}
@@ -142,20 +147,20 @@ func normalizeChallengeResponse(evidence domain.EvidenceType, raw json.RawMessag
 	if err := json.Unmarshal(raw, &response); err != nil || response == nil {
 		return nil, fmt.Errorf("%w: response must be a JSON object", ErrInvalidChallengeResponse)
 	}
-	if evidence == domain.EvidenceTypePhoto || evidence == domain.EvidenceTypeTextAndPhoto {
-		return nil, fmt.Errorf("%w: photo evidence is not available yet", ErrChallengeRule)
-	}
-	if evidence != domain.EvidenceTypeNone && evidence != domain.EvidenceTypeText {
+	if evidence != domain.EvidenceTypeNone && evidence != domain.EvidenceTypeText && evidence != domain.EvidenceTypePhoto && evidence != domain.EvidenceTypeTextAndPhoto {
 		return nil, fmt.Errorf("%w: unsupported evidence type", ErrChallengeRule)
 	}
 	text, hasText := response["text"]
+	if evidence == domain.EvidenceTypePhoto && hasText {
+		return nil, fmt.Errorf("%w: PHOTO response must not include text", ErrInvalidChallengeResponse)
+	}
 	if hasText {
 		var value string
 		if err := json.Unmarshal(text, &value); err != nil || strings.ContainsRune(value, 0) {
 			return nil, fmt.Errorf("%w: response.text must be a valid string", ErrInvalidChallengeResponse)
 		}
 		value = strings.TrimSpace(value)
-		if value == "" && evidence == domain.EvidenceTypeText {
+		if value == "" && (evidence == domain.EvidenceTypeText || evidence == domain.EvidenceTypeTextAndPhoto) {
 			return nil, fmt.Errorf("%w: response.text is required", ErrInvalidChallengeResponse)
 		}
 		if value == "" {
@@ -163,7 +168,7 @@ func normalizeChallengeResponse(evidence domain.EvidenceType, raw json.RawMessag
 		} else {
 			response["text"], _ = json.Marshal(value)
 		}
-	} else if evidence == domain.EvidenceTypeText {
+	} else if evidence == domain.EvidenceTypeText || evidence == domain.EvidenceTypeTextAndPhoto {
 		return nil, fmt.Errorf("%w: response.text is required", ErrInvalidChallengeResponse)
 	}
 	return json.Marshal(response)

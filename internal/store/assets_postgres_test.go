@@ -47,7 +47,7 @@ func TestPhotoAssetsWithPostgres(t *testing.T) {
 		cleanupCtx, cleanupCancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cleanupCancel()
 		for _, statement := range []string{
-			`UPDATE challenge_completions SET photo_asset_id = NULL WHERE tenant_id = ANY($1::uuid[])`,
+			`UPDATE challenge_completions SET photo_asset_id = NULL, idempotency_key = NULL, request_digest = NULL, result_balance = NULL WHERE tenant_id = ANY($1::uuid[])`,
 			`UPDATE menu_items SET photo_asset_id = NULL WHERE tenant_id = ANY($1::uuid[])`,
 			`DELETE FROM assets WHERE tenant_id = ANY($1::uuid[])`,
 			`DELETE FROM tenants WHERE id = ANY($1::uuid[])`,
@@ -286,10 +286,10 @@ func TestPhotoAssetsWithPostgres(t *testing.T) {
 	if _, err := pool.Exec(ctx, `UPDATE challenge_completions SET idempotency_key = 'retry', request_digest = NULL WHERE id = $1`, firstCompletion); err == nil {
 		t.Error("idempotency key without digest accepted")
 	}
-	if _, err := pool.Exec(ctx, `UPDATE challenge_completions SET idempotency_key = 'retry', request_digest = $1 WHERE id = $2`, make([]byte, 32), firstCompletion); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE challenge_completions SET idempotency_key = 'retry', request_digest = $1, result_balance = 0 WHERE id = $2`, make([]byte, 32), firstCompletion); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, `UPDATE challenge_completions SET idempotency_key = 'retry', request_digest = $1 WHERE id = $2`, make([]byte, 32), thirdCompletion); err == nil {
+	if _, err := pool.Exec(ctx, `UPDATE challenge_completions SET idempotency_key = 'retry', request_digest = $1, result_balance = 0 WHERE id = $2`, make([]byte, 32), thirdCompletion); err == nil {
 		t.Error("duplicate scoped idempotency key accepted")
 	}
 	if _, err := repo.ListSharedChallengePhotos(ctx, tenantA, sessionA, nil, 0); !errors.Is(err, store.ErrInvalidPhotoPage) {

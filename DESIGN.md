@@ -399,6 +399,18 @@ The mobile form offers camera capture and library selection, displays a preview,
 
 Photo multipart requests require a client-generated `Idempotency-Key` that stays the same for retries of one submission. The key is unique per tenant/session/participant. A retry with the same key and request returns the original completion result without another reward; reusing a key with different text or photo returns `409`. The server records a digest of the normalized request to distinguish those cases. Existing JSON completion requests do not change.
 
+For example, a `TEXT_AND_PHOTO` request can be sent as:
+
+```sh
+curl -X POST "${BASE_URL}/api/sessions/${SESSION_ID}/challenges/${CHALLENGE_ID}/completions" \
+  -H "Idempotency-Key: ${SUBMISSION_ID}" \
+  -b "cafe_participant_${SESSION_ID}=${PARTICIPANT_TOKEN}" \
+  -F 'response={"text":"I completed the challenge"}' \
+  -F 'photo=@photo.jpg;type=image/jpeg'
+```
+
+The server returns `201` for a new completion or matching retry, `400` for malformed multipart/response/key, `413` for a request over the configured limit, `415` for an unsupported or mismatched image type, `409` for conflicting key reuse or a closed session, and `422` for challenge rules such as a repeat of a one-shot challenge. A zero-reward photo completion has `ledgerEntry: null` and a saved unchanged balance.
+
 **Response**
 
 ```json

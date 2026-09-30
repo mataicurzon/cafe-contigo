@@ -65,6 +65,7 @@ type ChallengeCompletion struct {
 	PhotoAssetID   pgtype.UUID
 	IdempotencyKey pgtype.Text
 	RequestDigest  []byte
+	ResultBalance  pgtype.Int8
 }
 
 type CurrencyLedgerEntry struct {

@@ -24,10 +24,17 @@ type ChallengeRepository interface {
 	CompleteChallenge(context.Context, store.CompleteChallengeInput) (store.CompletedChallenge, error)
 }
 
-type ChallengeService struct{ repository ChallengeRepository }
+type ChallengeService struct {
+	repository ChallengeRepository
+	photo      *PhotoChallengeSupport
+}
 
-func NewChallengeService(repository ChallengeRepository) *ChallengeService {
-	return &ChallengeService{repository: repository}
+func NewChallengeService(repository ChallengeRepository, photo ...PhotoChallengeSupport) *ChallengeService {
+	s := &ChallengeService{repository: repository}
+	if len(photo) > 0 {
+		s.photo = &photo[0]
+	}
+	return s
 }
 
 type CreateChallengeInput struct {
@@ -100,7 +107,7 @@ func (s *ChallengeService) UpdateAdminChallenge(ctx context.Context, tenantID, s
 		return domain.Challenge{}, invalidInput("rewardAmount must be non-negative")
 	}
 	if changes.EvidenceType != nil && !supportedChallengeEvidence(*changes.EvidenceType) {
-		return domain.Challenge{}, invalidInput("evidenceType must be NONE or TEXT until photo support is available")
+		return domain.Challenge{}, invalidInput("evidenceType must be NONE, TEXT, PHOTO, or TEXT_AND_PHOTO")
 	}
 	if changes.RepeatPolicy != nil && !supportedChallengeRepeat(*changes.RepeatPolicy) {
 		return domain.Challenge{}, invalidInput("repeatPolicy must be ONCE_PER_PARTICIPANT or REPEATABLE")
@@ -140,7 +147,7 @@ func validateChallengeTitle(title string) error {
 
 func validateChallengeEnums(evidence domain.EvidenceType, repeat domain.RepeatPolicy) error {
 	if !supportedChallengeEvidence(evidence) {
-		return invalidInput("evidenceType must be NONE or TEXT until photo support is available")
+		return invalidInput("evidenceType must be NONE, TEXT, PHOTO, or TEXT_AND_PHOTO")
 	}
 	if !supportedChallengeRepeat(repeat) {
 		return invalidInput("repeatPolicy must be ONCE_PER_PARTICIPANT or REPEATABLE")
@@ -149,7 +156,7 @@ func validateChallengeEnums(evidence domain.EvidenceType, repeat domain.RepeatPo
 }
 
 func supportedChallengeEvidence(value domain.EvidenceType) bool {
-	return value == domain.EvidenceTypeNone || value == domain.EvidenceTypeText
+	return value == domain.EvidenceTypeNone || value == domain.EvidenceTypeText || value == domain.EvidenceTypePhoto || value == domain.EvidenceTypeTextAndPhoto
 }
 
 func supportedChallengeRepeat(value domain.RepeatPolicy) bool {
@@ -176,8 +183,9 @@ type ChallengeCompletionResult struct {
 }
 
 type CompletionSummary struct {
-	ID          string    `json:"id"`
-	CompletedAt time.Time `json:"completedAt"`
+	ID           string    `json:"id"`
+	CompletedAt  time.Time `json:"completedAt"`
+	PhotoAssetID *string   `json:"photoAssetID"`
 }
 
 type RewardSummary struct {
@@ -228,6 +236,9 @@ func (s *ChallengeService) CompleteChallenge(ctx context.Context, in CompleteCha
 	var result ChallengeCompletionResult
 	result.Completion.ID = completed.ID
 	result.Completion.CompletedAt = completed.CompletedAt
+	if completed.PhotoAssetID != "" {
+		result.Completion.PhotoAssetID = &completed.PhotoAssetID
+	}
 	if completed.LedgerID != "" {
 		result.LedgerEntry = &RewardSummary{ID: completed.LedgerID, Amount: completed.RewardAmount}
 	}

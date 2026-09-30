@@ -35,6 +35,7 @@ type RouterDeps struct {
 	Menu               menu.MenuService
 	Orders             orders.OrderService
 	Assets             assets.AssetService
+	MaxUploadBytes     int64
 }
 
 func NewRouter(deps RouterDeps) http.Handler {
@@ -55,7 +56,7 @@ func NewRouter(deps RouterDeps) http.Handler {
 		r.With(participantAuth.RequireParticipant).Get("/me", sessions.NewParticipantHandler(deps.ParticipantContext, deps.Logger).GetMe)
 		r.Group(func(r chi.Router) {
 			r.Use(participantAuth.RequireParticipant)
-			challenges.NewHandler(deps.Challenges, deps.Logger).RegisterParticipantRoutes(r)
+			challenges.NewHandler(deps.Challenges, deps.Logger, deps.MaxUploadBytes).RegisterParticipantRoutes(r)
 			menu.NewHandler(deps.Menu, deps.Logger).RegisterParticipantRoutes(r)
 			orders.NewHandler(deps.Orders, deps.Logger).RegisterParticipantRoutes(r)
 			assets.NewHandler(deps.Assets, deps.Logger).RegisterParticipantRoutes(r)

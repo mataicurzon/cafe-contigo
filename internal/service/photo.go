@@ -125,7 +125,7 @@ func PreparePhoto(ctx context.Context, in PhotoInput) (_ *PreparedPhoto, resultE
 	}
 	if in.DeclaredType != "" {
 		declared, _, err := mime.ParseMediaType(in.DeclaredType)
-		if err != nil || declared != contentType {
+		if err != nil || declared != contentType && declared != "application/octet-stream" {
 			return nil, ErrPhotoMIMEMismatch
 		}
 	}

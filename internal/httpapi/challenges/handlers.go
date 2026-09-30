@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"mime"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
@@ -13,15 +14,20 @@ import (
 )
 
 type Handler struct {
-	service ChallengeService
-	logger  *slog.Logger
+	service        ChallengeService
+	logger         *slog.Logger
+	maxUploadBytes int64
 }
 
-func NewHandler(service ChallengeService, logger *slog.Logger) *Handler {
+func NewHandler(service ChallengeService, logger *slog.Logger, maxUploadBytes ...int64) *Handler {
 	if logger == nil {
 		logger = slog.Default()
 	}
-	return &Handler{service: service, logger: logger}
+	limit := int64(40_000_000)
+	if len(maxUploadBytes) > 0 && maxUploadBytes[0] > 0 {
+		limit = maxUploadBytes[0]
+	}
+	return &Handler{service: service, logger: logger, maxUploadBytes: limit}
 }
 
 func (h *Handler) RegisterParticipantRoutes(r chi.Router) {
@@ -85,6 +91,11 @@ func (h *Handler) CompleteChallenge(w http.ResponseWriter, r *http.Request) {
 	}
 	if h.service == nil {
 		h.writeError(w, errors.New("challenge service is not configured"))
+		return
+	}
+	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if err == nil && mediaType == "multipart/form-data" {
+		h.completePhotoChallenge(w, r, identity)
 		return
 	}
 	var input struct {
