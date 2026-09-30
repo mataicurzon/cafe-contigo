@@ -90,10 +90,10 @@ func (a *App) open(ctx context.Context, opener poolOpener) error {
 	a.AdminAuth = service.NewAdminAuthService(a.Store)
 	a.Sessions = service.NewSessionService(a.Store)
 	a.Participants = service.NewParticipantService(a.Store)
-	a.Menu = service.NewMenuService(a.Store)
 	a.Orders = service.NewOrderService(a.Store)
 	a.AssetStorage = storage
 	a.Assets = service.NewAssetService(a.Store, storage, a.Config.MaxUploadBytes)
+	a.Menu = service.NewMenuService(a.Store, service.MenuPhotoSupport{Repository: a.Store, Assets: a.Assets, Storage: storage})
 	a.Challenges = service.NewChallengeService(a.Store, service.PhotoChallengeSupport{
 		Repository: a.Store, Assets: a.Assets, Storage: storage,
 	})

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryHistory, RouterProvider } from '@tanstack/react-router'
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createAppRouter } from './routeTree'
 import { rememberGuestSession } from './guestSession'
@@ -16,7 +16,7 @@ const reference = { sessionID, publicSlug: 'sunday-cafe' }
 const latte: MenuItem = {
   id: latteID, name: 'Latte', description: 'Espresso with steamed milk', priceAmount: 6,
   category: 'coffee', sortOrder: 1, isAvailable: true, createdAt: '2026-09-25T00:00:00Z', updatedAt: '2026-09-25T00:00:00Z',
-  optionSchema: { milk: ['whole', 'oat'], size: ['small', 'large'] },
+  optionSchema: { milk: ['whole', 'oat'], size: ['small', 'large'] }, photoAssetID: null,
 }
 const tea: MenuItem = {
   ...latte, id: teaID, name: 'Tea', description: 'Hot tea', priceAmount: 2,
@@ -78,6 +78,17 @@ it('shows available items by category and allows valid choices and quantity on a
   await user.type(screen.getByLabelText('Quantity'), '0')
   expect(screen.getByRole('alert')).toHaveTextContent('whole number greater than zero')
   expect(requests).toContain(menuPath)
+})
+
+it('uses protected previews and falls back when a menu image fails to load', async () => {
+  rememberGuestSession(reference)
+  reply = (path) => path === menuPath ? { body: [{ ...latte, photoAssetID: 'photo-1' }, tea] } : { body: context() }
+  page()
+  const cardImage = await screen.findByRole('img', { name: 'Latte' })
+  expect(cardImage).toHaveAttribute('src', `/api/sessions/${sessionID}/assets/photo-1/preview`)
+  fireEvent.error(cardImage)
+  expect(await screen.findByRole('img', { name: 'Latte photo unavailable' })).toHaveTextContent('Photo unavailable')
+  expect(screen.queryByRole('img', { name: 'Tea' })).not.toBeInTheDocument()
 })
 
 it('shows empty and stale item states, removing an item after refetch', async () => {

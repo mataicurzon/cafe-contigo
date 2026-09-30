@@ -896,6 +896,23 @@ Uploads/replaces the menu item photo.
 }
 ```
 
+The upload accepts exactly one `photo` part. Menu responses include nullable
+`photoAssetID`. Admin and guest menu views use their session-scoped protected
+asset preview route; menu photos do not appear in the shared challenge gallery.
+Replacing a photo soft-deletes the previous asset and removes its stored
+renditions after the database swap commits.
+
+### RemoveAdminMenuItemPhoto
+
+`DELETE /api/admin/sessions/{sessionID}/menu/{menuItemID}/photo`
+
+Removes the current menu photo, if any. The menu item remains. The operation
+returns `200` with the updated menu item and `photoAssetID: null`; repeating it
+has the same result. Removal soft-deletes the prior asset and deletes its
+stored renditions after the database update commits.
+
+**Auth**: admin cookie.
+
 ### DeleteAdminMenuItem
 
 `DELETE /api/admin/sessions/{sessionID}/menu/{menuItemID}`

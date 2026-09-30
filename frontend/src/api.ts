@@ -61,6 +61,7 @@ export type MenuItem = {
   sortOrder: number
   isAvailable: boolean
   optionSchema: Record<string, string[]>
+  photoAssetID: string | null
   createdAt: string
   updatedAt: string
 }
@@ -221,6 +222,16 @@ export const api = {
   ),
   deleteAdminMenuItem: (sessionID: string, itemID: string) => request<MenuItem | undefined>(
     `/api/admin/sessions/${encodeURIComponent(sessionID)}/menu/${encodeURIComponent(itemID)}`, { method: 'DELETE' },
+  ),
+  uploadAdminMenuPhoto: (sessionID: string, itemID: string, photo: File) => {
+    const body = new FormData()
+    body.append('photo', photo)
+    return request<{ asset: { id: string; contentType: string; byteSize: number }; menuItem: MenuItem }>(
+      `/api/admin/sessions/${encodeURIComponent(sessionID)}/menu/${encodeURIComponent(itemID)}/photo`, { method: 'POST', body },
+    )
+  },
+  removeAdminMenuPhoto: (sessionID: string, itemID: string) => request<MenuItem>(
+    `/api/admin/sessions/${encodeURIComponent(sessionID)}/menu/${encodeURIComponent(itemID)}/photo`, { method: 'DELETE' },
   ),
   getPublicSession: (slug: string) => request<PublicSession>(`/api/public/sessions/${encodeURIComponent(slug)}`),
   joinParticipant: (slug: string, displayName: string) => request<JoinParticipantResult>(

@@ -146,10 +146,15 @@ func menuStoreError(err error) error {
 }
 
 func menuItemFromRow(row database.MenuItem) domain.MenuItem {
-	return domain.MenuItem{
+	item := domain.MenuItem{
 		ID: row.ID.String(), Name: row.Name, Description: row.Description,
 		PriceAmount: row.PriceAmount, Category: row.Category, SortOrder: row.SortOrder,
 		IsAvailable: row.IsAvailable, OptionSchema: row.OptionSchema,
 		CreatedAt: row.CreatedAt.Time.UTC(), UpdatedAt: row.UpdatedAt.Time.UTC(),
 	}
+	if row.PhotoAssetID.Valid {
+		id := row.PhotoAssetID.String()
+		item.PhotoAssetID = &id
+	}
+	return item
 }

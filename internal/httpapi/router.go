@@ -72,7 +72,7 @@ func NewRouter(deps RouterDeps) http.Handler {
 			r.Post("/logout", authHandler.AdminLogout)
 			sessions.NewHandler(deps.Sessions, deps.Logger).RegisterAdminRoutes(r)
 			challenges.NewHandler(deps.Challenges, deps.Logger).RegisterAdminRoutes(r)
-			menu.NewHandler(deps.Menu, deps.Logger).RegisterAdminRoutes(r)
+			menu.NewHandler(deps.Menu, deps.Logger, deps.MaxUploadBytes).RegisterAdminRoutes(r)
 			orders.NewHandler(deps.Orders, deps.Logger).RegisterAdminRoutes(r)
 			participants.NewHandler(deps.AdminParticipants, deps.Logger).RegisterAdminRoutes(r)
 			metrics.NewHandler().RegisterAdminRoutes(r)

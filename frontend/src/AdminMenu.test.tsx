@@ -10,7 +10,7 @@ const sessionID = '11111111-1111-1111-1111-111111111111'
 const menuPath = `/api/admin/sessions/${sessionID}/menu`
 const item: MenuItem = {
   id: '22222222-2222-2222-2222-222222222222', name: 'Latte', description: '',
-  priceAmount: 6, category: 'drinks', sortOrder: 0, isAvailable: true, optionSchema: {},
+  priceAmount: 6, category: 'drinks', sortOrder: 0, isAvailable: true, optionSchema: {}, photoAssetID: null,
   createdAt: '2026-09-25T00:00:00Z', updatedAt: '2026-09-25T00:00:00Z',
 }
 
@@ -31,7 +31,7 @@ beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn(async (input: string, init?: RequestInit) => {
     const path = input
     const method = init?.method ?? 'GET'
-    const body = init?.body ? JSON.parse(String(init.body)) as unknown : null
+    const body = init?.body instanceof FormData ? init.body : init?.body ? JSON.parse(String(init.body)) as unknown : null
     requests.push({ path, method, body })
     expect(init?.credentials).toBe('include')
     const result = reply(path, method, body)
@@ -45,6 +45,41 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks() })
 
 describe('admin menu', () => {
+  it('uploads, replaces, and removes a photo while keeping the current one on error', async () => {
+    let list = [item]
+    let fail = true
+    const photoPath = `${menuPath}/${item.id}/photo`
+    reply = (path, method, body) => {
+      if (path === menuPath && method === 'GET') return { body: list }
+      if (path === photoPath && method === 'POST') {
+        if (fail) return { status: 415, body: { error: { message: 'Unsupported photo' } } }
+        expect(body).toBeInstanceOf(FormData)
+        expect((body as FormData).get('photo')).toBeInstanceOf(File)
+        list = [{ ...list[0], photoAssetID: list[0].photoAssetID ? 'photo-2' : 'photo-1' }]
+        return { status: 201, body: { asset: { id: list[0].photoAssetID, contentType: 'image/jpeg', byteSize: 3 }, menuItem: list[0] } }
+      }
+      if (path === photoPath && method === 'DELETE') {
+        list = [{ ...list[0], photoAssetID: null }]
+        return { body: list[0] }
+      }
+      return { status: 404 }
+    }
+    page()
+    const card = (await screen.findByRole('heading', { name: 'Latte' })).closest('article')!
+    const input = () => within(card).getByLabelText('Add photo for Latte') as HTMLInputElement
+    fireEvent.change(input(), { target: { files: [new File(['bad'], 'bad.jpg', { type: 'image/jpeg' })] } })
+    expect(await within(card).findByText('Unsupported photo')).toBeInTheDocument()
+    expect(within(card).getByRole('img', { name: 'Latte has no photo' })).toBeInTheDocument()
+    fail = false
+    fireEvent.change(input(), { target: { files: [new File(['one'], 'one.jpg', { type: 'image/jpeg' })] } })
+    await waitFor(() => expect(within(card).getByRole('img', { name: 'Latte' })).toHaveAttribute('src', expect.stringContaining('photo-1')))
+    fireEvent.change(within(card).getByLabelText('Replace photo for Latte'), { target: { files: [new File(['two'], 'two.jpg', { type: 'image/jpeg' })] } })
+    await waitFor(() => expect(within(card).getByRole('img', { name: 'Latte' })).toHaveAttribute('src', expect.stringContaining('photo-2')))
+    fireEvent.click(within(card).getByRole('button', { name: 'Remove photo' }))
+    await waitFor(() => expect(within(card).getByRole('img', { name: 'Latte has no photo' })).toBeInTheDocument())
+    expect(requests.filter((entry) => entry.path === photoPath && entry.method === 'POST')).toHaveLength(3)
+  })
+
   it('creates a priced item, edits options, changes availability, and reflects a soft delete', async () => {
     const user = userEvent.setup()
     let list: MenuItem[] = []

@@ -61,6 +61,15 @@ func (s *menuServiceStub) DeleteAdminMenuItem(_ context.Context, tenant, session
 	s.calls = append(s.calls, "delete:"+tenant+":"+session+":"+item)
 	return nil, nil
 }
+func (s *menuServiceStub) PreparePhoto(context.Context, service.PhotoInput) (*service.PreparedPhoto, error) {
+	return nil, service.ErrPhotoInvalid
+}
+func (s *menuServiceStub) UploadMenuPhoto(context.Context, string, string, string, *service.PreparedPhoto) (service.MenuPhotoResult, error) {
+	return service.MenuPhotoResult{}, nil
+}
+func (s *menuServiceStub) RemoveMenuPhoto(context.Context, string, string, string) (domain.MenuItem, error) {
+	return domain.MenuItem{}, nil
+}
 
 func TestAdminMenuHandlerAuthAndRequestShapes(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
