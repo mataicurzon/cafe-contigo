@@ -116,6 +116,7 @@ func (h *Handler) serve(w http.ResponseWriter, r *http.Request, viewer service.A
 	}
 	if copyErr != nil || n != read.Size || extraN != 0 || (copyErr == nil && extraErr != io.EOF) || !equalDigest(hash.Sum(nil), read.SHA256) {
 		h.logger.Error("asset object transfer or integrity failed", "assetID", assetID, "copied", n, "expected", read.Size, "error", copyErr, "extraError", extraErr)
+		panic(http.ErrAbortHandler)
 	}
 }
 

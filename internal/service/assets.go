@@ -46,6 +46,23 @@ type AssetViewer struct {
 // OpenAsset authorizes before opening private storage. The HTTP middleware
 // establishes the viewer's role and scope before passing it here.
 func (s *AssetService) OpenAsset(ctx context.Context, viewer AssetViewer, assetID string, preview bool) (AssetRead, error) {
+	return s.openAsset(ctx, viewer, assetID, preview, false, true)
+}
+
+// OpenGalleryAsset excludes hidden participant evidence even for its uploader.
+// The preflight verifies bytes before an archive response is committed.
+func (s *AssetService) OpenGalleryAsset(ctx context.Context, viewer AssetViewer, assetID string) (AssetRead, error) {
+	return s.openAsset(ctx, viewer, assetID, false, true, true)
+}
+
+// OpenGalleryAssetForStream rechecks authorization and streams bytes that the
+// archive writer validates as it copies them. Preflight has already verified
+// object availability, so this avoids a third complete object read.
+func (s *AssetService) OpenGalleryAssetForStream(ctx context.Context, viewer AssetViewer, assetID string) (AssetRead, error) {
+	return s.openAsset(ctx, viewer, assetID, false, true, false)
+}
+
+func (s *AssetService) openAsset(ctx context.Context, viewer AssetViewer, assetID string, preview, galleryOnly, verify bool) (AssetRead, error) {
 	if s == nil || s.repository == nil || s.storage == nil {
 		return AssetRead{}, errors.New("asset service is not configured")
 	}
@@ -75,10 +92,13 @@ func (s *AssetService) OpenAsset(ctx context.Context, viewer AssetViewer, assetI
 		if err != nil {
 			return AssetRead{}, fmt.Errorf("check challenge photo link: %w", err)
 		}
-		if !linked || (!viewer.Admin && asset.HiddenAt != nil && (asset.ParticipantID == nil || *asset.ParticipantID != viewer.ParticipantID)) {
+		if !linked || (!viewer.Admin && asset.HiddenAt != nil && (galleryOnly || asset.ParticipantID == nil || *asset.ParticipantID != viewer.ParticipantID)) {
 			return AssetRead{}, ErrNotFound
 		}
 	case domain.AssetPurposeMenuPhoto:
+		if galleryOnly {
+			return AssetRead{}, ErrNotFound
+		}
 		if !viewer.Admin {
 			visible, err := s.repository.IsCurrentMenuPhotoVisible(ctx, viewer.TenantID, viewer.SessionID, assetID)
 			if err != nil {
@@ -100,8 +120,10 @@ func (s *AssetService) OpenAsset(ctx context.Context, viewer AssetViewer, assetI
 	}
 	var expectedDigest [sha256.Size]byte
 	copy(expectedDigest[:], digest)
-	if err := assetstorage.Verify(ctx, s.storage, key, assetstorage.ObjectInfo{Size: size, SHA256: expectedDigest}); err != nil {
-		return AssetRead{}, fmt.Errorf("verify asset object: %w", err)
+	if verify {
+		if err := assetstorage.Verify(ctx, s.storage, key, assetstorage.ObjectInfo{Size: size, SHA256: expectedDigest}); err != nil {
+			return AssetRead{}, fmt.Errorf("verify asset object: %w", err)
+		}
 	}
 	body, err := s.storage.Open(ctx, key)
 	if err != nil {

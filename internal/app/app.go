@@ -25,18 +25,19 @@ type poolOpener func(context.Context, string) (databasePool, error)
 
 // App is the composition root for long-lived application dependencies.
 type App struct {
-	Config       Config
-	Store        *store.Store
-	AdminAuth    *service.AdminAuthService
-	Sessions     *service.SessionService
-	Participants *service.ParticipantService
-	Challenges   *service.ChallengeService
-	Menu         *service.MenuService
-	Orders       *service.OrderService
-	Assets       *service.AssetService
-	Photos       *service.PhotoFeedService
-	AssetStorage assetstorage.Store
-	pool         databasePool
+	Config         Config
+	Store          *store.Store
+	AdminAuth      *service.AdminAuthService
+	Sessions       *service.SessionService
+	Participants   *service.ParticipantService
+	Challenges     *service.ChallengeService
+	Menu           *service.MenuService
+	Orders         *service.OrderService
+	Assets         *service.AssetService
+	Photos         *service.PhotoFeedService
+	PhotoDownloads *service.PhotoDownloadService
+	AssetStorage   assetstorage.Store
+	pool           databasePool
 }
 
 // Open initializes and verifies the application's database and asset storage.
@@ -95,6 +96,7 @@ func (a *App) open(ctx context.Context, opener poolOpener) error {
 	a.AssetStorage = storage
 	a.Assets = service.NewAssetService(a.Store, storage, a.Config.MaxUploadBytes)
 	a.Photos = service.NewPhotoFeedService(a.Store)
+	a.PhotoDownloads = service.NewPhotoDownloadService(a.Photos, a.Assets)
 	a.Menu = service.NewMenuService(a.Store, service.MenuPhotoSupport{Repository: a.Store, Assets: a.Assets, Storage: storage})
 	a.Challenges = service.NewChallengeService(a.Store, service.PhotoChallengeSupport{
 		Repository: a.Store, Assets: a.Assets, Storage: storage,

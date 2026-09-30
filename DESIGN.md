@@ -1210,7 +1210,7 @@ An invalid, cross-session, cross-tenant, hidden, or deleted asset ID is returned
 
 The JSON body contains exactly one of `{ "assetIDs": ["..."] }` or `{ "all": true }`. Selected IDs are deduplicated and all must belong to the authorized challenge-photo set in this session; a foreign or inaccessible ID fails the request rather than silently disappearing. `all: true` resolves the full permitted set on the server, including hidden photos for admin only. No menu photos enter these archives. A single original can also use the content route with `download=1`.
 
-The response is a streamed `application/zip` attachment with deterministic, path-safe, collision-free entry names. The server resolves/authorizes the full set and checks object availability before response headers; a later read failure aborts the transfer and is logged rather than completing a corrupt archive as successful. An empty permitted set returns a valid empty ZIP. Exports remain available after session close. The UI can select individual images, a page range, or the full set without sending thousands of IDs.
+The response is a streamed `application/zip` attachment with deterministic, path-safe, collision-free entry names. The server resolves/authorizes the full set and checks object availability before response headers; a later read failure aborts the transfer and is logged rather than completing a corrupt archive as successful. An empty permitted set returns a valid empty ZIP. Exports remain available after session close. An export is limited to 5,000 photos or 8 GiB of original bytes; larger requests return `413` before ZIP headers. The UI can select individual images, a page range, or the full set without sending thousands of IDs.
 
 ### ModerateSessionPhoto
 

@@ -54,6 +54,7 @@ type fakeAssetReads struct {
 	viewer  service.AssetViewer
 	preview bool
 	err     error
+	corrupt bool
 }
 
 func (s *fakeAssetReads) OpenAsset(_ context.Context, viewer service.AssetViewer, asset string, preview bool) (service.AssetRead, error) {
@@ -71,6 +72,10 @@ func (s *fakeAssetReads) OpenAsset(_ context.Context, viewer service.AssetViewer
 		data, contentType = []byte("preview bytes"), "image/jpeg"
 	}
 	digest := sha256.Sum256(data)
+	if s.corrupt && !preview {
+		data = append([]byte(nil), data...)
+		data[0] ^= 1
+	}
 	return service.AssetRead{Body: io.NopCloser(bytes.NewReader(data)), ContentType: contentType, Filename: "../../cat\r\nX-Evil: yes.webp", Size: int64(len(data)), SHA256: digest[:]}, nil
 }
 
@@ -176,4 +181,15 @@ func TestProtectedAssetRoutesDenyAndReportFailures(t *testing.T) {
 	if w.Header().Get("Cache-Control") != "private, no-store" {
 		t.Fatalf("cache policy: %v", w.Header())
 	}
+}
+
+func TestOriginalDownloadAbortsOnChangedBytes(t *testing.T) {
+	reads := &fakeAssetReads{corrupt: true}
+	router := assetRouter(reads)
+	defer func() {
+		if recovered := recover(); recovered != http.ErrAbortHandler {
+			t.Errorf("expected aborted original download, got %v", recovered)
+		}
+	}()
+	readRequest(router, "/api/sessions/"+routeSession+"/assets/"+routeAsset+"/content?download=1", "guest-token", false)
 }

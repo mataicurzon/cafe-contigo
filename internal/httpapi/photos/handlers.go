@@ -3,6 +3,7 @@ package photos
 import (
 	"context"
 	"errors"
+	"io"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -18,21 +19,35 @@ type PhotoFeedService interface {
 	ListPhotos(context.Context, service.AssetViewer, service.PhotoFeedOptions) (service.PhotoFeedPage, error)
 }
 
-type Handler struct {
-	service PhotoFeedService
-	logger  *slog.Logger
+type PhotoArchiveService interface {
+	PreparePhotoArchive(context.Context, service.AssetViewer, service.PhotoArchiveSelection) (service.PreparedPhotoArchive, error)
+	WritePhotoArchive(context.Context, service.AssetViewer, service.PreparedPhotoArchive, io.Writer) error
 }
 
-func NewHandler(feed PhotoFeedService, logger *slog.Logger) *Handler {
+type Handler struct {
+	service   PhotoFeedService
+	downloads PhotoArchiveService
+	logger    *slog.Logger
+}
+
+func NewHandler(feed PhotoFeedService, logger *slog.Logger, downloads ...PhotoArchiveService) *Handler {
 	if logger == nil {
 		logger = slog.Default()
 	}
-	return &Handler{service: feed, logger: logger}
+	h := &Handler{service: feed, logger: logger}
+	if len(downloads) > 0 {
+		h.downloads = downloads[0]
+	}
+	return h
 }
 
-func (h *Handler) RegisterParticipantRoutes(r chi.Router) { r.Get("/photos", h.listParticipant) }
+func (h *Handler) RegisterParticipantRoutes(r chi.Router) {
+	r.Get("/photos", h.listParticipant)
+	r.Post("/photos/downloads", h.downloadParticipant)
+}
 func (h *Handler) RegisterAdminRoutes(r chi.Router) {
 	r.Get("/sessions/{sessionID}/photos", h.listAdmin)
+	r.Post("/sessions/{sessionID}/photos/downloads", h.downloadAdmin)
 }
 
 func (h *Handler) listParticipant(w http.ResponseWriter, r *http.Request) {
