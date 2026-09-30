@@ -156,7 +156,7 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+async function requestResponse(path: string, init: RequestInit = {}): Promise<Response> {
   const response = await fetch(path, {
     ...init,
     credentials: 'include',
@@ -174,7 +174,17 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     throw new ApiError(response.status, body?.error?.message || `Request failed (${response.status})`, body?.error?.code)
   }
 
+  return response
+}
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const response = await requestResponse(path, init)
   return response.status === 204 ? undefined as T : response.json() as Promise<T>
+}
+
+async function downloadPhotos(path: string, selection: { assetIDs: string[] } | { all: true }): Promise<Blob> {
+  const response = await requestResponse(path, { method: 'POST', body: JSON.stringify(selection) })
+  return response.blob()
 }
 
 export const api = {
@@ -235,6 +245,8 @@ export const api = {
     if (options.visibleOnly) query.set('visible', '1')
     return request<SessionPhotoPage>(`/api/admin/sessions/${encodeURIComponent(sessionID)}/photos${query.size ? `?${query}` : ''}`)
   },
+  downloadAdminPhotos: (sessionID: string, selection: { assetIDs: string[] } | { all: true }) =>
+    downloadPhotos(`/api/admin/sessions/${encodeURIComponent(sessionID)}/photos/downloads`, selection),
   createAdminMenuItem: (sessionID: string, fields: MenuItemFields) => request<MenuItem>(
     `/api/admin/sessions/${encodeURIComponent(sessionID)}/menu`, { method: 'POST', body: JSON.stringify(fields) },
   ),
@@ -277,6 +289,8 @@ export const api = {
     if (options.cursor) query.set('cursor', options.cursor)
     return request<SessionPhotoPage>(`/api/sessions/${encodeURIComponent(sessionID)}/photos${query.size ? `?${query}` : ''}`)
   },
+  downloadParticipantPhotos: (sessionID: string, selection: { assetIDs: string[] } | { all: true }) =>
+    downloadPhotos(`/api/sessions/${encodeURIComponent(sessionID)}/photos/downloads`, selection),
   placeOrder: (sessionID: string, items: OrderSelection[], note: string) => request<PlaceOrderResult>(
     `/api/sessions/${encodeURIComponent(sessionID)}/orders`,
     { method: 'POST', body: JSON.stringify({ items, note }) },
