@@ -1181,7 +1181,7 @@ Lists challenge photos newest first using `(created_at, id)` keyset pagination. 
 }
 ```
 
-The response URLs contain actual session and asset IDs; placeholders above show their shape. The admin response adds `hidden` to each item and uses admin URLs. Limit defaults to 30 with a documented maximum of 100; malformed cursors or limits return `400`.
+The response URLs contain actual session and asset IDs; placeholders above show their shape. The admin response adds `hidden` to each item and uses admin URLs. `visible=1` on the admin route returns only non-hidden, non-deleted challenge photos for the live carousel; the default admin route includes hidden photos for moderation. Menu photos never appear. Limit defaults to 30 with a documented maximum of 100; malformed cursors or limits return `400`. Cursors bind to the session and feed view (participant, admin, or admin visible), so a cursor from one view cannot be used in another. `nextCursor` is null after the final page. A fresh first-page read shows newly completed photos without disturbing older-page traversal.
 
 **Auth**: participant token for this session or admin cookie for the tenant, according to route. Reads remain available after session close.
 

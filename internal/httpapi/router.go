@@ -15,6 +15,7 @@ import (
 	"github.com/mataicurzon/cafe-contigo/internal/httpapi/metrics"
 	"github.com/mataicurzon/cafe-contigo/internal/httpapi/orders"
 	"github.com/mataicurzon/cafe-contigo/internal/httpapi/participants"
+	"github.com/mataicurzon/cafe-contigo/internal/httpapi/photos"
 	"github.com/mataicurzon/cafe-contigo/internal/httpapi/public"
 	"github.com/mataicurzon/cafe-contigo/internal/httpapi/response"
 	"github.com/mataicurzon/cafe-contigo/internal/httpapi/sessions"
@@ -35,6 +36,7 @@ type RouterDeps struct {
 	Menu               menu.MenuService
 	Orders             orders.OrderService
 	Assets             assets.AssetService
+	Photos             photos.PhotoFeedService
 	MaxUploadBytes     int64
 }
 
@@ -60,6 +62,7 @@ func NewRouter(deps RouterDeps) http.Handler {
 			menu.NewHandler(deps.Menu, deps.Logger).RegisterParticipantRoutes(r)
 			orders.NewHandler(deps.Orders, deps.Logger).RegisterParticipantRoutes(r)
 			assets.NewHandler(deps.Assets, deps.Logger).RegisterParticipantRoutes(r)
+			photos.NewHandler(deps.Photos, deps.Logger).RegisterParticipantRoutes(r)
 		})
 		metrics.NewHandler().RegisterParticipantRoutes(r)
 	})
@@ -77,6 +80,7 @@ func NewRouter(deps RouterDeps) http.Handler {
 			participants.NewHandler(deps.AdminParticipants, deps.Logger).RegisterAdminRoutes(r)
 			metrics.NewHandler().RegisterAdminRoutes(r)
 			assets.NewHandler(deps.Assets, deps.Logger).RegisterAdminRoutes(r)
+			photos.NewHandler(deps.Photos, deps.Logger).RegisterAdminRoutes(r)
 		})
 	})
 

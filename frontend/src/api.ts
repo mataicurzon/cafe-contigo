@@ -106,6 +106,20 @@ export type ChallengeCompletion = {
   balance: number
 }
 
+export type SessionPhoto = {
+  assetID: string
+  completionID: string
+  challengeID: string
+  challengeTitle: string
+  uploadedBy: string
+  createdAt: string
+  previewURL: string
+  contentURL: string
+  hidden?: boolean
+}
+
+export type SessionPhotoPage = { items: SessionPhoto[]; nextCursor: string | null }
+
 export type ParticipantSummary = {
   id: string
   displayName: string
@@ -214,6 +228,13 @@ export const api = {
     `/api/admin/sessions/${encodeURIComponent(sessionID)}/challenges/${encodeURIComponent(challengeID)}`, { method: 'DELETE' },
   ),
   listAdminMenu: (sessionID: string) => request<MenuItem[]>(`/api/admin/sessions/${encodeURIComponent(sessionID)}/menu`),
+  listAdminPhotos: (sessionID: string, options: { limit?: number; cursor?: string; visibleOnly?: boolean } = {}) => {
+    const query = new URLSearchParams()
+    if (options.limit !== undefined) query.set('limit', String(options.limit))
+    if (options.cursor) query.set('cursor', options.cursor)
+    if (options.visibleOnly) query.set('visible', '1')
+    return request<SessionPhotoPage>(`/api/admin/sessions/${encodeURIComponent(sessionID)}/photos${query.size ? `?${query}` : ''}`)
+  },
   createAdminMenuItem: (sessionID: string, fields: MenuItemFields) => request<MenuItem>(
     `/api/admin/sessions/${encodeURIComponent(sessionID)}/menu`, { method: 'POST', body: JSON.stringify(fields) },
   ),
@@ -250,6 +271,12 @@ export const api = {
   listParticipantMenu: (sessionID: string) => request<MenuItem[]>(
     `/api/sessions/${encodeURIComponent(sessionID)}/menu`,
   ),
+  listParticipantPhotos: (sessionID: string, options: { limit?: number; cursor?: string } = {}) => {
+    const query = new URLSearchParams()
+    if (options.limit !== undefined) query.set('limit', String(options.limit))
+    if (options.cursor) query.set('cursor', options.cursor)
+    return request<SessionPhotoPage>(`/api/sessions/${encodeURIComponent(sessionID)}/photos${query.size ? `?${query}` : ''}`)
+  },
   placeOrder: (sessionID: string, items: OrderSelection[], note: string) => request<PlaceOrderResult>(
     `/api/sessions/${encodeURIComponent(sessionID)}/orders`,
     { method: 'POST', body: JSON.stringify({ items, note }) },

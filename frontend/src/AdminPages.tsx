@@ -5,6 +5,7 @@ import { Link, useNavigate, useParams } from '@tanstack/react-router'
 import { api, errorMessage, isUnauthorized, type Session, type SessionFields, type SessionState } from './api'
 import { rememberGuestSession } from './guestSession'
 import './AdminPages.css'
+import { AdminPhotoCarousel } from './AdminPhotoCarousel'
 
 const emptyFields: SessionFields = { name: '', description: '', publicSlug: '', startsAt: null, endsAt: null }
 
@@ -236,6 +237,7 @@ function SessionDetailScreen({ sessionId }: { sessionId: string }) {
     <aside className="detail-side"><section className="share-card" aria-labelledby="share-title"><span className="share-card-icon" aria-hidden="true">↗</span><p className="eyebrow">For your guests</p><h2 id="share-title">The cafe link</h2><p>Share this URL or use it as your QR code payload. Guests can see the cafe when you open the session.</p><label className="field"><span>Guest URL / QR text</span><input readOnly value={joinUrl} onFocus={(event) => event.target.select()} /></label><Button variant="secondary" fullWidth onPress={() => void copyLink(joinUrl)}>Copy guest link</Button>{copyMessage && <p className="copy-status" role="status">{copyMessage}</p>}<a href={joinUrl} target="_blank" rel="noreferrer">Preview public link ↗</a></section>
       <section className="timeline-card"><h2>At a glance</h2><dl><div><dt>Planned start</dt><dd>{displayDate(current.startsAt)}</dd></div><div><dt>Planned end</dt><dd>{displayDate(current.endsAt)}</dd></div><div><dt>Opened</dt><dd>{displayDate(current.openedAt)}</dd></div><div><dt>Closed</dt><dd>{displayDate(current.closedAt)}</dd></div></dl></section>
     </aside></div>
+    <AdminPhotoCarousel sessionID={sessionId} sessionState={current.state} />
   </AdminLayout>
 }
 

@@ -211,7 +211,9 @@ func (s *Store) ListAdminChallengePhotos(ctx context.Context, tenantID, sessionI
 }
 
 func photoPageParams(tenantID, sessionID string, cursor *PhotoCursor, limit int32) (pgtype.UUID, pgtype.UUID, pgtype.Timestamptz, pgtype.UUID, error) {
-	if limit < 1 || limit > 100 {
+	// The feed fetches one extra row beyond the public maximum of 100 to
+	// determine whether another page exists.
+	if limit < 1 || limit > 101 {
 		return pgtype.UUID{}, pgtype.UUID{}, pgtype.Timestamptz{}, pgtype.UUID{}, ErrInvalidPhotoPage
 	}
 	tenant, session, err := sessionIDs(tenantID, sessionID)

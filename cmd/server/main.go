@@ -43,6 +43,7 @@ func main() {
 		Menu:               application.Menu,
 		Orders:             application.Orders,
 		Assets:             application.Assets,
+		Photos:             application.Photos,
 		MaxUploadBytes:     cfg.MaxUploadBytes,
 		SecureCookies:      cfg.SecureCookies(),
 	})

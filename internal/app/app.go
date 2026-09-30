@@ -34,6 +34,7 @@ type App struct {
 	Menu         *service.MenuService
 	Orders       *service.OrderService
 	Assets       *service.AssetService
+	Photos       *service.PhotoFeedService
 	AssetStorage assetstorage.Store
 	pool         databasePool
 }
@@ -93,6 +94,7 @@ func (a *App) open(ctx context.Context, opener poolOpener) error {
 	a.Orders = service.NewOrderService(a.Store)
 	a.AssetStorage = storage
 	a.Assets = service.NewAssetService(a.Store, storage, a.Config.MaxUploadBytes)
+	a.Photos = service.NewPhotoFeedService(a.Store)
 	a.Menu = service.NewMenuService(a.Store, service.MenuPhotoSupport{Repository: a.Store, Assets: a.Assets, Storage: storage})
 	a.Challenges = service.NewChallengeService(a.Store, service.PhotoChallengeSupport{
 		Repository: a.Store, Assets: a.Assets, Storage: storage,
