@@ -48,7 +48,8 @@ func TestMilestoneSixWithPostgres(t *testing.T) {
 	})
 	const passcode = "disposable-milestone-six-passcode"
 	application := &app.App{Config: app.Config{AppEnv: "development", HTTPAddr: "127.0.0.1:0", DatabaseURL: databaseURL,
-		AdminTenantSlug: tenantSlug, AdminTenantName: "Milestone Six Cafe", AdminPasscode: passcode}}
+		AdminTenantSlug: tenantSlug, AdminTenantName: "Milestone Six Cafe", AdminPasscode: passcode,
+		AssetBackend: "local", AssetLocalDir: t.TempDir(), MaxUploadBytes: app.DefaultMaxUploadBytes}}
 	if err := application.Open(ctx); err != nil {
 		t.Fatal(err)
 	}

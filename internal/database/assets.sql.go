@@ -13,20 +13,21 @@ import (
 
 const createAsset = `-- name: CreateAsset :one
 INSERT INTO assets (
-    tenant_id, session_id, participant_id, purpose,
+    id, tenant_id, session_id, participant_id, purpose,
     original_storage_key, preview_storage_key, original_filename,
     content_type, byte_size, content_sha256,
     preview_content_type, preview_byte_size, preview_sha256
 ) VALUES (
-    $1, $2, $3, $4,
-    $5, $6, $7,
-    $8, $9, $10,
-    $11, $12, $13
+    $1, $2, $3, $4, $5,
+    $6, $7, $8,
+    $9, $10, $11,
+    $12, $13, $14
 )
 RETURNING id, tenant_id, session_id, participant_id, purpose, original_storage_key, preview_storage_key, original_filename, content_type, byte_size, content_sha256, preview_content_type, preview_byte_size, preview_sha256, created_at, hidden_at, deleted_at
 `
 
 type CreateAssetParams struct {
+	ID                 pgtype.UUID
 	TenantID           pgtype.UUID
 	SessionID          pgtype.UUID
 	ParticipantID      pgtype.UUID
@@ -44,6 +45,7 @@ type CreateAssetParams struct {
 
 func (q *Queries) CreateAsset(ctx context.Context, arg CreateAssetParams) (Asset, error) {
 	row := q.db.QueryRow(ctx, createAsset,
+		arg.ID,
 		arg.TenantID,
 		arg.SessionID,
 		arg.ParticipantID,

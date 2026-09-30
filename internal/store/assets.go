@@ -13,6 +13,7 @@ import (
 var ErrInvalidPhotoPage = errors.New("invalid photo page")
 
 type CreateAssetInput struct {
+	ID                 string
 	ParticipantID      *string
 	Purpose            domain.AssetPurpose
 	OriginalStorageKey string
@@ -36,6 +37,10 @@ func (s *Store) CreateAsset(ctx context.Context, tenantID, sessionID string, in 
 	if err != nil {
 		return domain.Asset{}, err
 	}
+	id, err := sessionUUID(in.ID)
+	if err != nil {
+		return domain.Asset{}, err
+	}
 	var participant pgtype.UUID
 	if in.ParticipantID != nil {
 		participant, err = sessionUUID(*in.ParticipantID)
@@ -44,7 +49,7 @@ func (s *Store) CreateAsset(ctx context.Context, tenantID, sessionID string, in 
 		}
 	}
 	row, err := s.Queries.CreateAsset(ctx, database.CreateAssetParams{
-		TenantID: tenant, SessionID: session, ParticipantID: participant,
+		ID: id, TenantID: tenant, SessionID: session, ParticipantID: participant,
 		Purpose: string(in.Purpose), OriginalStorageKey: in.OriginalStorageKey,
 		PreviewStorageKey: in.PreviewStorageKey, OriginalFilename: in.OriginalFilename,
 		ContentType: in.ContentType, ByteSize: in.ByteSize, ContentSha256: in.ContentSHA256,

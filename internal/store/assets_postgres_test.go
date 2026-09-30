@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/mataicurzon/cafe-contigo/internal/assetstorage"
 	"github.com/mataicurzon/cafe-contigo/internal/database"
 	"github.com/mataicurzon/cafe-contigo/internal/domain"
 	"github.com/mataicurzon/cafe-contigo/internal/store"
@@ -82,8 +83,12 @@ func TestPhotoAssetsWithPostgres(t *testing.T) {
 	menuItem := insert(`INSERT INTO menu_items (tenant_id, session_id, name, price_amount)
 		VALUES ($1, $2, 'Coffee', 3) RETURNING id::text`, tenantA, sessionA)
 	assetInput := func(person *string, purpose domain.AssetPurpose, key string) store.CreateAssetInput {
+		id, err := assetstorage.NewAssetID()
+		if err != nil {
+			t.Fatal(err)
+		}
 		return store.CreateAssetInput{
-			ParticipantID: person, Purpose: purpose, OriginalStorageKey: "original/" + key,
+			ID: id, ParticipantID: person, Purpose: purpose, OriginalStorageKey: "original/" + key,
 			PreviewStorageKey: "preview/" + key, OriginalFilename: "phone.jpg",
 			ContentType: "image/jpeg", ByteSize: 200, ContentSHA256: make([]byte, 32),
 			PreviewContentType: "image/webp", PreviewByteSize: 100, PreviewSHA256: make([]byte, 32),
@@ -94,6 +99,9 @@ func TestPhotoAssetsWithPostgres(t *testing.T) {
 		asset, err := repo.CreateAsset(ctx, tenant, session, in)
 		if err != nil {
 			t.Fatal(err)
+		}
+		if asset.ID != in.ID {
+			t.Fatalf("stored asset ID = %s, want %s", asset.ID, in.ID)
 		}
 		return asset
 	}

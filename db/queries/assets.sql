@@ -1,11 +1,11 @@
 -- name: CreateAsset :one
 INSERT INTO assets (
-    tenant_id, session_id, participant_id, purpose,
+    id, tenant_id, session_id, participant_id, purpose,
     original_storage_key, preview_storage_key, original_filename,
     content_type, byte_size, content_sha256,
     preview_content_type, preview_byte_size, preview_sha256
 ) VALUES (
-    sqlc.arg(tenant_id), sqlc.arg(session_id), sqlc.narg(participant_id), sqlc.arg(purpose),
+    sqlc.arg(id), sqlc.arg(tenant_id), sqlc.arg(session_id), sqlc.narg(participant_id), sqlc.arg(purpose),
     sqlc.arg(original_storage_key), sqlc.arg(preview_storage_key), sqlc.arg(original_filename),
     sqlc.arg(content_type), sqlc.arg(byte_size), sqlc.arg(content_sha256),
     sqlc.arg(preview_content_type), sqlc.arg(preview_byte_size), sqlc.arg(preview_sha256)

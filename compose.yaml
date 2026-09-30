@@ -11,6 +11,9 @@ services:
       ADMIN_TENANT_SLUG: "${ADMIN_TENANT_SLUG:-home}"
       ADMIN_TENANT_NAME: "${ADMIN_TENANT_NAME:-Home Cafe}"
       ADMIN_PASSCODE: "${ADMIN_PASSCODE:-change-me-for-local-development}"
+      ASSET_BACKEND: "${ASSET_BACKEND:-local}"
+      ASSET_LOCAL_DIR: /app/assets
+      MAX_UPLOAD_BYTES: "${MAX_UPLOAD_BYTES:-40000000}"
     ports:
       - "3000:3000"
     depends_on:
@@ -32,6 +35,8 @@ services:
       - ALL
     tmpfs:
       - /tmp
+    volumes:
+      - asset-data:/app/assets
 
   migrate:
     build:
@@ -68,3 +73,4 @@ services:
 
 volumes:
   postgres-data:
+  asset-data:

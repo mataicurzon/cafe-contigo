@@ -54,7 +54,55 @@ func TestLoadConfig(t *testing.T) {
 			if config.AdminPasscode != "coffee-with-friends" {
 				t.Fatalf("AdminPasscode = %q, want configured passcode", config.AdminPasscode)
 			}
+			if config.AssetBackend != "local" || config.AssetLocalDir != ".data/assets" || config.MaxUploadBytes != DefaultMaxUploadBytes {
+				t.Fatalf("asset defaults = %q, %q, %d", config.AssetBackend, config.AssetLocalDir, config.MaxUploadBytes)
+			}
 		})
+	}
+}
+
+func TestLoadAssetConfig(t *testing.T) {
+	t.Setenv("ADMIN_TENANT_SLUG", "home")
+	t.Setenv("ADMIN_TENANT_NAME", "Home Cafe")
+	t.Setenv("ADMIN_PASSCODE", "test-passcode")
+	t.Setenv("ASSET_BACKEND", "local")
+	t.Setenv("ASSET_LOCAL_DIR", t.TempDir())
+	t.Setenv("MAX_UPLOAD_BYTES", "123456")
+	config, err := LoadConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if config.MaxUploadBytes != 123456 || config.AssetLocalDir == "" {
+		t.Fatalf("asset overrides = %+v", config)
+	}
+	for _, value := range []string{"", "0", "-1", "bad", "9223372036854775807", "9223372036854775808"} {
+		t.Run(value, func(t *testing.T) {
+			t.Setenv("MAX_UPLOAD_BYTES", value)
+			if _, err := LoadConfig(); err == nil || !strings.Contains(err.Error(), "MAX_UPLOAD_BYTES") {
+				t.Fatalf("MAX_UPLOAD_BYTES=%q error = %v", value, err)
+			}
+		})
+	}
+	t.Run("empty backend", func(t *testing.T) {
+		t.Setenv("ASSET_BACKEND", "")
+		if _, err := LoadConfig(); err == nil || !strings.Contains(err.Error(), "ASSET_BACKEND") {
+			t.Fatalf("empty backend error = %v", err)
+		}
+	})
+	t.Run("empty local directory", func(t *testing.T) {
+		t.Setenv("ASSET_LOCAL_DIR", "")
+		if _, err := LoadConfig(); err == nil || !strings.Contains(err.Error(), "ASSET_LOCAL_DIR") {
+			t.Fatalf("empty local directory error = %v", err)
+		}
+	})
+	config.AssetBackend = "ftp"
+	if err := config.Validate(); err == nil || !strings.Contains(err.Error(), "ASSET_BACKEND") {
+		t.Fatalf("unsupported asset backend error = %v", err)
+	}
+	config.AssetBackend = "local"
+	config.AssetLocalDir = " "
+	if err := config.Validate(); err == nil || !strings.Contains(err.Error(), "ASSET_LOCAL_DIR") {
+		t.Fatalf("blank asset dir error = %v", err)
 	}
 }
 
@@ -122,7 +170,7 @@ func TestLoadConfigRejectsInvalidAdminBootstrap(t *testing.T) {
 func TestSecureCookies(t *testing.T) {
 	for _, environment := range []string{"", "production", "staging", "development"} {
 		t.Run(environment, func(t *testing.T) {
-			config := validTestConfig()
+			config := validTestConfig(t)
 			config.AppEnv = environment
 			if got, want := config.SecureCookies(), environment != "development"; got != want {
 				t.Fatalf("SecureCookies() = %t, want %t", got, want)

@@ -90,6 +90,54 @@ make migrate-up
 go run ./cmd/server
 ```
 
+## Local photo storage
+
+`ASSET_BACKEND=local` stores private original and preview objects in
+`ASSET_LOCAL_DIR`. A direct Go run defaults to `.data/assets` in the current
+directory; it is ignored by Git. Compose sets `/app/assets` and mounts the
+durable `asset-data` named volume there. The app keeps its root filesystem
+read-only and runs as a non-root user; only the asset volume is writable. The
+volume is initialized with private permissions for that user. The default
+`MAX_UPLOAD_BYTES` is 40,000,000 bytes per original upload. Set it to a positive
+integer to change the limit. `ASSET_BACKEND=s3` will fail startup until the cloud
+adapter is implemented.
+
+The storage layer uses server-generated asset IDs and keys. Client filenames
+are metadata and never become disk paths. Files survive app restarts and image
+rebuilds as long as the named volume is retained. `docker compose down -v`
+**deletes both the database and asset volumes**. No photo upload route is active
+yet; photo challenge integration follows in later milestone 7 subtasks.
+
+Back up both stores in the same maintenance window. Stop the app first so no
+database row or object changes between the two copies, then run:
+
+```sh
+docker compose stop app
+mkdir -p backups
+docker compose exec -T db sh -c 'pg_dump -U "$POSTGRES_USER" -Fc "$POSTGRES_DB"' > backups/cafe.dump
+docker compose run --rm --no-deps --entrypoint sh app -c 'tar -C /app/assets -cf - .' > backups/assets.tar
+docker compose up -d app
+```
+
+Store both backup files privately. Restore into **new, empty** Compose volumes
+with the app stopped. Start only the database, restore the database dump and
+the asset archive, then start the app:
+
+```sh
+docker compose up -d db
+docker compose exec -T db sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists' < backups/cafe.dump
+docker compose run --rm --no-deps --entrypoint sh app -c 'tar -C /app/assets -xf -' < backups/assets.tar
+docker compose up -d app
+```
+
+Check a restored original and preview against their `assets` row's byte sizes
+and SHA-256 checksums before serving traffic. A missing or mismatched object
+means the database and file backups are not a matched pair. The storage module
+provides `assetstorage.Verify` for a streaming integrity check. Restore and
+verification should first be rehearsed with a disposable Compose project.
+Run `bash scripts/verify-local-assets.sh` for a disposable restart, rebuild,
+and paired backup/restore check; it removes its test volumes afterward.
+
 Open <http://localhost:3000/admin/login>, enter the configured tenant slug and
 passcode, create a draft cafe, open it, and follow its `/s/{publicSlug}` guest
 link. Enter a display name to join and reach `/app/dashboard`. Return to the

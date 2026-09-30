@@ -42,7 +42,10 @@ FROM alpine:3.22
 
 RUN apk add --no-cache ca-certificates \
     && addgroup -S app \
-    && adduser -S -G app -h /app app
+    && adduser -S -G app -h /app app \
+    && mkdir -p /app/assets \
+    && chown app:app /app/assets \
+    && chmod 0700 /app/assets
 
 WORKDIR /app
 
