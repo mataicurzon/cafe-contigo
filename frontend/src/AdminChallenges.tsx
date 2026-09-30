@@ -21,7 +21,12 @@ function fieldsFromChallenge(challenge: Challenge): FormFields {
 }
 
 function formatEvidence(value: Challenge['evidenceType']) {
-  return value === 'TEXT' ? 'Text response' : 'No response'
+  switch (value) {
+    case 'TEXT': return 'Text response'
+    case 'PHOTO': return 'Photo'
+    case 'TEXT_AND_PHOTO': return 'Text and photo'
+    default: return 'No response'
+  }
 }
 
 export function AdminChallengesPage() {
@@ -128,7 +133,7 @@ function AdminChallengesScreen({ sessionId }: { sessionId: string }) {
         <label className="field"><span>Title <b>*</b></span><input id="challenge-title" value={fields.title} onChange={(e) => setFields({ ...fields, title: e.target.value })} /></label>
         <label className="field"><span>Description</span><textarea rows={3} value={fields.description} onChange={(e) => setFields({ ...fields, description: e.target.value })} /></label>
         <label className="field"><span>Reward points <b>*</b></span><input type="number" min="0" step="1" value={fields.rewardAmount} onChange={(e) => setFields({ ...fields, rewardAmount: e.target.value })} /></label>
-        <label className="field"><span>Response required</span><select value={fields.evidenceType} onChange={(e) => setFields({ ...fields, evidenceType: e.target.value as ChallengeFields['evidenceType'] })}><option value="NONE">No response</option><option value="TEXT">Text response</option></select></label>
+        <label className="field"><span>Response required</span><select value={fields.evidenceType} onChange={(e) => setFields({ ...fields, evidenceType: e.target.value as ChallengeFields['evidenceType'] })}><option value="NONE">No response</option><option value="TEXT">Text response</option><option value="PHOTO">Photo</option><option value="TEXT_AND_PHOTO">Text and photo</option></select></label>
         <label className="field"><span>Repeat policy</span><select value={fields.repeatPolicy} onChange={(e) => setFields({ ...fields, repeatPolicy: e.target.value as ChallengeFields['repeatPolicy'] })}><option value="ONCE_PER_PARTICIPANT">Once per guest</option><option value="REPEATABLE">Repeatable</option></select></label>
         <label className="field"><span>Sort order</span><input type="number" step="1" value={fields.sortOrder} onChange={(e) => setFields({ ...fields, sortOrder: e.target.value })} /><small>Lower numbers appear first.</small></label>
         <label className="challenge-active"><input type="checkbox" checked={fields.isActive} onChange={(e) => setFields({ ...fields, isActive: e.target.checked })} /> Active</label>

@@ -21,6 +21,7 @@ export type ParticipantContext = {
   participant: { id: string; displayName: string }
   balance: number
   activeOrderCount: number
+  maxUploadBytes: number
 }
 
 export type JoinParticipantResult = {
@@ -41,7 +42,7 @@ export type Challenge = {
   title: string
   description: string
   rewardAmount: number
-  evidenceType: 'NONE' | 'TEXT'
+  evidenceType: 'NONE' | 'TEXT' | 'PHOTO' | 'TEXT_AND_PHOTO'
   repeatPolicy: 'ONCE_PER_PARTICIPANT' | 'REPEATABLE'
   sortOrder: number
   isActive: boolean
@@ -95,10 +96,11 @@ export type ChallengeCompletionHistory = {
   challengeTitle: string
   completedAt: string
   earnedAmount: number
+  photoAssetID: string | null
 }
 
 export type ChallengeCompletion = {
-  completion: { id: string; completedAt: string }
+  completion: { id: string; completedAt: string; photoAssetID: string | null }
   ledgerEntry: { id: string; amount: number } | null
   balance: number
 }
@@ -144,7 +146,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     ...init,
     credentials: 'include',
     headers: {
-      ...(init.body ? { 'Content-Type': 'application/json' } : {}),
+      ...(typeof init.body === 'string' ? { 'Content-Type': 'application/json' } : {}),
       ...init.headers,
     },
   })
@@ -248,6 +250,15 @@ export const api = {
     `/api/sessions/${encodeURIComponent(sessionID)}/challenges/${encodeURIComponent(challengeID)}/completions`,
     { method: 'POST', body: JSON.stringify({ response }) },
   ),
+  completePhotoChallenge: (sessionID: string, challengeID: string, response: { text?: string }, photo: File, idempotencyKey: string) => {
+    const body = new FormData()
+    body.append('response', JSON.stringify(response))
+    body.append('photo', photo)
+    return request<ChallengeCompletion>(
+      `/api/sessions/${encodeURIComponent(sessionID)}/challenges/${encodeURIComponent(challengeID)}/completions`,
+      { method: 'POST', body, headers: { 'Idempotency-Key': idempotencyKey } },
+    )
+  },
 }
 
 export function errorMessage(error: unknown): string {

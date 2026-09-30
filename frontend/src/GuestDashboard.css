@@ -55,6 +55,25 @@
 .guest-challenge-detail .admin-form { padding-top: 24px; border-top: 1px solid var(--border); }
 .guest-challenge-detail .success-notice { margin-top: 24px; }
 .guest-challenge-note { margin: 24px 0; padding: 14px 18px; border-radius: 12px; background: var(--accent-soft); color: var(--foreground); font-size: .9rem; line-height: 1.5; }
+.guest-photo-upload { display: grid; gap: 14px; }
+.guest-photo-upload-title { margin: 0; font-weight: 750; }
+.guest-photo-help { margin: 0; color: var(--muted-foreground); font-size: .86rem; line-height: 1.5; }
+.guest-photo-choices { display: flex; flex-wrap: wrap; gap: 10px; }
+.guest-photo-input { position: absolute; width: 1px; height: 1px; overflow: hidden; opacity: 0; pointer-events: none; }
+.guest-photo-choice { min-height: 48px; padding: 10px 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--accent); font: inherit; font-size: .9rem; font-weight: 750; cursor: pointer; }
+.guest-photo-choice:hover, .guest-photo-choice:focus-visible { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.guest-photo-choice:disabled, .guest-photo-different:disabled { opacity: .55; cursor: not-allowed; }
+.guest-photo-selected { display: flex; align-items: center; gap: 14px; min-width: 0; padding: 12px; border: 1px solid var(--border); border-radius: 14px; }
+.guest-photo-selected img { width: 82px; height: 82px; flex: 0 0 82px; border-radius: 9px; object-fit: cover; }
+.guest-photo-selected div { display: grid; gap: 4px; min-width: 0; flex: 1; }
+.guest-photo-selected strong { overflow-wrap: anywhere; font-size: .88rem; }
+.guest-photo-selected span { color: var(--muted-foreground); font-size: .8rem; }
+.guest-photo-selected button, .guest-photo-different { min-height: 44px; border: 0; background: transparent; color: var(--accent); font: inherit; font-size: .85rem; font-weight: 750; cursor: pointer; }
+.guest-photo-sharing { margin: 0; padding: 12px 14px; border-radius: 12px; background: var(--accent-soft); font-size: .88rem; line-height: 1.5; }
+.guest-history-photo-link, .guest-history-photo-fallback { display: grid; place-items: center; flex: 0 0 72px; width: 72px; height: 72px; border-radius: 10px; background: var(--accent-soft); }
+.guest-history-photo-link img { width: 72px; height: 72px; border-radius: 10px; object-fit: cover; }
+.guest-history-photo-fallback { padding: 6px; color: var(--muted-foreground); font-size: .72rem; text-align: center; }
 @media (max-width: 760px) { .participant-destinations { grid-template-columns: 1fr; } .participant-destination { min-height: 82px; } }
+@media (max-width: 580px) { .guest-challenge-detail { padding: 24px 18px; } .guest-photo-choices, .guest-photo-choice, .guest-challenge-submit { width: 100%; } .guest-photo-selected { flex-wrap: wrap; } .guest-photo-selected button { margin-left: auto; } .guest-history-card { align-items: start; } }
 @media (max-width: 580px) { .participant-header, .participant-main { width: min(100% - 32px, 460px); } .participant-header { min-height: 70px; } .participant-header-label { display: none; } .participant-hero-mark { display: none; } .participant-summary { grid-template-columns: 1fr; gap: 13px; margin-top: 34px; } .participant-stat { min-height: 160px; padding: 24px; } .participant-stat strong { font-size: 4rem; } .participant-explore { margin-top: 46px; } .guest-challenges-heading { align-items: start; flex-direction: column; } .guest-challenge-card { padding: 18px; } }
 @media (max-width: 580px) { .participant-main { padding-bottom: 110px; } .participant-footer { position: sticky; bottom: 0; z-index: 5; padding: 8px 12px max(8px, env(safe-area-inset-bottom)); background: var(--surface); box-shadow: 0 -8px 22px oklch(.29 .03 48 / 6%); } .participant-footer nav { width: 100%; justify-content: space-around; flex-wrap: nowrap; gap: 3px; } .participant-footer nav a { min-width: 0; min-height: 48px; justify-content: center; padding: 0 4px; font-size: .72rem; } .participant-footer > span { display: none; } }

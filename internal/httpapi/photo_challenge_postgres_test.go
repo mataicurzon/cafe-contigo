@@ -134,7 +134,7 @@ func TestPhotoChallengeCompletionWithPostgres(t *testing.T) {
 	challenges := service.NewChallengeService(repo, service.PhotoChallengeSupport{Repository: repo, Assets: assets, Storage: storage, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	router := httpapi.NewRouter(httpapi.RouterDeps{
 		Logger:         slog.New(slog.NewTextHandler(io.Discard, nil)),
-		PublicSessions: sessions, ParticipantJoin: participants, ParticipantAuth: participants,
+		PublicSessions: sessions, ParticipantJoin: participants, ParticipantAuth: participants, ParticipantContext: participants,
 		Challenges: challenges, Assets: assets, AdminAuth: photoTestAdminAuth{tenantID}, MaxUploadBytes: 1_000_000,
 	})
 	request := func(method, path, contentType, key string, body []byte, cookie *http.Cookie) *httptest.ResponseRecorder {
@@ -161,6 +161,9 @@ func TestPhotoChallengeCompletionWithPostgres(t *testing.T) {
 		return w.Result().Cookies()[0]
 	}
 	owner, other := join("Alex"), join("Bea")
+	if w := request("GET", "/api/sessions/"+sessionID+"/me", "", "", nil, owner); w.Code != 200 || !strings.Contains(w.Body.String(), `"maxUploadBytes":1000000`) {
+		t.Fatalf("participant upload limit: %d %s", w.Code, w.Body)
+	}
 	challenge := func(evidence, repeat string, reward int, session string) string {
 		t.Helper()
 		var id string

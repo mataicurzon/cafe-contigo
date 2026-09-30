@@ -320,6 +320,7 @@ Returns the current participant context for a session.
 | `participant` | object | Current participant summary. |
 | `balance` | integer | Current ledger-derived balance. |
 | `activeOrderCount` | integer | Number of non-terminal orders. |
+| `maxUploadBytes` | integer | Configured maximum photo file size for client guidance; the server enforces it on upload. |
 
 ```json
 {
@@ -333,7 +334,8 @@ Returns the current participant context for a session.
     "displayName": "Matai"
   },
   "balance": 12,
-  "activeOrderCount": 1
+  "activeOrderCount": 1,
+  "maxUploadBytes": 40000000
 }
 ```
 

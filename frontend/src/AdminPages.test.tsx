@@ -218,6 +218,36 @@ describe('admin challenges', () => {
     expect(requests.filter((request) => request.method === 'PATCH').at(-1)?.body).toEqual({ isActive: false })
   })
 
+  it('creates photo challenges and lets the host switch to text and photo', async () => {
+    const user = userEvent.setup()
+    let current: Challenge | null = null
+    reply = (requestPath, method, body) => {
+      if (requestPath === path && method === 'GET') return { body: current ? [current] : [] }
+      if (requestPath === path && method === 'POST') {
+        current = { ...challenge, ...(body as object) }
+        return { status: 201, body: current }
+      }
+      if (requestPath === `${path}/${challenge.id}` && method === 'PATCH') {
+        current = { ...current!, ...(body as object) }
+        return { body: current }
+      }
+      return { status: 404 }
+    }
+    page(`/admin/sessions/${draft.id}/challenges`)
+    await screen.findByText('No challenges yet.')
+    await user.type(screen.getByLabelText('Title *'), 'Photo challenge')
+    await user.selectOptions(screen.getByLabelText('Response required'), 'PHOTO')
+    await user.click(screen.getByRole('button', { name: 'Create challenge' }))
+    expect(await screen.findByRole('heading', { name: 'Photo challenge' })).toBeInTheDocument()
+    expect(within(screen.getByRole('article')).getByText('Photo')).toBeInTheDocument()
+    expect(requests.find((request) => request.method === 'POST')?.body).toMatchObject({ evidenceType: 'PHOTO' })
+    await user.click(screen.getByRole('button', { name: 'Edit' }))
+    await user.selectOptions(screen.getByLabelText('Response required'), 'TEXT_AND_PHOTO')
+    await user.click(screen.getByRole('button', { name: 'Save challenge' }))
+    expect(await within(screen.getByRole('article')).findByText('Text and photo')).toBeInTheDocument()
+    expect(requests.find((request) => request.method === 'PATCH')?.body).toMatchObject({ evidenceType: 'TEXT_AND_PHOTO' })
+  })
+
   it('validates fields and shows API errors', async () => {
     const user = userEvent.setup()
     reply = (requestPath, method) => requestPath === path && method === 'GET' ? { body: [] }

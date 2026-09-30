@@ -53,7 +53,7 @@ func NewRouter(deps RouterDeps) http.Handler {
 
 	r.Route("/api/sessions/{sessionID}", func(r chi.Router) {
 		participantAuth := participants.NewAuth(deps.ParticipantAuth, deps.Logger)
-		r.With(participantAuth.RequireParticipant).Get("/me", sessions.NewParticipantHandler(deps.ParticipantContext, deps.Logger).GetMe)
+		r.With(participantAuth.RequireParticipant).Get("/me", sessions.NewParticipantHandler(deps.ParticipantContext, deps.Logger, deps.MaxUploadBytes).GetMe)
 		r.Group(func(r chi.Router) {
 			r.Use(participantAuth.RequireParticipant)
 			challenges.NewHandler(deps.Challenges, deps.Logger, deps.MaxUploadBytes).RegisterParticipantRoutes(r)
