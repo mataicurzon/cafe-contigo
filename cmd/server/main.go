@@ -42,6 +42,11 @@ func main() {
 		Challenges:         application.Challenges,
 		Menu:               application.Menu,
 		Orders:             application.Orders,
+		Assets:             application.Assets,
+		Photos:             application.Photos,
+		PhotoDownloads:     application.PhotoDownloads,
+		PhotoModeration:    application.PhotoModeration,
+		MaxUploadBytes:     cfg.MaxUploadBytes,
 		SecureCookies:      cfg.SecureCookies(),
 	})
 

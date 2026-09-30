@@ -21,6 +21,7 @@ export type ParticipantContext = {
   participant: { id: string; displayName: string }
   balance: number
   activeOrderCount: number
+  maxUploadBytes: number
 }
 
 export type JoinParticipantResult = {
@@ -41,7 +42,7 @@ export type Challenge = {
   title: string
   description: string
   rewardAmount: number
-  evidenceType: 'NONE' | 'TEXT'
+  evidenceType: 'NONE' | 'TEXT' | 'PHOTO' | 'TEXT_AND_PHOTO'
   repeatPolicy: 'ONCE_PER_PARTICIPANT' | 'REPEATABLE'
   sortOrder: number
   isActive: boolean
@@ -60,6 +61,7 @@ export type MenuItem = {
   sortOrder: number
   isAvailable: boolean
   optionSchema: Record<string, string[]>
+  photoAssetID: string | null
   createdAt: string
   updatedAt: string
 }
@@ -95,13 +97,29 @@ export type ChallengeCompletionHistory = {
   challengeTitle: string
   completedAt: string
   earnedAmount: number
+  photoAssetID: string | null
 }
 
 export type ChallengeCompletion = {
-  completion: { id: string; completedAt: string }
+  completion: { id: string; completedAt: string; photoAssetID: string | null }
   ledgerEntry: { id: string; amount: number } | null
   balance: number
 }
+
+export type SessionPhoto = {
+  assetID: string
+  completionID: string
+  challengeID: string
+  challengeTitle: string
+  uploadedBy: string
+  createdAt: string
+  previewURL: string
+  contentURL: string
+  hidden?: boolean
+}
+
+export type SessionPhotoPage = { items: SessionPhoto[]; nextCursor: string | null }
+export type PhotoDeletion = { assetID: string; deleted: true; cleanupPending: boolean }
 
 export type ParticipantSummary = {
   id: string
@@ -139,12 +157,12 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+async function requestResponse(path: string, init: RequestInit = {}): Promise<Response> {
   const response = await fetch(path, {
     ...init,
     credentials: 'include',
     headers: {
-      ...(init.body ? { 'Content-Type': 'application/json' } : {}),
+      ...(typeof init.body === 'string' ? { 'Content-Type': 'application/json' } : {}),
       ...init.headers,
     },
   })
@@ -157,7 +175,17 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     throw new ApiError(response.status, body?.error?.message || `Request failed (${response.status})`, body?.error?.code)
   }
 
+  return response
+}
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const response = await requestResponse(path, init)
   return response.status === 204 ? undefined as T : response.json() as Promise<T>
+}
+
+async function downloadPhotos(path: string, selection: { assetIDs: string[] } | { all: true }): Promise<Blob> {
+  const response = await requestResponse(path, { method: 'POST', body: JSON.stringify(selection) })
+  return response.blob()
 }
 
 export const api = {
@@ -211,6 +239,23 @@ export const api = {
     `/api/admin/sessions/${encodeURIComponent(sessionID)}/challenges/${encodeURIComponent(challengeID)}`, { method: 'DELETE' },
   ),
   listAdminMenu: (sessionID: string) => request<MenuItem[]>(`/api/admin/sessions/${encodeURIComponent(sessionID)}/menu`),
+  listAdminPhotos: (sessionID: string, options: { limit?: number; cursor?: string; visibleOnly?: boolean } = {}) => {
+    const query = new URLSearchParams()
+    if (options.limit !== undefined) query.set('limit', String(options.limit))
+    if (options.cursor) query.set('cursor', options.cursor)
+    if (options.visibleOnly) query.set('visible', '1')
+    return request<SessionPhotoPage>(`/api/admin/sessions/${encodeURIComponent(sessionID)}/photos${query.size ? `?${query}` : ''}`)
+  },
+  downloadAdminPhotos: (sessionID: string, selection: { assetIDs: string[] } | { all: true }) =>
+    downloadPhotos(`/api/admin/sessions/${encodeURIComponent(sessionID)}/photos/downloads`, selection),
+  setAdminPhotoHidden: (sessionID: string, assetID: string, hidden: boolean) => request<{ assetID: string; hidden: boolean }>(
+    `/api/admin/sessions/${encodeURIComponent(sessionID)}/photos/${encodeURIComponent(assetID)}`,
+    { method: 'PATCH', body: JSON.stringify({ hidden }) },
+  ),
+  deleteAdminPhoto: (sessionID: string, assetID: string) => request<PhotoDeletion>(
+    `/api/admin/sessions/${encodeURIComponent(sessionID)}/photos/${encodeURIComponent(assetID)}`,
+    { method: 'DELETE' },
+  ),
   createAdminMenuItem: (sessionID: string, fields: MenuItemFields) => request<MenuItem>(
     `/api/admin/sessions/${encodeURIComponent(sessionID)}/menu`, { method: 'POST', body: JSON.stringify(fields) },
   ),
@@ -219,6 +264,16 @@ export const api = {
   ),
   deleteAdminMenuItem: (sessionID: string, itemID: string) => request<MenuItem | undefined>(
     `/api/admin/sessions/${encodeURIComponent(sessionID)}/menu/${encodeURIComponent(itemID)}`, { method: 'DELETE' },
+  ),
+  uploadAdminMenuPhoto: (sessionID: string, itemID: string, photo: File) => {
+    const body = new FormData()
+    body.append('photo', photo)
+    return request<{ asset: { id: string; contentType: string; byteSize: number }; menuItem: MenuItem }>(
+      `/api/admin/sessions/${encodeURIComponent(sessionID)}/menu/${encodeURIComponent(itemID)}/photo`, { method: 'POST', body },
+    )
+  },
+  removeAdminMenuPhoto: (sessionID: string, itemID: string) => request<MenuItem>(
+    `/api/admin/sessions/${encodeURIComponent(sessionID)}/menu/${encodeURIComponent(itemID)}/photo`, { method: 'DELETE' },
   ),
   getPublicSession: (slug: string) => request<PublicSession>(`/api/public/sessions/${encodeURIComponent(slug)}`),
   joinParticipant: (slug: string, displayName: string) => request<JoinParticipantResult>(
@@ -237,6 +292,14 @@ export const api = {
   listParticipantMenu: (sessionID: string) => request<MenuItem[]>(
     `/api/sessions/${encodeURIComponent(sessionID)}/menu`,
   ),
+  listParticipantPhotos: (sessionID: string, options: { limit?: number; cursor?: string } = {}) => {
+    const query = new URLSearchParams()
+    if (options.limit !== undefined) query.set('limit', String(options.limit))
+    if (options.cursor) query.set('cursor', options.cursor)
+    return request<SessionPhotoPage>(`/api/sessions/${encodeURIComponent(sessionID)}/photos${query.size ? `?${query}` : ''}`)
+  },
+  downloadParticipantPhotos: (sessionID: string, selection: { assetIDs: string[] } | { all: true }) =>
+    downloadPhotos(`/api/sessions/${encodeURIComponent(sessionID)}/photos/downloads`, selection),
   placeOrder: (sessionID: string, items: OrderSelection[], note: string) => request<PlaceOrderResult>(
     `/api/sessions/${encodeURIComponent(sessionID)}/orders`,
     { method: 'POST', body: JSON.stringify({ items, note }) },
@@ -248,6 +311,15 @@ export const api = {
     `/api/sessions/${encodeURIComponent(sessionID)}/challenges/${encodeURIComponent(challengeID)}/completions`,
     { method: 'POST', body: JSON.stringify({ response }) },
   ),
+  completePhotoChallenge: (sessionID: string, challengeID: string, response: { text?: string }, photo: File, idempotencyKey: string) => {
+    const body = new FormData()
+    body.append('response', JSON.stringify(response))
+    body.append('photo', photo)
+    return request<ChallengeCompletion>(
+      `/api/sessions/${encodeURIComponent(sessionID)}/challenges/${encodeURIComponent(challengeID)}/completions`,
+      { method: 'POST', body, headers: { 'Idempotency-Key': idempotencyKey } },
+    )
+  },
 }
 
 export function errorMessage(error: unknown): string {

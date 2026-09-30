@@ -15,15 +15,20 @@ type ParticipantContextService interface {
 }
 
 type ParticipantHandler struct {
-	service ParticipantContextService
-	logger  *slog.Logger
+	service        ParticipantContextService
+	logger         *slog.Logger
+	maxUploadBytes int64
 }
 
-func NewParticipantHandler(service ParticipantContextService, logger *slog.Logger) *ParticipantHandler {
+func NewParticipantHandler(service ParticipantContextService, logger *slog.Logger, maxUploadBytes ...int64) *ParticipantHandler {
 	if logger == nil {
 		logger = slog.Default()
 	}
-	return &ParticipantHandler{service: service, logger: logger}
+	limit := int64(40_000_000)
+	if len(maxUploadBytes) > 0 && maxUploadBytes[0] > 0 {
+		limit = maxUploadBytes[0]
+	}
+	return &ParticipantHandler{service: service, logger: logger, maxUploadBytes: limit}
 }
 
 func (h *ParticipantHandler) GetMe(w http.ResponseWriter, r *http.Request) {
@@ -49,5 +54,6 @@ func (h *ParticipantHandler) GetMe(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
+	result.MaxUploadBytes = h.maxUploadBytes
 	response.WriteJSON(w, http.StatusOK, result)
 }

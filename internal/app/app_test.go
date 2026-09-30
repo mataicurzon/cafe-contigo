@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"os"
 	"strings"
 	"testing"
 
@@ -105,7 +106,7 @@ func TestAppOpen(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			pool := &testPool{pingErr: test.pingErr, execErr: test.execErr}
 			app := App{
-				Config: validTestConfig(),
+				Config: validTestConfig(t),
 			}
 			opener := func(_ context.Context, databaseURL string) (databasePool, error) {
 				if databaseURL != app.Config.DatabaseURL {
@@ -122,6 +123,9 @@ func TestAppOpen(t *testing.T) {
 				t.Fatalf("Store initialized = %t, want %t", app.Store != nil, test.wantStore)
 			}
 			if test.wantStore {
+				if app.AssetStorage == nil {
+					t.Fatal("asset storage was not initialized")
+				}
 				if app.Sessions == nil {
 					t.Fatal("session service was not initialized")
 				}
@@ -160,6 +164,39 @@ func TestAppOpen(t *testing.T) {
 	}
 }
 
+func TestAppOpenRejectsUnavailableAssetStorage(t *testing.T) {
+	for _, test := range []struct {
+		name, backend, path, want string
+	}{
+		{"s3 not configured", "s3", "", "ASSET_BACKEND=s3"},
+		{"path is a file", "local", "file", "asset storage"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			config := validTestConfig(t)
+			config.AssetBackend = test.backend
+			if test.path == "file" {
+				path := t.TempDir() + "/file"
+				if err := os.WriteFile(path, []byte("not a directory"), 0600); err != nil {
+					t.Fatal(err)
+				}
+				config.AssetLocalDir = path
+			}
+			pool := &testPool{}
+			application := App{Config: config}
+			err := application.open(context.Background(), func(context.Context, string) (databasePool, error) { return pool, nil })
+			if err == nil || !strings.Contains(err.Error(), test.want) {
+				t.Fatalf("Open error = %v, want %q", err, test.want)
+			}
+			if test.path == "file" && strings.Contains(err.Error(), config.AssetLocalDir) {
+				t.Fatalf("storage error exposed local path: %v", err)
+			}
+			if !pool.closed {
+				t.Fatal("failed startup left database pool open")
+			}
+		})
+	}
+}
+
 func TestOpenPool(t *testing.T) {
 	tests := []struct {
 		name        string
@@ -192,7 +229,7 @@ func TestOpenPool(t *testing.T) {
 
 func TestAppOpenRejectsInvalidDatabaseURL(t *testing.T) {
 	app := App{
-		Config: validTestConfig(),
+		Config: validTestConfig(t),
 	}
 	app.Config.DatabaseURL = "postgres://%"
 
@@ -224,14 +261,14 @@ func TestAppOpenDoesNotReplaceExistingTenant(t *testing.T) {
 		return pool, nil
 	}
 
-	first := App{Config: validTestConfig()}
+	first := App{Config: validTestConfig(t)}
 	if err := first.open(context.Background(), opener); err != nil {
 		t.Fatalf("first open() error = %v", err)
 	}
 	first.Close()
 	firstHash := pool.tenant.adminPasscodeHash
 
-	secondConfig := validTestConfig()
+	secondConfig := validTestConfig(t)
 	secondConfig.AdminTenantName = "Changed Name"
 	secondConfig.AdminPasscode = "changed-passcode"
 	second := App{Config: secondConfig}
@@ -257,12 +294,16 @@ func TestAppOpenDoesNotReplaceExistingTenant(t *testing.T) {
 	}
 }
 
-func validTestConfig() Config {
+func validTestConfig(t *testing.T) Config {
+	t.Helper()
 	return Config{
 		HTTPAddr:        ":3000",
 		DatabaseURL:     "postgres://database.example/application",
 		AdminTenantSlug: "home",
 		AdminTenantName: "Home Cafe",
 		AdminPasscode:   "coffee-with-friends",
+		AssetBackend:    "local",
+		AssetLocalDir:   t.TempDir(),
+		MaxUploadBytes:  DefaultMaxUploadBytes,
 	}
 }

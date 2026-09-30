@@ -32,6 +32,7 @@ type ParticipantSessionContext struct {
 	} `json:"participant"`
 	Balance          int64 `json:"balance"`
 	ActiveOrderCount int64 `json:"activeOrderCount"`
+	MaxUploadBytes   int64 `json:"maxUploadBytes"`
 }
 
 func (s *ParticipantService) AuthenticateParticipant(ctx context.Context, sessionID, token string) (AuthenticatedParticipant, error) {

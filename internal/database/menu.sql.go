@@ -17,7 +17,7 @@ INSERT INTO menu_items (
     category, sort_order, is_available, option_schema
 ) SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9 FROM sessions
 WHERE tenant_id = $1 AND id = $2
-RETURNING id, tenant_id, session_id, name, description, price_amount, category, sort_order, is_available, option_schema, created_at, updated_at
+RETURNING id, tenant_id, session_id, name, description, price_amount, category, sort_order, is_available, option_schema, created_at, updated_at, photo_asset_id
 `
 
 type CreateMenuItemParams struct {
@@ -58,6 +58,7 @@ func (q *Queries) CreateMenuItem(ctx context.Context, arg CreateMenuItemParams) 
 		&i.OptionSchema,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.PhotoAssetID,
 	)
 	return i, err
 }
@@ -65,7 +66,7 @@ func (q *Queries) CreateMenuItem(ctx context.Context, arg CreateMenuItemParams) 
 const deactivateMenuItem = `-- name: DeactivateMenuItem :one
 UPDATE menu_items SET is_available = false, updated_at = statement_timestamp()
 WHERE tenant_id = $1 AND session_id = $2 AND id = $3
-RETURNING id, tenant_id, session_id, name, description, price_amount, category, sort_order, is_available, option_schema, created_at, updated_at
+RETURNING id, tenant_id, session_id, name, description, price_amount, category, sort_order, is_available, option_schema, created_at, updated_at, photo_asset_id
 `
 
 type DeactivateMenuItemParams struct {
@@ -90,6 +91,7 @@ func (q *Queries) DeactivateMenuItem(ctx context.Context, arg DeactivateMenuItem
 		&i.OptionSchema,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.PhotoAssetID,
 	)
 	return i, err
 }
@@ -115,7 +117,7 @@ func (q *Queries) DeleteUnusedMenuItem(ctx context.Context, arg DeleteUnusedMenu
 }
 
 const getMenuItem = `-- name: GetMenuItem :one
-SELECT id, tenant_id, session_id, name, description, price_amount, category, sort_order, is_available, option_schema, created_at, updated_at FROM menu_items
+SELECT id, tenant_id, session_id, name, description, price_amount, category, sort_order, is_available, option_schema, created_at, updated_at, photo_asset_id FROM menu_items
 WHERE tenant_id = $1 AND session_id = $2 AND id = $3
 `
 
@@ -141,12 +143,13 @@ func (q *Queries) GetMenuItem(ctx context.Context, arg GetMenuItemParams) (MenuI
 		&i.OptionSchema,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.PhotoAssetID,
 	)
 	return i, err
 }
 
 const listAdminMenuItems = `-- name: ListAdminMenuItems :many
-SELECT id, tenant_id, session_id, name, description, price_amount, category, sort_order, is_available, option_schema, created_at, updated_at FROM menu_items
+SELECT id, tenant_id, session_id, name, description, price_amount, category, sort_order, is_available, option_schema, created_at, updated_at, photo_asset_id FROM menu_items
 WHERE tenant_id = $1 AND session_id = $2
 ORDER BY sort_order, created_at, id
 `
@@ -178,6 +181,7 @@ func (q *Queries) ListAdminMenuItems(ctx context.Context, arg ListAdminMenuItems
 			&i.OptionSchema,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.PhotoAssetID,
 		); err != nil {
 			return nil, err
 		}
@@ -190,7 +194,7 @@ func (q *Queries) ListAdminMenuItems(ctx context.Context, arg ListAdminMenuItems
 }
 
 const listAvailableMenuItems = `-- name: ListAvailableMenuItems :many
-SELECT id, tenant_id, session_id, name, description, price_amount, category, sort_order, is_available, option_schema, created_at, updated_at FROM menu_items
+SELECT id, tenant_id, session_id, name, description, price_amount, category, sort_order, is_available, option_schema, created_at, updated_at, photo_asset_id FROM menu_items
 WHERE tenant_id = $1 AND session_id = $2 AND is_available
 ORDER BY sort_order, created_at, id
 `
@@ -222,6 +226,7 @@ func (q *Queries) ListAvailableMenuItems(ctx context.Context, arg ListAvailableM
 			&i.OptionSchema,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.PhotoAssetID,
 		); err != nil {
 			return nil, err
 		}
@@ -234,7 +239,7 @@ func (q *Queries) ListAvailableMenuItems(ctx context.Context, arg ListAvailableM
 }
 
 const lockAvailableMenuItemForOrder = `-- name: LockAvailableMenuItemForOrder :one
-SELECT m.id, m.tenant_id, m.session_id, m.name, m.description, m.price_amount, m.category, m.sort_order, m.is_available, m.option_schema, m.created_at, m.updated_at FROM menu_items m
+SELECT m.id, m.tenant_id, m.session_id, m.name, m.description, m.price_amount, m.category, m.sort_order, m.is_available, m.option_schema, m.created_at, m.updated_at, m.photo_asset_id FROM menu_items m
 JOIN sessions s ON s.id = m.session_id AND s.tenant_id = m.tenant_id
 WHERE m.tenant_id = $1 AND m.session_id = $2 AND m.id = $3
     AND m.is_available AND s.state = 'OPEN'
@@ -263,6 +268,7 @@ func (q *Queries) LockAvailableMenuItemForOrder(ctx context.Context, arg LockAva
 		&i.OptionSchema,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.PhotoAssetID,
 	)
 	return i, err
 }
@@ -278,7 +284,7 @@ UPDATE menu_items SET
     option_schema = COALESCE($7::jsonb, option_schema),
     updated_at = statement_timestamp()
 WHERE tenant_id = $8 AND session_id = $9 AND id = $10
-RETURNING id, tenant_id, session_id, name, description, price_amount, category, sort_order, is_available, option_schema, created_at, updated_at
+RETURNING id, tenant_id, session_id, name, description, price_amount, category, sort_order, is_available, option_schema, created_at, updated_at, photo_asset_id
 `
 
 type UpdateMenuItemParams struct {
@@ -321,6 +327,7 @@ func (q *Queries) UpdateMenuItem(ctx context.Context, arg UpdateMenuItemParams) 
 		&i.OptionSchema,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.PhotoAssetID,
 	)
 	return i, err
 }

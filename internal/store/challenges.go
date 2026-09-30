@@ -70,10 +70,15 @@ func (s *Store) ListParticipantCompletionHistory(ctx context.Context, tenantID, 
 	}
 	result := make([]domain.ChallengeCompletionHistory, 0, len(rows))
 	for _, row := range rows {
+		var photoAssetID *string
+		if row.PhotoAssetID.Valid {
+			id := row.PhotoAssetID.String()
+			photoAssetID = &id
+		}
 		result = append(result, domain.ChallengeCompletionHistory{
 			ID: row.ID.String(), ChallengeID: row.ChallengeID.String(),
 			ChallengeTitle: row.ChallengeTitle, CompletedAt: row.CompletedAt.Time.UTC(),
-			EarnedAmount: row.EarnedAmount,
+			EarnedAmount: row.EarnedAmount, PhotoAssetID: photoAssetID,
 		})
 	}
 	return result, nil

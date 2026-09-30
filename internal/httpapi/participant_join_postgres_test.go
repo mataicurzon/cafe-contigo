@@ -143,7 +143,7 @@ func TestParticipantJoinWithPostgres(t *testing.T) {
 		if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
 			t.Fatal(err)
 		}
-		if len(body) != 4 || body["balance"] != balance || body["activeOrderCount"] != float64(0) {
+		if len(body) != 5 || body["balance"] != balance || body["activeOrderCount"] != float64(0) || body["maxUploadBytes"] != float64(40_000_000) {
 			t.Fatalf("/me fields = %#v", body)
 		}
 		session, ok := body["session"].(map[string]any)

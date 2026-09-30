@@ -4,6 +4,7 @@ import { Button } from '@heroui/react'
 import { Link, useParams } from '@tanstack/react-router'
 import { api, errorMessage, type MenuItem, type MenuItemFields } from './api'
 import { AdminLayout, LoadError, Loading, Notice } from './AdminPages'
+import { MenuPhoto } from './MenuPhoto'
 
 type FormFields = Omit<MenuItemFields, 'priceAmount' | 'sortOrder' | 'optionSchema'> & {
   priceAmount: string
@@ -51,6 +52,7 @@ function AdminMenuScreen({ sessionId }: { sessionId: string }) {
   const [fields, setFields] = useState<FormFields>(emptyFields)
   const [validation, setValidation] = useState('')
   const [success, setSuccess] = useState('')
+  const [photoTarget, setPhotoTarget] = useState<string | null>(null)
 
   function resetForm() {
     setEditingID(null)
@@ -89,7 +91,15 @@ function AdminMenuScreen({ sessionId }: { sessionId: string }) {
       setSuccess(result ? 'Ordered item kept as unavailable.' : 'Menu item deleted.')
     },
   })
-  const busy = save.isPending || availability.isPending || remove.isPending
+  const uploadPhoto = useMutation({
+    mutationFn: ({ itemID, file }: { itemID: string; file: File }) => api.uploadAdminMenuPhoto(sessionId, itemID, file),
+    onSuccess: async () => { await queryClient.invalidateQueries({ queryKey }); setSuccess('Menu photo saved.') },
+  })
+  const removePhoto = useMutation({
+    mutationFn: (itemID: string) => api.removeAdminMenuPhoto(sessionId, itemID),
+    onSuccess: async () => { await queryClient.invalidateQueries({ queryKey }); setSuccess('Menu photo removed.') },
+  })
+  const busy = save.isPending || availability.isPending || remove.isPending || uploadPhoto.isPending || removePhoto.isPending
 
   function edit(item: MenuItem) {
     setEditingID(item.id)
@@ -134,15 +144,29 @@ function AdminMenuScreen({ sessionId }: { sessionId: string }) {
     }
   }
 
+  function choosePhoto(itemID: string, file?: File) {
+    if (!file) return
+    setPhotoTarget(itemID)
+    setSuccess('')
+    uploadPhoto.reset()
+    removePhoto.reset()
+    uploadPhoto.mutate({ itemID, file })
+  }
+
   return <AdminLayout>
     <Link to="/admin/sessions/$sessionId" params={{ sessionId }} className="back-link">← Session details</Link>
     <div className="page-heading"><div><p className="eyebrow">Session setup</p><h1>Menu</h1><p>Set up what guests can order with their points.</p></div><a className="heading-anchor" href="#menu-form">+ New item</a></div>
     {success && <p className="success-notice" role="status">{success}</p>}
     <div className="sessions-layout"><section aria-labelledby="menu-list-title"><div className="section-heading"><h2 id="menu-list-title">All menu items</h2>{menu.data && <span>{menu.data.length} total</span>}</div>
       {menu.isPending ? <Loading label="Loading menu…" /> : menu.isError ? <LoadError error={menu.error} retry={() => void menu.refetch()} /> : menu.data.length === 0 ? <div className="empty-panel"><h3>No menu items yet.</h3><p>Add an item to start building this session's menu.</p><a href="#menu-form">Create an item →</a></div> : <div className="menu-list">{menu.data.map((item) => <article className="menu-card" key={item.id}>
+        <MenuPhoto key={item.photoAssetID ?? 'none'} className="admin-menu-photo" alt={item.name} src={item.photoAssetID ? `/api/admin/sessions/${encodeURIComponent(sessionId)}/assets/${encodeURIComponent(item.photoAssetID)}/preview` : null} />
         <div className="session-list-title"><h3>{item.name}</h3><span className={`state-badge state-badge--${item.isAvailable ? 'open' : 'closed'}`}>{item.isAvailable ? 'Available' : 'Unavailable'}</span></div>
         {item.description && <p>{item.description}</p>}
         <div className="menu-meta"><span>{item.priceAmount} points</span><span>{item.category}</span><span>Order {item.sortOrder}</span></div>
+        <div className="menu-photo-actions"><label className="menu-photo-upload">{item.photoAssetID ? 'Replace photo' : 'Add photo'}<input type="file" accept="image/jpeg,image/png,image/webp" aria-label={`${item.photoAssetID ? 'Replace' : 'Add'} photo for ${item.name}`} disabled={busy} onChange={(event) => { choosePhoto(item.id, event.target.files?.[0]); event.target.value = '' }} /></label>{item.photoAssetID && <Button size="sm" variant="tertiary" onPress={() => { setPhotoTarget(item.id); setSuccess(''); removePhoto.reset(); uploadPhoto.reset(); removePhoto.mutate(item.id) }} isDisabled={busy}>Remove photo</Button>}</div>
+        {photoTarget === item.id && (uploadPhoto.isPending || removePhoto.isPending) && <p role="status">Updating photo…</p>}
+        {photoTarget === item.id && uploadPhoto.isError && <Notice>{errorMessage(uploadPhoto.error)}</Notice>}
+        {photoTarget === item.id && removePhoto.isError && <Notice>{errorMessage(removePhoto.error)}</Notice>}
         <div className="menu-actions"><Button size="sm" variant="secondary" onPress={() => edit(item)} isDisabled={busy}>Edit</Button><Button size="sm" variant="tertiary" onPress={() => { setSuccess(''); remove.reset(); availability.mutate(item) }} isDisabled={busy}>{item.isAvailable ? 'Make unavailable' : 'Make available'}</Button><Button size="sm" variant="tertiary" onPress={() => confirmDelete(item)} isDisabled={busy}>Delete</Button></div>
       </article>)}</div>}
       {availability.isError && <Notice>{errorMessage(availability.error)}</Notice>}

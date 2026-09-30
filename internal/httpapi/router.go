@@ -15,6 +15,7 @@ import (
 	"github.com/mataicurzon/cafe-contigo/internal/httpapi/metrics"
 	"github.com/mataicurzon/cafe-contigo/internal/httpapi/orders"
 	"github.com/mataicurzon/cafe-contigo/internal/httpapi/participants"
+	"github.com/mataicurzon/cafe-contigo/internal/httpapi/photos"
 	"github.com/mataicurzon/cafe-contigo/internal/httpapi/public"
 	"github.com/mataicurzon/cafe-contigo/internal/httpapi/response"
 	"github.com/mataicurzon/cafe-contigo/internal/httpapi/sessions"
@@ -34,6 +35,11 @@ type RouterDeps struct {
 	Challenges         challenges.ChallengeService
 	Menu               menu.MenuService
 	Orders             orders.OrderService
+	Assets             assets.AssetService
+	Photos             photos.PhotoFeedService
+	PhotoDownloads     photos.PhotoArchiveService
+	PhotoModeration    photos.PhotoModerationService
+	MaxUploadBytes     int64
 }
 
 func NewRouter(deps RouterDeps) http.Handler {
@@ -51,12 +57,14 @@ func NewRouter(deps RouterDeps) http.Handler {
 
 	r.Route("/api/sessions/{sessionID}", func(r chi.Router) {
 		participantAuth := participants.NewAuth(deps.ParticipantAuth, deps.Logger)
-		r.With(participantAuth.RequireParticipant).Get("/me", sessions.NewParticipantHandler(deps.ParticipantContext, deps.Logger).GetMe)
+		r.With(participantAuth.RequireParticipant).Get("/me", sessions.NewParticipantHandler(deps.ParticipantContext, deps.Logger, deps.MaxUploadBytes).GetMe)
 		r.Group(func(r chi.Router) {
 			r.Use(participantAuth.RequireParticipant)
-			challenges.NewHandler(deps.Challenges, deps.Logger).RegisterParticipantRoutes(r)
+			challenges.NewHandler(deps.Challenges, deps.Logger, deps.MaxUploadBytes).RegisterParticipantRoutes(r)
 			menu.NewHandler(deps.Menu, deps.Logger).RegisterParticipantRoutes(r)
 			orders.NewHandler(deps.Orders, deps.Logger).RegisterParticipantRoutes(r)
+			assets.NewHandler(deps.Assets, deps.Logger).RegisterParticipantRoutes(r)
+			photos.NewHandler(deps.Photos, deps.Logger, deps.PhotoDownloads).RegisterParticipantRoutes(r)
 		})
 		metrics.NewHandler().RegisterParticipantRoutes(r)
 	})
@@ -69,15 +77,13 @@ func NewRouter(deps RouterDeps) http.Handler {
 			r.Post("/logout", authHandler.AdminLogout)
 			sessions.NewHandler(deps.Sessions, deps.Logger).RegisterAdminRoutes(r)
 			challenges.NewHandler(deps.Challenges, deps.Logger).RegisterAdminRoutes(r)
-			menu.NewHandler(deps.Menu, deps.Logger).RegisterAdminRoutes(r)
+			menu.NewHandler(deps.Menu, deps.Logger, deps.MaxUploadBytes).RegisterAdminRoutes(r)
 			orders.NewHandler(deps.Orders, deps.Logger).RegisterAdminRoutes(r)
 			participants.NewHandler(deps.AdminParticipants, deps.Logger).RegisterAdminRoutes(r)
 			metrics.NewHandler().RegisterAdminRoutes(r)
+			assets.NewHandler(deps.Assets, deps.Logger).RegisterAdminRoutes(r)
+			photos.NewHandler(deps.Photos, deps.Logger, deps.PhotoDownloads).WithModeration(deps.PhotoModeration).RegisterAdminRoutes(r)
 		})
-	})
-
-	r.Route("/api/assets/{assetID}", func(r chi.Router) {
-		assets.NewHandler().RegisterRoutes(r)
 	})
 
 	frontend := NewSPAHandler(deps.FrontendAssets)

@@ -18,18 +18,26 @@ type MenuService interface {
 	CreateAdminMenuItem(context.Context, string, string, service.CreateAdminMenuItemInput) (domain.MenuItem, error)
 	UpdateAdminMenuItem(context.Context, string, string, string, domain.MenuItemChanges) (domain.MenuItem, error)
 	DeleteAdminMenuItem(context.Context, string, string, string) (*domain.MenuItem, error)
+	PreparePhoto(context.Context, service.PhotoInput) (*service.PreparedPhoto, error)
+	UploadMenuPhoto(context.Context, string, string, string, *service.PreparedPhoto) (service.MenuPhotoResult, error)
+	RemoveMenuPhoto(context.Context, string, string, string) (domain.MenuItem, error)
 }
 
 type Handler struct {
-	service MenuService
-	logger  *slog.Logger
+	service        MenuService
+	logger         *slog.Logger
+	maxUploadBytes int64
 }
 
-func NewHandler(menuService MenuService, logger *slog.Logger) *Handler {
+func NewHandler(menuService MenuService, logger *slog.Logger, maxUploadBytes ...int64) *Handler {
 	if logger == nil {
 		logger = slog.Default()
 	}
-	return &Handler{service: menuService, logger: logger}
+	limit := int64(40 << 20)
+	if len(maxUploadBytes) > 0 {
+		limit = maxUploadBytes[0]
+	}
+	return &Handler{service: menuService, logger: logger, maxUploadBytes: limit}
 }
 
 func (h *Handler) RegisterParticipantRoutes(r chi.Router) {
@@ -41,6 +49,7 @@ func (h *Handler) RegisterAdminRoutes(r chi.Router) {
 	r.Post("/sessions/{sessionID}/menu", h.CreateAdminMenuItem)
 	r.Patch("/sessions/{sessionID}/menu/{menuItemID}", h.UpdateAdminMenuItem)
 	r.Post("/sessions/{sessionID}/menu/{menuItemID}/photo", h.UploadAdminMenuItemPhoto)
+	r.Delete("/sessions/{sessionID}/menu/{menuItemID}/photo", h.RemoveAdminMenuItemPhoto)
 	r.Delete("/sessions/{sessionID}/menu/{menuItemID}", h.DeleteAdminMenuItem)
 }
 
@@ -62,8 +71,4 @@ func (h *Handler) ListSessionMenu(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	response.WriteJSON(w, http.StatusOK, items)
-}
-
-func (h *Handler) UploadAdminMenuItemPhoto(w http.ResponseWriter, r *http.Request) {
-	response.WriteNotImplemented(w, "menu.UploadAdminMenuItemPhoto")
 }

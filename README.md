@@ -90,6 +90,90 @@ make migrate-up
 go run ./cmd/server
 ```
 
+## Local photo storage
+
+`ASSET_BACKEND=local` stores private original and preview objects in
+`ASSET_LOCAL_DIR`. A direct Go run defaults to `.data/assets` in the current
+directory; it is ignored by Git. Compose sets `/app/assets` and mounts the
+durable `asset-data` named volume there. The app keeps its root filesystem
+read-only and runs as a non-root user; only the asset volume is writable. The
+volume is initialized with private permissions for that user. The default
+`MAX_UPLOAD_BYTES` is 40,000,000 bytes per original upload. Set it to a positive
+integer to change the limit. `ASSET_BACKEND=s3` will fail startup until the cloud
+adapter is implemented.
+
+The storage layer uses server-generated asset IDs and keys. Client filenames
+are metadata and never become disk paths. Files survive app restarts and image
+rebuilds as long as the named volume is retained. Closing a session keeps its
+challenge and menu photos available for permitted viewing and downloads.
+`docker compose down -v` **deletes both the database and asset volumes**.
+Cloud hosting must use durable object storage and database backups from the
+same recovery point; a temporary container filesystem is not a photo store.
+
+Back up both stores in the same maintenance window. Stop the app first so no
+database row or object changes between the two copies, then run:
+
+```sh
+docker compose stop app
+mkdir -p backups
+docker compose exec -T db sh -c 'pg_dump -U "$POSTGRES_USER" -Fc "$POSTGRES_DB"' > backups/cafe.dump
+docker compose run --rm --no-deps --entrypoint sh app -c 'tar -C /app/assets -cf - .' > backups/assets.tar
+docker compose up -d app
+```
+
+Store both backup files privately. Restore into **new, empty** Compose volumes
+with the app stopped. Start only the database, restore the database dump and
+the asset archive, then start the app:
+
+```sh
+docker compose up -d db
+docker compose exec -T db sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists' < backups/cafe.dump
+docker compose run --rm --no-deps --entrypoint sh app -c 'tar -C /app/assets -xf -' < backups/assets.tar
+docker compose up -d app
+```
+
+Check a restored original and preview against their `assets` row's byte sizes
+and SHA-256 checksums before serving traffic. A missing or mismatched object
+means the database and file backups are not a matched pair. The storage module
+provides `assetstorage.Verify` for a streaming integrity check. Restore and
+verification should first be rehearsed with a disposable Compose project.
+Run `bash scripts/verify-local-assets.sh` for a disposable restart, rebuild,
+and paired backup/restore check; it removes its test volumes afterward.
+
+An admin can hide a challenge photo from guests and the live carousel, restore
+it, or delete it from the admin gallery. Deletion revokes reads and downloads
+first, then removes its original and preview files. Challenge completion and
+reward history stay intact. Menu photos use the menu editor instead. If a file
+delete fails, the admin sees a cleanup pending notice; retry the photo delete
+or run the asset audit. Hidden photos remain available to the admin and their
+uploader, while deleted photos are unavailable to everyone.
+
+Audit the **whole** local asset volume against every undeleted database asset
+row, including other sessions and menu photos. Dry run is the default:
+
+```sh
+docker compose run --rm --no-deps --entrypoint /app/cafe-asset-audit app
+```
+
+The JSON report lists missing referenced keys, old and recent unreferenced
+objects, unknown files, and removed objects. Investigate missing keys and take
+a paired backup before cleanup. To remove only unreferenced objects at least
+24 hours old, stop the app to prevent concurrent uploads, keep the database
+running, and run:
+
+```sh
+docker compose stop app
+docker compose run --rm --no-deps --entrypoint /app/cafe-asset-audit app --delete-old-orphans
+docker compose up -d app
+```
+
+The audit never removes an unknown filename or an object referenced by any
+undeleted asset row. It cannot recover missing objects; restore those from a
+matching backup. Run the same reconciliation after a failed upload, menu photo
+replacement, or failed deletion. For cloud object storage, use a whole-bucket
+inventory and the same database comparison, age floor, dry run, and stopped
+writer procedure before deleting unreferenced keys.
+
 Open <http://localhost:3000/admin/login>, enter the configured tenant slug and
 passcode, create a draft cafe, open it, and follow its `/s/{publicSlug}` guest
 link. Enter a display name to join and reach `/app/dashboard`. Return to the
@@ -252,6 +336,48 @@ visible. Admins can start an order, mark it ready, or cancel it after
 confirmation.
 
 ## Verification
+
+For the complete local Milestone 7 photo workflow, run:
+
+```sh
+make verify-milestone-7
+```
+
+This uses disposable databases and Compose volumes. It runs all Go tests
+against fresh migrated Postgres, frontend lint/build/tests, migration upgrade
+checks, and the local asset restart/rebuild and paired backup/restore check.
+The photo integration tests cover one-file challenge completion and rewards,
+upload validation and retries, tenant/session access, menu photos, the live
+feed, paginated galleries and ZIP exports, moderation, and post-close reads.
+Unit tests cover JPEG/PNG/WebP decoding, EXIF orientation, the 40 MB boundary,
+large dimensions, bounded previews/exports, and orphan cleanup safety. The
+local command verifies the milestone's local storage path; hosted storage is
+tracked separately in #111.
+
+For a browser check, use a mobile-sized window for the guest and a second
+window for the admin:
+
+1. Sign in at `/admin/login`. Create a draft session with a `PHOTO` challenge
+   worth 5 and an available menu item. Upload a menu photo, then open the
+   session. Follow the guest invitation link and join as a new participant.
+2. Open the menu and confirm its photo appears. Open the challenge, use
+   **Take photo** or the library picker, confirm the sharing notice and local
+   preview, and submit. Check that the completion and five-credit balance
+   appear once, including after a page refresh.
+3. Keep the admin session page open and confirm the new challenge photo enters
+   the live carousel. Join as a second guest and complete the same challenge
+   with another photo. Open both galleries, view a preview, download an
+   original, select both photos for a ZIP, and download the full permitted set.
+   Check that each guest sees the other's shared photo.
+4. Hide one photo in the admin gallery. It should leave the guest gallery,
+   guest ZIP, and carousel; the uploader can still open their own evidence.
+   Restore it, then delete it. Check that completion and balance remain while
+   its image is unavailable to everyone.
+5. Close the session. Existing permitted photos and downloads still work, while
+   new photo challenge completions are rejected. Restart the app with
+   `docker compose restart app`; photos should still load. The automated
+   verification command checks the same persistence path on disposable
+   volumes, including image rebuild and paired backup/restore.
 
 For the full Milestone 6 admin and guest workflow, run from the repository root:
 

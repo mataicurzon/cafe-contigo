@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryHistory, RouterProvider } from '@tanstack/react-router'
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createAppRouter } from './routeTree'
 import { rememberGuestSession } from './guestSession'
@@ -19,8 +19,8 @@ const contextPath = `/api/sessions/${sessionID}/me`
 const completionPath = `${listPath}/${challengeID}/completions`
 const historyPath = `${listPath}/completions/mine`
 type Reply = { status?: number; body: unknown }
-let requests: Array<{ path: string; method: string; body: unknown }>
-let reply: (path: string, method: string, body: unknown) => Reply
+let requests: Array<{ path: string; method: string; body: unknown; headers: Headers }>
+let reply: (path: string, method: string, body: unknown) => Reply | Promise<Reply>
 
 function page(path = '/app/challenges') {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
@@ -31,6 +31,8 @@ function page(path = '/app/challenges') {
 
 beforeEach(() => {
   window.localStorage.clear()
+  Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: vi.fn(() => 'blob:photo-preview') })
+  Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: vi.fn() })
   requests = []
   reply = (path) => path === listPath ? { body: [challenge] } : { body: {
     session: { id: sessionID, name: 'Sunday Cafe', state: 'OPEN' },
@@ -38,10 +40,11 @@ beforeEach(() => {
   } }
   vi.stubGlobal('fetch', vi.fn(async (path: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET'
-    const body = init?.body ? JSON.parse(String(init.body)) as unknown : null
-    requests.push({ path, method, body })
+    const body = init?.body instanceof FormData ? init.body : init?.body ? JSON.parse(String(init.body)) as unknown : null
+    const headers = new Headers(init?.headers)
+    requests.push({ path, method, body, headers })
     expect(init?.credentials).toBe('include')
-    const result = reply(path, method, body)
+    const result = await reply(path, method, body)
     return new Response(JSON.stringify(result.body), { status: result.status ?? 200, headers: { 'Content-Type': 'application/json' } })
   }))
 })
@@ -70,7 +73,7 @@ it('completes a one-shot challenge once, refreshes the balance, and restores sta
   await user.click(screen.getByRole('button', { name: 'Complete challenge' }))
   expect(await screen.findByText(/You earned 5 points. Your balance is 5/)).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Complete challenge' })).not.toBeInTheDocument()
-  expect(requests.filter((request) => request.method === 'POST')).toEqual([{ path: completionPath, method: 'POST', body: { response: {} } }])
+  expect(requests.filter((request) => request.method === 'POST').map(({ path, method, body }) => ({ path, method, body }))).toEqual([{ path: completionPath, method: 'POST', body: { response: {} } }])
   await user.click(within(screen.getByRole('navigation', { name: 'Guest navigation' })).getByRole('link', { name: 'Dashboard' }))
   await waitFor(() => expect(within(screen.getByText('Your balance').closest('div')!).getByText('5')).toBeInTheDocument())
   cleanup()
@@ -102,6 +105,153 @@ it('validates text and displays a duplicate completion error', async () => {
   expect(await screen.findByText(/You’ve completed this challenge/)).toBeInTheDocument()
   expect(screen.getByRole('alert')).toHaveTextContent('one-shot challenge already completed')
   expect(requests.filter((request) => request.method === 'POST')).toHaveLength(1)
+})
+
+it('uploads one photo with a browser-generated multipart boundary and an idempotency key', async () => {
+  const user = userEvent.setup()
+  rememberGuestSession(reference)
+  let finishUpload!: (result: Reply) => void
+  let completed = false
+  const upload = new Promise<Reply>((resolve) => { finishUpload = resolve })
+  reply = (path, method) => {
+    if (path === listPath) return { body: [{ ...challenge, evidenceType: 'PHOTO', completed }] }
+    if (path === completionPath && method === 'POST') return upload
+    return { body: { session: { id: sessionID, name: 'Sunday Cafe', state: 'OPEN' }, participant: { id: 'participant-1', displayName: 'Alex' }, balance: 0, activeOrderCount: 0, maxUploadBytes: 2_000_000 } }
+  }
+  page(`/app/challenges/${challengeID}`)
+  const button = await screen.findByRole('button', { name: 'Upload photo and complete' })
+  expect(screen.getByText('Other participants in this session can view and download this photo.')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Take photo' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Choose from library' })).toBeInTheDocument()
+  await user.click(button)
+  expect(screen.getByRole('alert')).toHaveTextContent('Take a photo or choose one')
+  const file = new File(['jpeg-content'], 'cat.jpg', { type: 'image/jpeg' })
+  await user.upload(screen.getByLabelText('Choose from library input'), file)
+  expect(screen.getByRole('img', { name: 'Selected photo preview' })).toHaveAttribute('src', 'blob:photo-preview')
+  expect(screen.getByText('cat.jpg')).toBeInTheDocument()
+  await user.click(button)
+  await waitFor(() => expect(requests.filter((request) => request.path === completionPath)).toHaveLength(1))
+  expect(screen.getByRole('button', { name: 'Uploading photo…' })).toBeDisabled()
+  await user.click(screen.getByRole('button', { name: 'Uploading photo…' }))
+  expect(requests.filter((request) => request.path === completionPath)).toHaveLength(1)
+  const post = requests.find((request) => request.path === completionPath)!
+  expect(post.body).toBeInstanceOf(FormData)
+  const body = post.body as FormData
+  expect(JSON.parse(body.get('response') as string)).toEqual({})
+  expect(body.get('photo')).toBe(file)
+  expect(post.headers.get('Content-Type')).toBeNull()
+  expect(post.headers.get('Idempotency-Key')).toMatch(/^photo-[0-9a-f]{32}$/)
+  completed = true
+  finishUpload({ status: 201, body: { completion: { id: 'completion-1', completedAt: '2026-09-25T00:00:00Z', photoAssetID: 'asset-1' }, ledgerEntry: { id: 'ledger-1', amount: 5 }, balance: 5 } })
+  expect(await screen.findByText(/You earned 5 points. Your balance is 5/)).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Upload photo and complete' })).not.toBeInTheDocument()
+  await waitFor(() => expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:photo-preview'))
+})
+
+it('requires text with a photo and validates file type and the server configured size', async () => {
+  const user = userEvent.setup()
+  rememberGuestSession(reference)
+  reply = (path, method) => path === listPath ? { body: [{ ...challenge, evidenceType: 'TEXT_AND_PHOTO' }] }
+    : path === completionPath && method === 'POST' ? { status: 201, body: { completion: { id: 'completion-1', completedAt: '2026-09-25T00:00:00Z', photoAssetID: 'asset-1' }, ledgerEntry: null, balance: 0 } }
+      : { body: { session: { id: sessionID, name: 'Sunday Cafe', state: 'OPEN' }, participant: { id: 'participant-1', displayName: 'Alex' }, balance: 0, activeOrderCount: 0, maxUploadBytes: 1000 } }
+  page(`/app/challenges/${challengeID}`)
+  const button = await screen.findByRole('button', { name: 'Upload photo and complete' })
+  const input = screen.getByLabelText('Choose from library input')
+  await user.click(button)
+  expect(screen.getByRole('alert')).toHaveTextContent('Add a response')
+  await user.type(screen.getByLabelText('Your response'), '  Nice photo  ')
+  fireEvent.change(input, { target: { files: [new File(['heic'], 'cat.heic', { type: 'image/heic' })] } })
+  await user.click(button)
+  expect(screen.getByRole('alert')).toHaveTextContent('HEIC and HEIF are not supported')
+  fireEvent.change(input, { target: { files: [new File([new Uint8Array(1001)], 'large.jpg', { type: 'image/jpeg' })] } })
+  await user.click(button)
+  expect(screen.getByRole('alert')).toHaveTextContent('too large')
+  const file = new File(['jpeg'], 'small.jpg', { type: 'image/jpeg' })
+  fireEvent.change(input, { target: { files: [file] } })
+  await user.click(button)
+  const posts = requests.filter((request) => request.path === completionPath)
+  expect(posts).toHaveLength(1)
+  expect(JSON.parse((posts[0].body as FormData).get('response') as string)).toEqual({ text: 'Nice photo' })
+  expect((posts[0].body as FormData).get('photo')).toBe(file)
+})
+
+it('retries an uncertain photo submission with the same key and file', async () => {
+  const user = userEvent.setup()
+  rememberGuestSession(reference)
+  let attempts = 0
+  reply = (path, method) => {
+    if (path === listPath) return { body: [{ ...challenge, evidenceType: 'PHOTO', repeatPolicy: 'REPEATABLE' }] }
+    if (path === completionPath && method === 'POST') {
+      attempts++
+      if (attempts === 1) throw new TypeError('connection dropped')
+      return { status: 201, body: { completion: { id: 'completion-1', completedAt: '2026-09-25T00:00:00Z', photoAssetID: 'asset-1' }, ledgerEntry: { id: 'ledger-1', amount: 5 }, balance: 5 } }
+    }
+    return { body: { session: { id: sessionID, name: 'Sunday Cafe', state: 'OPEN' }, participant: { id: 'participant-1', displayName: 'Alex' }, balance: 0, activeOrderCount: 0, maxUploadBytes: 1000 } }
+  }
+  page(`/app/challenges/${challengeID}`)
+  const button = await screen.findByRole('button', { name: 'Upload photo and complete' })
+  const file = new File(['jpeg'], 'cat.jpg', { type: 'image/jpeg' })
+  await user.upload(screen.getByLabelText('Choose from library input'), file)
+  await user.click(button)
+  expect(await screen.findByRole('button', { name: 'Retry same photo' })).toBeInTheDocument()
+  expect(screen.getByRole('alert')).toHaveTextContent('upload may have completed')
+  expect(screen.getByRole('button', { name: 'Choose from library' })).toBeDisabled()
+  await user.click(screen.getByRole('button', { name: 'Retry same photo' }))
+  expect(await screen.findByText(/You earned 5 points/)).toBeInTheDocument()
+  const posts = requests.filter((request) => request.path === completionPath)
+  expect(posts).toHaveLength(2)
+  expect(posts[0].headers.get('Idempotency-Key')).toBe(posts[1].headers.get('Idempotency-Key'))
+  expect((posts[0].body as FormData).get('photo')).toBe((posts[1].body as FormData).get('photo'))
+  expect(screen.getByRole('button', { name: 'Upload photo and complete' })).toBeInTheDocument()
+  expect(screen.queryByText('cat.jpg')).not.toBeInTheDocument()
+})
+
+it.each([
+  [400, 'The photo request is invalid'],
+  [413, 'Photo exceeds upload limit'],
+  [415, 'Photo format is not supported'],
+  [422, 'One-shot challenge already completed'],
+])('preserves the selected photo after a %i server response', async (status, message) => {
+  const user = userEvent.setup()
+  rememberGuestSession(reference)
+  reply = (path, method) => path === listPath ? { body: [{ ...challenge, evidenceType: 'PHOTO' }] }
+    : path === completionPath && method === 'POST' ? { status, body: { error: { message } } }
+      : { body: { session: { id: sessionID, name: 'Sunday Cafe', state: 'OPEN' }, participant: { id: 'participant-1', displayName: 'Alex' }, balance: 0, activeOrderCount: 0, maxUploadBytes: 1000 } }
+  page(`/app/challenges/${challengeID}`)
+  const button = await screen.findByRole('button', { name: 'Upload photo and complete' })
+  await user.upload(screen.getByLabelText('Choose from library input'), new File(['jpeg'], 'cat.jpg', { type: 'image/jpeg' }))
+  await user.click(button)
+  expect(await screen.findByRole('alert')).toHaveTextContent(message)
+  expect(screen.getByText('cat.jpg')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Upload photo and complete' })).toBeEnabled()
+})
+
+it('uses a fresh key after replacing a photo following a definite error', async () => {
+  const user = userEvent.setup()
+  rememberGuestSession(reference)
+  let posts = 0
+  reply = (path, method) => {
+    if (path === listPath) return { body: [{ ...challenge, evidenceType: 'PHOTO', repeatPolicy: 'REPEATABLE' }] }
+    if (path === completionPath && method === 'POST') {
+      posts++
+      return posts === 1 ? { status: 415, body: { error: { message: 'Unsupported format' } } }
+        : { status: 201, body: { completion: { id: 'completion-1', completedAt: '2026-09-25T00:00:00Z', photoAssetID: 'asset-1' }, ledgerEntry: null, balance: 0 } }
+    }
+    return { body: { session: { id: sessionID, name: 'Sunday Cafe', state: 'OPEN' }, participant: { id: 'participant-1', displayName: 'Alex' }, balance: 0, activeOrderCount: 0, maxUploadBytes: 1000 } }
+  }
+  page(`/app/challenges/${challengeID}`)
+  const button = await screen.findByRole('button', { name: 'Upload photo and complete' })
+  const input = screen.getByLabelText('Choose from library input')
+  await user.upload(input, new File(['first'], 'first.jpg', { type: 'image/jpeg' }))
+  await user.click(button)
+  expect(await screen.findByRole('alert')).toHaveTextContent('Unsupported format')
+  fireEvent.change(input, { target: { files: [new File(['second'], 'second.jpg', { type: 'image/jpeg' })] } })
+  await user.click(button)
+  expect(await screen.findByText(/Challenge complete/)).toBeInTheDocument()
+  const requestsForCompletion = requests.filter((request) => request.path === completionPath)
+  expect(requestsForCompletion).toHaveLength(2)
+  expect(requestsForCompletion[0].headers.get('Idempotency-Key')).not.toBe(requestsForCompletion[1].headers.get('Idempotency-Key'))
+  expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:photo-preview')
 })
 
 it('shows empty, closed, missing, and API failure states', async () => {
@@ -139,6 +289,24 @@ it('shows past completions after a completed challenge is removed from the activ
   expect(await screen.findByText('Say hello')).toBeInTheDocument()
   expect(screen.getByText('5 points earned')).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Complete challenge' })).not.toBeInTheDocument()
+})
+
+it('shows a protected history photo and keeps the entry if its preview is unavailable', async () => {
+  const user = userEvent.setup()
+  rememberGuestSession(reference)
+  reply = (path) => path === listPath ? { body: [] } : path === historyPath ? { body: [{
+    id: 'completion-1', challengeID, challengeTitle: 'Say hello', completedAt: '2026-09-25T00:00:00Z', earnedAmount: 5,
+    photoAssetID: '33333333-3333-4333-8333-333333333333',
+  }] } : { body: { session: { id: sessionID, name: 'Sunday Cafe', state: 'CLOSED' }, participant: { id: 'participant-1', displayName: 'Alex' }, balance: 5, activeOrderCount: 0, maxUploadBytes: 40_000_000 } }
+  page()
+  await screen.findByRole('heading', { name: 'No challenges yet' })
+  await user.click(screen.getByRole('button', { name: 'View past completions' }))
+  const photo = await screen.findByRole('img', { name: 'Photo for Say hello' })
+  expect(photo).toHaveAttribute('src', `/api/sessions/${sessionID}/assets/33333333-3333-4333-8333-333333333333/preview`)
+  expect(screen.getByRole('link', { name: 'View photo for Say hello' })).toHaveAttribute('href', `/api/sessions/${sessionID}/assets/33333333-3333-4333-8333-333333333333/content`)
+  fireEvent.error(photo)
+  expect(await screen.findByText('Photo unavailable')).toBeInTheDocument()
+  expect(screen.getByText('5 points earned')).toBeInTheDocument()
 })
 
 it('turns a stale challenge page read-only when completion discovers the session closed', async () => {

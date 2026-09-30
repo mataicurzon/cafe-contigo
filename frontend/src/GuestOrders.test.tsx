@@ -18,7 +18,7 @@ const minePath = `${ordersPath}/mine`
 const challengePath = `/api/sessions/${sessionID}/challenges`
 const latte: MenuItem = {
   id: latteID, name: 'Latte', description: 'Steamed milk', priceAmount: 6, category: 'coffee', sortOrder: 0,
-  isAvailable: true, optionSchema: { milk: ['whole', 'oat'] }, createdAt: '2026-09-25T00:00:00Z', updatedAt: '2026-09-25T00:00:00Z',
+  isAvailable: true, optionSchema: { milk: ['whole', 'oat'] }, photoAssetID: null, createdAt: '2026-09-25T00:00:00Z', updatedAt: '2026-09-25T00:00:00Z',
 }
 const tea: MenuItem = { ...latte, id: teaID, name: 'Tea', description: '', priceAmount: 2, category: 'tea', optionSchema: {} }
 const placed: MyOrder = {

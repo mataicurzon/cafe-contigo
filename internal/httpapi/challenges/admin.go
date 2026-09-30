@@ -27,6 +27,8 @@ type ChallengeService interface {
 	ListChallenges(context.Context, service.AuthenticatedParticipant) ([]domain.ParticipantChallenge, error)
 	ListCompletionHistory(context.Context, service.AuthenticatedParticipant) ([]domain.ChallengeCompletionHistory, error)
 	CompleteChallenge(context.Context, service.CompleteChallengeInput) (service.ChallengeCompletionResult, error)
+	PreparePhoto(context.Context, service.PhotoInput) (*service.PreparedPhoto, error)
+	CompletePhotoChallenge(context.Context, service.CompletePhotoChallengeInput) (service.ChallengeCompletionResult, error)
 }
 
 func (h *Handler) listAdminChallenges(w http.ResponseWriter, r *http.Request) {

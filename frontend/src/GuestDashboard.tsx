@@ -11,6 +11,7 @@ const destinations = [
   { name: 'Challenges', path: '/app/challenges', detail: 'Earn credits together', icon: '✦' },
   { name: 'Menu', path: '/app/menu', detail: 'See what’s brewing', icon: '☕' },
   { name: 'Orders', path: '/app/orders', detail: 'Your cafe orders', icon: '▤' },
+  { name: 'Photos', path: '/app/photos', detail: 'Challenge photo gallery', icon: '▧' },
   { name: 'Metrics', path: '/app/metrics', detail: 'Explore the gathering', icon: '◈' },
 ] as const
 

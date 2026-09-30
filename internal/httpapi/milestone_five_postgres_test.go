@@ -51,6 +51,7 @@ func TestMilestoneFiveWithPostgres(t *testing.T) {
 	application := &app.App{Config: app.Config{
 		AppEnv: "development", HTTPAddr: "127.0.0.1:0", DatabaseURL: databaseURL,
 		AdminTenantSlug: tenantSlug, AdminTenantName: "Milestone Five Cafe", AdminPasscode: passcode,
+		AssetBackend: "local", AssetLocalDir: t.TempDir(), MaxUploadBytes: app.DefaultMaxUploadBytes,
 	}}
 	if err := application.Open(ctx); err != nil {
 		t.Fatal(err)

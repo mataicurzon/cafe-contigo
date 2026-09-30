@@ -3,12 +3,16 @@ package app
 import (
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 )
 
 var tenantSlugPattern = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
+
+const DefaultMaxUploadBytes int64 = 40_000_000
 
 // Config contains process-level runtime configuration.
 type Config struct {
@@ -18,10 +22,29 @@ type Config struct {
 	AdminTenantSlug string
 	AdminTenantName string
 	AdminPasscode   string
+	AssetBackend    string
+	AssetLocalDir   string
+	MaxUploadBytes  int64
 }
 
 // LoadConfig reads configuration from the environment and applies local defaults.
 func LoadConfig() (Config, error) {
+	maxUploadBytes := DefaultMaxUploadBytes
+	if value, set := os.LookupEnv("MAX_UPLOAD_BYTES"); set {
+		parsed, err := strconv.ParseInt(value, 10, 64)
+		if err != nil {
+			return Config{}, fmt.Errorf("invalid configuration: MAX_UPLOAD_BYTES must be a positive integer: %w", err)
+		}
+		maxUploadBytes = parsed
+	}
+	assetBackend := "local"
+	if value, set := os.LookupEnv("ASSET_BACKEND"); set {
+		assetBackend = value
+	}
+	assetLocalDir := ".data/assets"
+	if value, set := os.LookupEnv("ASSET_LOCAL_DIR"); set {
+		assetLocalDir = value
+	}
 	config := Config{
 		AppEnv:          envOrDefault("APP_ENV", "production"),
 		HTTPAddr:        envOrDefault("HTTP_ADDR", ":3000"),
@@ -29,6 +52,9 @@ func LoadConfig() (Config, error) {
 		AdminTenantSlug: os.Getenv("ADMIN_TENANT_SLUG"),
 		AdminTenantName: os.Getenv("ADMIN_TENANT_NAME"),
 		AdminPasscode:   os.Getenv("ADMIN_PASSCODE"),
+		AssetBackend:    assetBackend,
+		AssetLocalDir:   assetLocalDir,
+		MaxUploadBytes:  maxUploadBytes,
 	}
 
 	if err := config.Validate(); err != nil {
@@ -52,6 +78,15 @@ func (c Config) Validate() error {
 	}
 	if c.DatabaseURL == "" {
 		validationErrors = append(validationErrors, errors.New("DATABASE_URL must not be empty"))
+	}
+	if c.AssetBackend != "local" && c.AssetBackend != "s3" {
+		validationErrors = append(validationErrors, errors.New("ASSET_BACKEND must be local or s3"))
+	}
+	if c.AssetBackend == "local" && strings.TrimSpace(c.AssetLocalDir) == "" {
+		validationErrors = append(validationErrors, errors.New("ASSET_LOCAL_DIR must not be empty for local storage"))
+	}
+	if c.MaxUploadBytes < 1 || c.MaxUploadBytes == math.MaxInt64 {
+		validationErrors = append(validationErrors, errors.New("MAX_UPLOAD_BYTES must be between 1 and 9223372036854775806"))
 	}
 	if !tenantSlugPattern.MatchString(c.AdminTenantSlug) {
 		validationErrors = append(validationErrors, errors.New("ADMIN_TENANT_SLUG must contain lowercase letters or digits separated by single hyphens"))

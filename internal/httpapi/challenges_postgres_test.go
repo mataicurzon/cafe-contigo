@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -142,12 +143,21 @@ func TestAdminChallengeAPIWithPostgres(t *testing.T) {
 	for _, body := range []string{
 		`{"title":" ","rewardAmount":5,"evidenceType":"NONE","repeatPolicy":"REPEATABLE"}`,
 		`{"title":"Bad","rewardAmount":-1,"evidenceType":"NONE","repeatPolicy":"REPEATABLE"}`,
-		`{"title":"Bad","rewardAmount":5,"evidenceType":"PHOTO","repeatPolicy":"REPEATABLE"}`,
 		`{"title":"Bad","rewardAmount":5,"evidenceType":"NONE","repeatPolicy":"INVALID"}`,
 		`{"title":"Bad","evidenceType":"NONE","repeatPolicy":"REPEATABLE"}`,
 		`{"title":"Bad","rewardAmount":5,"evidenceType":"NONE","repeatPolicy":"REPEATABLE","tenantID":"foreign"}`,
 	} {
 		expect(request("POST", path, body, cookieA), 400)
+	}
+	for _, evidence := range []string{"PHOTO", "TEXT_AND_PHOTO"} {
+		body := fmt.Sprintf(`{"title":"Photo challenge","rewardAmount":5,"evidenceType":%q,"repeatPolicy":"REPEATABLE"}`, evidence)
+		w = request("POST", path, body, cookieA)
+		expect(w, 201)
+		created := decodeChallenge(w)
+		if string(created.EvidenceType) != evidence {
+			t.Fatalf("created evidence type: %+v", created)
+		}
+		expect(request("DELETE", path+"/"+created.ID, "", cookieA), 204)
 	}
 	w = request("POST", path, `{"title":"Second","rewardAmount":1,"evidenceType":"NONE","repeatPolicy":"REPEATABLE","sortOrder":-2}`, cookieA)
 	expect(w, 201)

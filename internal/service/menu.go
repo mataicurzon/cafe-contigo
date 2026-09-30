@@ -21,10 +21,17 @@ type MenuRepository interface {
 	DeleteMenuItem(context.Context, string, string, string) (*domain.MenuItem, error)
 }
 
-type MenuService struct{ repository MenuRepository }
+type MenuService struct {
+	repository MenuRepository
+	photos     *MenuPhotoSupport
+}
 
-func NewMenuService(repository MenuRepository) *MenuService {
-	return &MenuService{repository: repository}
+func NewMenuService(repository MenuRepository, photos ...MenuPhotoSupport) *MenuService {
+	s := &MenuService{repository: repository}
+	if len(photos) > 0 {
+		s.photos = &photos[0]
+	}
+	return s
 }
 
 func (s *MenuService) ListSessionMenu(ctx context.Context, identity AuthenticatedParticipant) ([]domain.MenuItem, error) {

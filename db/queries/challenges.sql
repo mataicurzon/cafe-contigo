@@ -62,7 +62,7 @@ WHERE tenant_id = $1 AND session_id = $2 AND participant_id = $3
 
 -- name: ListParticipantCompletionHistory :many
 SELECT cc.id, cc.challenge_id, c.title AS challenge_title, cc.completed_at,
-    COALESCE(l.amount, 0)::integer AS earned_amount
+    COALESCE(l.amount, 0)::integer AS earned_amount, cc.photo_asset_id
 FROM challenge_completions cc
 JOIN challenges c ON c.id = cc.challenge_id AND c.tenant_id = cc.tenant_id AND c.session_id = cc.session_id
 LEFT JOIN currency_ledger_entries l ON l.challenge_completion_id = cc.id AND l.reason = 'CHALLENGE_REWARD'
@@ -74,6 +74,27 @@ INSERT INTO challenge_completions (
     tenant_id, session_id, challenge_id, participant_id, response
 ) VALUES ($1, $2, $3, $4, $5)
 RETURNING *;
+
+-- name: InsertPhotoChallengeCompletion :one
+INSERT INTO challenge_completions (
+    tenant_id, session_id, challenge_id, participant_id, response,
+    photo_asset_id, idempotency_key, request_digest, result_balance
+) VALUES (
+    sqlc.arg(tenant_id), sqlc.arg(session_id), sqlc.arg(challenge_id),
+    sqlc.arg(participant_id), sqlc.arg(response), sqlc.arg(photo_asset_id),
+    sqlc.arg(idempotency_key), sqlc.arg(request_digest), sqlc.arg(result_balance)
+)
+RETURNING *;
+
+-- name: GetPhotoCompletionByKey :one
+SELECT cc.id, cc.completed_at, cc.photo_asset_id, cc.request_digest,
+    cc.result_balance, l.id AS ledger_id, COALESCE(l.amount, 0)::integer AS reward_amount
+FROM challenge_completions AS cc
+LEFT JOIN currency_ledger_entries AS l
+    ON l.challenge_completion_id = cc.id AND l.reason = 'CHALLENGE_REWARD'
+WHERE cc.tenant_id = sqlc.arg(tenant_id) AND cc.session_id = sqlc.arg(session_id)
+    AND cc.participant_id = sqlc.arg(participant_id)
+    AND cc.idempotency_key = sqlc.arg(idempotency_key);
 
 -- name: LockChallengeForCompletion :one
 SELECT c.id, c.tenant_id, c.session_id, c.reward_amount, c.evidence_type,

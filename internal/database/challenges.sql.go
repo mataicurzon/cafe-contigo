@@ -138,6 +138,54 @@ func (q *Queries) GetChallenge(ctx context.Context, arg GetChallengeParams) (Cha
 	return i, err
 }
 
+const getPhotoCompletionByKey = `-- name: GetPhotoCompletionByKey :one
+SELECT cc.id, cc.completed_at, cc.photo_asset_id, cc.request_digest,
+    cc.result_balance, l.id AS ledger_id, COALESCE(l.amount, 0)::integer AS reward_amount
+FROM challenge_completions AS cc
+LEFT JOIN currency_ledger_entries AS l
+    ON l.challenge_completion_id = cc.id AND l.reason = 'CHALLENGE_REWARD'
+WHERE cc.tenant_id = $1 AND cc.session_id = $2
+    AND cc.participant_id = $3
+    AND cc.idempotency_key = $4
+`
+
+type GetPhotoCompletionByKeyParams struct {
+	TenantID       pgtype.UUID
+	SessionID      pgtype.UUID
+	ParticipantID  pgtype.UUID
+	IdempotencyKey pgtype.Text
+}
+
+type GetPhotoCompletionByKeyRow struct {
+	ID            pgtype.UUID
+	CompletedAt   pgtype.Timestamptz
+	PhotoAssetID  pgtype.UUID
+	RequestDigest []byte
+	ResultBalance pgtype.Int8
+	LedgerID      pgtype.UUID
+	RewardAmount  int32
+}
+
+func (q *Queries) GetPhotoCompletionByKey(ctx context.Context, arg GetPhotoCompletionByKeyParams) (GetPhotoCompletionByKeyRow, error) {
+	row := q.db.QueryRow(ctx, getPhotoCompletionByKey,
+		arg.TenantID,
+		arg.SessionID,
+		arg.ParticipantID,
+		arg.IdempotencyKey,
+	)
+	var i GetPhotoCompletionByKeyRow
+	err := row.Scan(
+		&i.ID,
+		&i.CompletedAt,
+		&i.PhotoAssetID,
+		&i.RequestDigest,
+		&i.ResultBalance,
+		&i.LedgerID,
+		&i.RewardAmount,
+	)
+	return i, err
+}
+
 const hasAcceptedChallengeCompletion = `-- name: HasAcceptedChallengeCompletion :one
 SELECT EXISTS (
     SELECT 1 FROM challenge_completions
@@ -161,7 +209,7 @@ const insertChallengeCompletion = `-- name: InsertChallengeCompletion :one
 INSERT INTO challenge_completions (
     tenant_id, session_id, challenge_id, participant_id, response
 ) VALUES ($1, $2, $3, $4, $5)
-RETURNING id, tenant_id, session_id, challenge_id, participant_id, response, status, completed_at, created_at
+RETURNING id, tenant_id, session_id, challenge_id, participant_id, response, status, completed_at, created_at, photo_asset_id, idempotency_key, request_digest, result_balance
 `
 
 type InsertChallengeCompletionParams struct {
@@ -191,6 +239,10 @@ func (q *Queries) InsertChallengeCompletion(ctx context.Context, arg InsertChall
 		&i.Status,
 		&i.CompletedAt,
 		&i.CreatedAt,
+		&i.PhotoAssetID,
+		&i.IdempotencyKey,
+		&i.RequestDigest,
+		&i.ResultBalance,
 	)
 	return i, err
 }
@@ -230,6 +282,61 @@ func (q *Queries) InsertChallengeReward(ctx context.Context, arg InsertChallenge
 		&i.OrderID,
 		&i.AdminNote,
 		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const insertPhotoChallengeCompletion = `-- name: InsertPhotoChallengeCompletion :one
+INSERT INTO challenge_completions (
+    tenant_id, session_id, challenge_id, participant_id, response,
+    photo_asset_id, idempotency_key, request_digest, result_balance
+) VALUES (
+    $1, $2, $3,
+    $4, $5, $6,
+    $7, $8, $9
+)
+RETURNING id, tenant_id, session_id, challenge_id, participant_id, response, status, completed_at, created_at, photo_asset_id, idempotency_key, request_digest, result_balance
+`
+
+type InsertPhotoChallengeCompletionParams struct {
+	TenantID       pgtype.UUID
+	SessionID      pgtype.UUID
+	ChallengeID    pgtype.UUID
+	ParticipantID  pgtype.UUID
+	Response       []byte
+	PhotoAssetID   pgtype.UUID
+	IdempotencyKey pgtype.Text
+	RequestDigest  []byte
+	ResultBalance  pgtype.Int8
+}
+
+func (q *Queries) InsertPhotoChallengeCompletion(ctx context.Context, arg InsertPhotoChallengeCompletionParams) (ChallengeCompletion, error) {
+	row := q.db.QueryRow(ctx, insertPhotoChallengeCompletion,
+		arg.TenantID,
+		arg.SessionID,
+		arg.ChallengeID,
+		arg.ParticipantID,
+		arg.Response,
+		arg.PhotoAssetID,
+		arg.IdempotencyKey,
+		arg.RequestDigest,
+		arg.ResultBalance,
+	)
+	var i ChallengeCompletion
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.SessionID,
+		&i.ChallengeID,
+		&i.ParticipantID,
+		&i.Response,
+		&i.Status,
+		&i.CompletedAt,
+		&i.CreatedAt,
+		&i.PhotoAssetID,
+		&i.IdempotencyKey,
+		&i.RequestDigest,
+		&i.ResultBalance,
 	)
 	return i, err
 }
@@ -342,7 +449,7 @@ func (q *Queries) ListParticipantChallenges(ctx context.Context, arg ListPartici
 
 const listParticipantCompletionHistory = `-- name: ListParticipantCompletionHistory :many
 SELECT cc.id, cc.challenge_id, c.title AS challenge_title, cc.completed_at,
-    COALESCE(l.amount, 0)::integer AS earned_amount
+    COALESCE(l.amount, 0)::integer AS earned_amount, cc.photo_asset_id
 FROM challenge_completions cc
 JOIN challenges c ON c.id = cc.challenge_id AND c.tenant_id = cc.tenant_id AND c.session_id = cc.session_id
 LEFT JOIN currency_ledger_entries l ON l.challenge_completion_id = cc.id AND l.reason = 'CHALLENGE_REWARD'
@@ -362,6 +469,7 @@ type ListParticipantCompletionHistoryRow struct {
 	ChallengeTitle string
 	CompletedAt    pgtype.Timestamptz
 	EarnedAmount   int32
+	PhotoAssetID   pgtype.UUID
 }
 
 func (q *Queries) ListParticipantCompletionHistory(ctx context.Context, arg ListParticipantCompletionHistoryParams) ([]ListParticipantCompletionHistoryRow, error) {
@@ -379,6 +487,7 @@ func (q *Queries) ListParticipantCompletionHistory(ctx context.Context, arg List
 			&i.ChallengeTitle,
 			&i.CompletedAt,
 			&i.EarnedAmount,
+			&i.PhotoAssetID,
 		); err != nil {
 			return nil, err
 		}

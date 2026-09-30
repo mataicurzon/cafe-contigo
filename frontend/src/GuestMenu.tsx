@@ -6,6 +6,7 @@ import { api, errorMessage, isUnauthorized, type MenuItem } from './api'
 import { GuestShell } from './GuestDashboard'
 import { addCartLine, readCart } from './guestCart'
 import { readGuestSession } from './guestSession'
+import { MenuPhoto } from './MenuPhoto'
 import './GuestMenu.css'
 
 export function GuestMenuPage() {
@@ -72,6 +73,7 @@ function GuestMenuScreen({ menuItemID }: { menuItemID?: string }) {
     {available.length === 0 ? <section className="participant-state"><h2>No items available</h2><p>Your host hasn’t added any available menu items yet.</p></section> : <div className="guest-menu-groups">{Array.from(categories, ([category, items]) => <section key={category} aria-label={category} className="guest-menu-group">
       <h2>{category}</h2>
       <div className="guest-menu-list">{items.map((item) => <Link key={item.id} to="/app/menu/$menuItemId" params={{ menuItemId: item.id }} className="guest-menu-card">
+        {item.photoAssetID && <MenuPhoto key={item.photoAssetID} className="guest-menu-card-photo" alt={item.name} src={`/api/sessions/${encodeURIComponent(session.sessionID)}/assets/${encodeURIComponent(item.photoAssetID)}/preview`} />}
         <span className="guest-menu-card-copy"><strong>{item.name}</strong>{item.description && <small>{item.description}</small>}{Object.entries(item.optionSchema).length > 0 && <small>Choices: {Object.entries(item.optionSchema).map(([name, values]) => `${name}: ${values.join(', ') || 'none'}`).join(' · ')}</small>}</span>
         <span className="guest-menu-card-price">{credits(item.priceAmount)}</span><span aria-hidden="true">→</span>
       </Link>)}</div>
@@ -89,6 +91,7 @@ function MenuItemDetail({ item, open, sessionID }: { item: MenuItem; open: boole
 
   return <section className="guest-menu-detail">
     <p className="eyebrow">{item.category}</p><h1>{item.name}</h1>
+    {item.photoAssetID && <MenuPhoto key={item.photoAssetID} className="guest-menu-detail-photo" alt={item.name} src={`/api/sessions/${encodeURIComponent(sessionID)}/assets/${encodeURIComponent(item.photoAssetID)}/preview`} />}
     {item.description && <p className="guest-menu-description">{item.description}</p>}
     <p className="guest-menu-unit-price">{credits(item.priceAmount)} each</p>
     {!open && <p className="guest-menu-note">This cafe is closed. Menu details are read-only.</p>}

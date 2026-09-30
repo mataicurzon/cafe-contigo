@@ -19,7 +19,9 @@ Build a usable MVP for a home cafe event where guests join a session, complete c
 - Participant ordering with balance check.
 - Barista drink queue with order status lifecycle.
 - Admin participant tools, including manual currency adjustments.
-- Local photo upload support for challenge evidence and menu photos.
+- Participant photo upload through photo challenges, optional admin menu photos, and a session gallery of shared challenge photos.
+- Live admin photo carousel and participant/admin single, selected, and full-session photo downloads.
+- Durable local asset storage behind an interface that can support hosted storage later.
 - SQL-computed goofy live metrics.
 - Docker Compose local development with app, Postgres, and asset storage.
 
@@ -31,7 +33,9 @@ Build a usable MVP for a home cafe event where guests join a session, complete c
 - Social graph/dynamic earning.
 - Duo challenge validation.
 - WebSockets/SSE.
-- S3 storage implementation.
+- Standalone participant photo uploads outside challenge completions.
+- Participant profile photos and video/GIF uploads.
+- Hosted cloud photo storage, tracked separately in #111.
 - Advanced menu add-on pricing.
 - Background worker fleet.
 
@@ -45,7 +49,8 @@ Build a usable MVP for a home cafe event where guests join a session, complete c
 - Routing/query: TanStack Router + TanStack Query.
 - UI library: HeroUI, themed toward a warm, modern, mobile-friendly cafe style.
 - Runtime: one Go app serves both `/api/*` and built frontend assets.
-- Local dev: Docker Compose with app + Postgres + local asset volume.
+- Local dev: Docker Compose with app + Postgres + a durable local asset volume.
+- Hosted deployment of photo assets requires the separate private object-storage work in #111. The Go app will continue to authenticate and proxy uploads and reads.
 
 ## Domain model summary
 
@@ -57,7 +62,8 @@ Build a usable MVP for a home cafe event where guests join a session, complete c
 - Currency balance is derived from append-only ledger entries.
 - Menu item is session configuration and may include JSON option schema.
 - Order snapshots menu item name/price and moves from `PLACED` to `IN_PROGRESS` to terminal `READY`, or to `CANCELLED` before it is ready.
-- Asset metadata is stored in Postgres; files are stored on local disk initially.
+- Asset metadata and challenge/menu links are stored in Postgres; original and preview objects are stored on local disk or in private object storage.
+- Challenge photos are shared with authenticated session participants by default, with a clear notice before upload and admin hide controls. Menu photos stay out of the session gallery.
 
 ## API shape
 
@@ -73,6 +79,10 @@ Use JSON-first REST endpoints under `/api`; use multipart only for photo uploads
 - `GET /api/sessions/{sessionID}/me`
 - `GET /api/sessions/{sessionID}/challenges`
 - `POST /api/sessions/{sessionID}/challenges/{challengeID}/completions`
+- `GET /api/sessions/{sessionID}/photos`
+- `POST /api/sessions/{sessionID}/photos/downloads`
+- `GET /api/sessions/{sessionID}/assets/{assetID}/preview`
+- `GET /api/sessions/{sessionID}/assets/{assetID}/content`
 - `GET /api/sessions/{sessionID}/menu`
 - `POST /api/sessions/{sessionID}/orders`
 - `GET /api/sessions/{sessionID}/orders/mine?active=true`
@@ -93,6 +103,11 @@ Use JSON-first REST endpoints under `/api`; use multipart only for photo uploads
 - `GET/POST /api/admin/sessions/{sessionID}/menu`
 - `PATCH/DELETE /api/admin/sessions/{sessionID}/menu/{menuItemID}`
 - `POST /api/admin/sessions/{sessionID}/menu/{menuItemID}/photo`
+- `GET /api/admin/sessions/{sessionID}/photos`
+- `PATCH/DELETE /api/admin/sessions/{sessionID}/photos/{assetID}`
+- `POST /api/admin/sessions/{sessionID}/photos/downloads`
+- `GET /api/admin/sessions/{sessionID}/assets/{assetID}/preview`
+- `GET /api/admin/sessions/{sessionID}/assets/{assetID}/content`
 - `GET /api/admin/sessions/{sessionID}/participants`
 - `POST /api/admin/sessions/{sessionID}/participants/{participantID}/ledger-adjustments`
 - `GET /api/admin/sessions/{sessionID}/orders?status=active`
@@ -101,7 +116,7 @@ Use JSON-first REST endpoints under `/api`; use multipart only for photo uploads
 
 ### Assets
 
-- `GET /api/assets/{assetID}/content`
+Photo bytes use session-scoped participant or admin routes above. The public session slug and raw storage key never grant access.
 
 ## Frontend route summary
 
@@ -111,6 +126,7 @@ Use JSON-first REST endpoints under `/api`; use multipart only for photo uploads
 - `/app/dashboard`
 - `/app/challenges`
 - `/app/challenges/$challengeId`
+- `/app/photos`
 - `/app/menu`
 - `/app/menu/$menuItemId`
 - `/app/orders`
@@ -125,6 +141,7 @@ Participant shell uses bottom navigation: Dashboard, Challenges, Menu, Orders, M
 - `/admin/sessions/$sessionId`
 - `/admin/sessions/$sessionId/menu`
 - `/admin/sessions/$sessionId/challenges`
+- `/admin/sessions/$sessionId/photos`
 - `/admin/sessions/$sessionId/participants`
 - `/admin/sessions/$sessionId/queue`
 - `/admin/sessions/$sessionId/metrics`
@@ -141,7 +158,7 @@ Environment variables:
 - `ADMIN_TENANT_SLUG`
 - `ADMIN_TENANT_NAME`
 - `ADMIN_PASSCODE`
-- `ASSET_BACKEND`
+- `ASSET_BACKEND` (`local`; `s3` is reserved for #111 and currently fails startup)
 - `ASSET_LOCAL_DIR`
 - `MAX_UPLOAD_BYTES`, default 40 MB
 - `LOG_LEVEL`
@@ -226,7 +243,7 @@ Acceptance:
 
 ### Milestone 7: Photo support
 
-Implement local asset storage and photo upload surfaces.
+Implement challenge photo evidence, optional admin menu photos, and a retained session photo gallery. Participants upload photos only while completing `PHOTO` or `TEXT_AND_PHOTO` challenges, one photo per completion.
 
 Acceptance:
 
@@ -234,6 +251,10 @@ Acceptance:
 - Oversized/unsupported files are rejected.
 - Menu item photo displays in participant menu if present.
 - Stored files survive app restart with Compose volume/bind mount.
+- Shared challenge photos appear in a live admin carousel and an authenticated participant gallery; admins can hide a photo without changing its completion or reward.
+- Admins and authorized participants can download one, selected, or all permitted challenge photos after upload and after session close.
+
+Hosted cloud photo storage is a separate follow-up (#111).
 
 ### Milestone 8: Goofy live metrics
 

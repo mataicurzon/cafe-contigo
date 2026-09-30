@@ -14,6 +14,7 @@ type MenuItem struct {
 	SortOrder    int32           `json:"sortOrder"`
 	IsAvailable  bool            `json:"isAvailable"`
 	OptionSchema json.RawMessage `json:"optionSchema"`
+	PhotoAssetID *string         `json:"photoAssetID"`
 	CreatedAt    time.Time       `json:"createdAt"`
 	UpdatedAt    time.Time       `json:"updatedAt"`
 }

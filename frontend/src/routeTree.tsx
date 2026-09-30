@@ -10,6 +10,7 @@ import { GuestChallengesPage, GuestChallengeDetailPage } from './GuestChallenges
 import { GuestMenuPage, GuestMenuDetailPage } from './GuestMenu'
 import { GuestCheckoutPage } from './GuestCheckout'
 import { GuestOrdersPage } from './GuestOrders'
+import { AdminPhotoGalleryPage, GuestPhotoGalleryPage } from './PhotoGallery'
 
 const rootRoute = createRootRoute({ component: () => <Outlet /> })
 
@@ -21,6 +22,7 @@ const adminChallengesRoute = createRoute({ getParentRoute: () => rootRoute, path
 const adminMenuRoute = createRoute({ getParentRoute: () => rootRoute, path: '/admin/sessions/$sessionId/menu', component: AdminMenuPage })
 const adminParticipantsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/admin/sessions/$sessionId/participants', component: AdminParticipantsPage })
 const adminQueueRoute = createRoute({ getParentRoute: () => rootRoute, path: '/admin/sessions/$sessionId/queue', component: AdminQueuePage })
+const adminPhotosRoute = createRoute({ getParentRoute: () => rootRoute, path: '/admin/sessions/$sessionId/photos', component: AdminPhotoGalleryPage })
 const publicSessionRoute = createRoute({ getParentRoute: () => rootRoute, path: '/s/$publicSlug', component: PublicSessionPage })
 const guestDashboardRoute = createRoute({ getParentRoute: () => rootRoute, path: '/app/dashboard', component: GuestDashboardPage })
 const guestChallengesRoute = createRoute({ getParentRoute: () => rootRoute, path: '/app/challenges', component: GuestChallengesPage })
@@ -29,10 +31,11 @@ const guestMenuRoute = createRoute({ getParentRoute: () => rootRoute, path: '/ap
 const guestMenuDetailRoute = createRoute({ getParentRoute: () => rootRoute, path: '/app/menu/$menuItemId', component: GuestMenuDetailPage })
 const guestCheckoutRoute = createRoute({ getParentRoute: () => rootRoute, path: '/app/checkout', component: GuestCheckoutPage })
 const guestOrdersRoute = createRoute({ getParentRoute: () => rootRoute, path: '/app/orders', component: GuestOrdersPage })
+const guestPhotosRoute = createRoute({ getParentRoute: () => rootRoute, path: '/app/photos', component: GuestPhotoGalleryPage })
 const guestMetricsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/app/metrics', component: () => <GuestFeaturePage feature="Metrics" /> })
 
 export function createAppRouter(history?: RouterHistory) { return createRouter({
-  routeTree: rootRoute.addChildren([homeRoute, loginRoute, sessionsRoute, sessionDetailRoute, adminChallengesRoute, adminMenuRoute, adminParticipantsRoute, adminQueueRoute, publicSessionRoute, guestDashboardRoute, guestChallengesRoute, guestChallengeDetailRoute, guestMenuRoute, guestMenuDetailRoute, guestCheckoutRoute, guestOrdersRoute, guestMetricsRoute]),
+  routeTree: rootRoute.addChildren([homeRoute, loginRoute, sessionsRoute, sessionDetailRoute, adminChallengesRoute, adminMenuRoute, adminParticipantsRoute, adminQueueRoute, adminPhotosRoute, publicSessionRoute, guestDashboardRoute, guestChallengesRoute, guestChallengeDetailRoute, guestMenuRoute, guestMenuDetailRoute, guestCheckoutRoute, guestOrdersRoute, guestPhotosRoute, guestMetricsRoute]),
   defaultPreload: 'intent',
   scrollRestoration: true,
   history,
