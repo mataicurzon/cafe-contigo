@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"regexp"
 )
 
@@ -75,16 +76,16 @@ func validKey(key string) bool { return keyPattern.MatchString(key) }
 
 // Verify reads an object and compares it with its database metadata.
 func Verify(ctx context.Context, storage Store, key string, expected ObjectInfo) error {
+	if expected.Size < 1 || expected.Size == math.MaxInt64 {
+		return ErrCorrupt
+	}
 	reader, err := storage.Open(ctx, key)
 	if err != nil {
 		return err
 	}
 	defer reader.Close()
-	if expected.Size < 1 {
-		return ErrCorrupt
-	}
 	hasher := sha256.New()
-	n, err := io.Copy(hasher, &contextReader{ctx: ctx, reader: reader})
+	n, err := io.Copy(hasher, io.LimitReader(&contextReader{ctx: ctx, reader: reader}, expected.Size+1))
 	if err != nil {
 		return &operationError{action: "verify", cause: err}
 	}

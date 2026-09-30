@@ -72,6 +72,30 @@ func (s *Store) GetAsset(ctx context.Context, tenantID, sessionID, assetID strin
 	return assetFromRow(row), challengeStoreError(err)
 }
 
+func (s *Store) IsChallengePhotoLinked(ctx context.Context, tenantID, sessionID, assetID string) (bool, error) {
+	tenant, session, err := sessionIDs(tenantID, sessionID)
+	if err != nil {
+		return false, err
+	}
+	id, err := sessionUUID(assetID)
+	if err != nil {
+		return false, err
+	}
+	return s.Queries.IsChallengePhotoLinked(ctx, database.IsChallengePhotoLinkedParams{TenantID: tenant, SessionID: session, AssetID: id})
+}
+
+func (s *Store) IsCurrentMenuPhotoVisible(ctx context.Context, tenantID, sessionID, assetID string) (bool, error) {
+	tenant, session, err := sessionIDs(tenantID, sessionID)
+	if err != nil {
+		return false, err
+	}
+	id, err := sessionUUID(assetID)
+	if err != nil {
+		return false, err
+	}
+	return s.Queries.IsCurrentMenuPhotoVisible(ctx, database.IsCurrentMenuPhotoVisibleParams{TenantID: tenant, SessionID: session, AssetID: id})
+}
+
 func (s *Store) LinkChallengePhoto(ctx context.Context, tenantID, sessionID, completionID, assetID string) error {
 	tenant, session, err := sessionIDs(tenantID, sessionID)
 	if err != nil {

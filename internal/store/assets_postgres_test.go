@@ -156,6 +156,20 @@ func TestPhotoAssetsWithPostgres(t *testing.T) {
 	if err := repo.LinkChallengePhoto(ctx, tenantA, sessionA, thirdCompletion, third.ID); err != nil {
 		t.Fatal(err)
 	}
+	for _, tc := range []struct {
+		tenant, session, asset string
+		want                   bool
+	}{
+		{tenantA, sessionA, first.ID, true},
+		{tenantA, sessionA, menuPhoto.ID, false},
+		{tenantA, sessionB, first.ID, false},
+		{tenantB, sessionC, first.ID, false},
+	} {
+		got, err := repo.IsChallengePhotoLinked(ctx, tc.tenant, tc.session, tc.asset)
+		if err != nil || got != tc.want {
+			t.Fatalf("challenge link %s: %v, %v", tc.asset, got, err)
+		}
+	}
 	if err := repo.LinkChallengePhoto(ctx, tenantA, sessionA, firstCompletion, third.ID); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("replaced immutable completion link: %v", err)
 	}
@@ -171,6 +185,26 @@ func TestPhotoAssetsWithPostgres(t *testing.T) {
 	replacement := createAsset(tenantA, sessionA, assetInput(nil, domain.AssetPurposeMenuPhoto, suffix+"-menu-replacement"))
 	if err := repo.ReplaceMenuPhoto(ctx, tenantA, sessionA, menuItem, replacement.ID); err != nil {
 		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		tenant, session, asset string
+		want                   bool
+	}{
+		{tenantA, sessionA, menuPhoto.ID, false},
+		{tenantA, sessionA, replacement.ID, true},
+		{tenantA, sessionB, replacement.ID, false},
+		{tenantB, sessionC, replacement.ID, false},
+	} {
+		got, err := repo.IsCurrentMenuPhotoVisible(ctx, tc.tenant, tc.session, tc.asset)
+		if err != nil || got != tc.want {
+			t.Fatalf("menu visibility %s: %v, %v", tc.asset, got, err)
+		}
+	}
+	if _, err := pool.Exec(ctx, `UPDATE menu_items SET is_available = false WHERE id = $1`, menuItem); err != nil {
+		t.Fatal(err)
+	}
+	if visible, err := repo.IsCurrentMenuPhotoVisible(ctx, tenantA, sessionA, replacement.ID); err != nil || visible {
+		t.Fatalf("unavailable menu photo still visible: %v, %v", visible, err)
 	}
 	if old, err := repo.GetAsset(ctx, tenantA, sessionA, menuPhoto.ID); err != nil || old.DeletedAt != nil {
 		t.Fatalf("replaced menu photo metadata: %+v, %v", old, err)

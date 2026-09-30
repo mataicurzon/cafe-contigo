@@ -16,6 +16,20 @@ RETURNING *;
 SELECT * FROM assets
 WHERE tenant_id = $1 AND session_id = $2 AND id = $3;
 
+-- name: IsChallengePhotoLinked :one
+SELECT EXISTS (
+    SELECT 1 FROM challenge_completions AS cc
+    WHERE cc.tenant_id = sqlc.arg(tenant_id) AND cc.session_id = sqlc.arg(session_id)
+        AND cc.photo_asset_id = sqlc.arg(asset_id)
+);
+
+-- name: IsCurrentMenuPhotoVisible :one
+SELECT EXISTS (
+    SELECT 1 FROM menu_items AS m
+    WHERE m.tenant_id = sqlc.arg(tenant_id) AND m.session_id = sqlc.arg(session_id)
+        AND m.photo_asset_id = sqlc.arg(asset_id) AND m.is_available
+);
+
 -- name: LinkChallengePhoto :one
 UPDATE challenge_completions AS cc
 SET photo_asset_id = a.id

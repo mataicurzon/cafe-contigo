@@ -45,6 +45,8 @@ type Querier interface {
 	InsertOrder(ctx context.Context, arg InsertOrderParams) (Order, error)
 	InsertOrderItem(ctx context.Context, arg InsertOrderItemParams) (OrderItem, error)
 	InsertOrderSpend(ctx context.Context, arg InsertOrderSpendParams) (CurrencyLedgerEntry, error)
+	IsChallengePhotoLinked(ctx context.Context, arg IsChallengePhotoLinkedParams) (bool, error)
+	IsCurrentMenuPhotoVisible(ctx context.Context, arg IsCurrentMenuPhotoVisibleParams) (bool, error)
 	LinkChallengePhoto(ctx context.Context, arg LinkChallengePhotoParams) (pgtype.UUID, error)
 	ListAdminChallengePhotos(ctx context.Context, arg ListAdminChallengePhotosParams) ([]ListAdminChallengePhotosRow, error)
 	ListAdminChallenges(ctx context.Context, arg ListAdminChallengesParams) ([]Challenge, error)

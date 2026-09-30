@@ -34,6 +34,7 @@ type RouterDeps struct {
 	Challenges         challenges.ChallengeService
 	Menu               menu.MenuService
 	Orders             orders.OrderService
+	Assets             assets.AssetService
 }
 
 func NewRouter(deps RouterDeps) http.Handler {
@@ -57,6 +58,7 @@ func NewRouter(deps RouterDeps) http.Handler {
 			challenges.NewHandler(deps.Challenges, deps.Logger).RegisterParticipantRoutes(r)
 			menu.NewHandler(deps.Menu, deps.Logger).RegisterParticipantRoutes(r)
 			orders.NewHandler(deps.Orders, deps.Logger).RegisterParticipantRoutes(r)
+			assets.NewHandler(deps.Assets, deps.Logger).RegisterParticipantRoutes(r)
 		})
 		metrics.NewHandler().RegisterParticipantRoutes(r)
 	})
@@ -73,11 +75,8 @@ func NewRouter(deps RouterDeps) http.Handler {
 			orders.NewHandler(deps.Orders, deps.Logger).RegisterAdminRoutes(r)
 			participants.NewHandler(deps.AdminParticipants, deps.Logger).RegisterAdminRoutes(r)
 			metrics.NewHandler().RegisterAdminRoutes(r)
+			assets.NewHandler(deps.Assets, deps.Logger).RegisterAdminRoutes(r)
 		})
-	})
-
-	r.Route("/api/assets/{assetID}", func(r chi.Router) {
-		assets.NewHandler().RegisterRoutes(r)
 	})
 
 	frontend := NewSPAHandler(deps.FrontendAssets)

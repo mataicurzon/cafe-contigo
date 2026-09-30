@@ -119,6 +119,48 @@ func (q *Queries) GetAsset(ctx context.Context, arg GetAssetParams) (Asset, erro
 	return i, err
 }
 
+const isChallengePhotoLinked = `-- name: IsChallengePhotoLinked :one
+SELECT EXISTS (
+    SELECT 1 FROM challenge_completions AS cc
+    WHERE cc.tenant_id = $1 AND cc.session_id = $2
+        AND cc.photo_asset_id = $3
+)
+`
+
+type IsChallengePhotoLinkedParams struct {
+	TenantID  pgtype.UUID
+	SessionID pgtype.UUID
+	AssetID   pgtype.UUID
+}
+
+func (q *Queries) IsChallengePhotoLinked(ctx context.Context, arg IsChallengePhotoLinkedParams) (bool, error) {
+	row := q.db.QueryRow(ctx, isChallengePhotoLinked, arg.TenantID, arg.SessionID, arg.AssetID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const isCurrentMenuPhotoVisible = `-- name: IsCurrentMenuPhotoVisible :one
+SELECT EXISTS (
+    SELECT 1 FROM menu_items AS m
+    WHERE m.tenant_id = $1 AND m.session_id = $2
+        AND m.photo_asset_id = $3 AND m.is_available
+)
+`
+
+type IsCurrentMenuPhotoVisibleParams struct {
+	TenantID  pgtype.UUID
+	SessionID pgtype.UUID
+	AssetID   pgtype.UUID
+}
+
+func (q *Queries) IsCurrentMenuPhotoVisible(ctx context.Context, arg IsCurrentMenuPhotoVisibleParams) (bool, error) {
+	row := q.db.QueryRow(ctx, isCurrentMenuPhotoVisible, arg.TenantID, arg.SessionID, arg.AssetID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const linkChallengePhoto = `-- name: LinkChallengePhoto :one
 UPDATE challenge_completions AS cc
 SET photo_asset_id = a.id
