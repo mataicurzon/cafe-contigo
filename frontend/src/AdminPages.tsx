@@ -36,8 +36,8 @@ export function Notice({ children }: { children: ReactNode }) {
   return <p className="form-notice" role="alert">{children}</p>
 }
 
-function Brand() {
-  return <Link to="/" className="admin-brand"><span className="admin-brand-mark" aria-hidden="true">☕</span><span>Cafe Contigo</span></Link>
+function Brand({ to = '/' }: { to?: '/' | '/admin/sessions' }) {
+  return <Link to={to} className="admin-brand"><span className="admin-brand-mark" aria-hidden="true">☕</span><span>Cafe Contigo</span></Link>
 }
 
 export function AdminLayout({ children }: { children: ReactNode }) {
@@ -59,7 +59,7 @@ export function AdminLayout({ children }: { children: ReactNode }) {
   }, [navigate, queryClient])
 
   return <div className="admin-page">
-    <header className="admin-header"><div className="admin-header-inner"><Brand /><div className="admin-header-actions"><span className="admin-header-label">Host workspace</span><Button variant="tertiary" size="sm" onPress={() => logout.mutate()} isDisabled={logout.isPending}>Log out</Button></div></div></header>
+    <header className="admin-header"><div className="admin-header-inner"><Brand to="/admin/sessions" /><div className="admin-header-actions"><span className="admin-header-label">Host workspace</span><Button variant="tertiary" size="sm" onPress={() => logout.mutate()} isDisabled={logout.isPending}>Log out</Button></div></div></header>
     {logoutError && <div className="admin-container"><Notice>{logoutError}</Notice></div>}
     <main className="admin-container">{children}</main>
     <footer className="admin-footer">Cafe Contigo · Make room for good company.</footer>
