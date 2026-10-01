@@ -178,3 +178,10 @@
   .login-card { padding: 26px 21px; }
   .login-footer { margin-top: 4px; }
 }
+
+.menu-customizations { min-width: 0; margin: 0; padding: 0; border: 0; display: grid; gap: 14px; }
+.menu-customizations > legend { margin-bottom: 8px; font-weight: 700; }
+.menu-customization { min-width: 0; margin: 0; padding: 16px; border: 1px solid var(--border); border-radius: 11px; display: grid; gap: 14px; }
+.menu-customization > legend { padding: 0 6px; font-size: .85rem; font-weight: 700; }
+.menu-customization-option { display: flex; align-items: end; gap: 8px; }
+.menu-customization-option .field { flex: 1; }

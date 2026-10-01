@@ -5,6 +5,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import userEvent from '@testing-library/user-event'
 import { createAppRouter } from './routeTree'
 import { rememberGuestSession } from './guestSession'
+import { readCart } from './guestCart'
 import type { MenuItem } from './api'
 
 const sessionID = '11111111-1111-1111-1111-111111111111'
@@ -39,6 +40,7 @@ function context(state = 'OPEN') {
 
 beforeEach(() => {
   window.localStorage.clear()
+  window.sessionStorage.clear()
   Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 })
   requests = []
   reply = (path) => path === menuPath ? { body: [latte, tea] } : { body: context() }
@@ -52,6 +54,17 @@ beforeEach(() => {
 })
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+
+it('preselects admin defaults from the first choices and carries them into the cart', async () => {
+  const user = userEvent.setup()
+  rememberGuestSession(reference)
+  reply = (path) => path === menuPath ? { body: [{ ...latte, optionSchema: { milk: ['oat', 'whole'], size: ['large', 'small'] } }] } : { body: context() }
+  page(`/app/menu/${latteID}`)
+  expect(await screen.findByLabelText('milk')).toHaveValue('oat')
+  expect(screen.getByLabelText('size')).toHaveValue('large')
+  await user.click(screen.getByRole('button', { name: 'Add to cart' }))
+  expect(readCart(sessionID).lines[0].customizations).toEqual({ milk: 'oat', size: 'large' })
+})
 
 it('shows available items by category and allows valid choices and quantity on a mobile viewport', async () => {
   const user = userEvent.setup()

@@ -45,6 +45,89 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks() })
 
 describe('admin menu', () => {
+  it('adds customizations and options and edits existing items without crypto.randomUUID', async () => {
+    const user = userEvent.setup()
+    vi.stubGlobal('crypto', { getRandomValues: crypto.getRandomValues.bind(crypto) })
+    reply = (path, method) => path === menuPath && method === 'GET'
+      ? { body: [{ ...item, optionSchema: { milk: ['oat', 'whole'] } }] }
+      : { status: 404 }
+    page()
+    await screen.findByRole('heading', { name: 'Latte' })
+    await user.click(screen.getByRole('button', { name: 'Add customization' }))
+    expect(screen.getByLabelText('Customization name')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Add option' }))
+    expect(screen.getByLabelText('Option 2')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Edit' }))
+    expect(screen.getByLabelText('Customization name')).toHaveValue('milk')
+    expect(screen.getByLabelText('Default option')).toHaveDisplayValue('oat')
+  })
+
+  it('creates multiple customizations with selected defaults and clears the editor after saving', async () => {
+    const user = userEvent.setup()
+    let list: MenuItem[] = []
+    reply = (path, method, body) => {
+      if (path === menuPath && method === 'GET') return { body: list }
+      if (path === menuPath && method === 'POST') {
+        list = [{ ...item, ...(body as object) }]
+        return { status: 201, body: list[0] }
+      }
+      return { status: 404 }
+    }
+    page()
+    await screen.findByText('No menu items yet.')
+    await user.type(screen.getByLabelText('Name *'), 'Latte')
+    for (const [index, name, options] of [[1, 'milk', ['whole', 'oat']], [2, 'size', ['small', 'large']]] as const) {
+      await user.click(screen.getByRole('button', { name: 'Add customization' }))
+      const group = within(screen.getByRole('group', { name: `Customization ${index}` }))
+      await user.type(group.getByLabelText('Customization name'), name)
+      await user.type(group.getByLabelText('Option 1'), options[0])
+      await user.click(group.getByRole('button', { name: 'Add option' }))
+      await user.type(group.getByLabelText('Option 2'), options[1])
+      await user.selectOptions(group.getByLabelText('Default option'), group.getByRole('option', { name: options[1] }))
+    }
+    await user.click(screen.getByRole('button', { name: 'Create item' }))
+    expect(await screen.findByText('Menu item created.')).toBeInTheDocument()
+    expect(requests.find(({ method }) => method === 'POST')?.body).toMatchObject({ optionSchema: { milk: ['oat', 'whole'], size: ['large', 'small'] } })
+    expect(screen.queryByLabelText('Customization name')).not.toBeInTheDocument()
+  })
+
+  it('loads existing defaults, preserves them through renames, and removes options and customizations', async () => {
+    const user = userEvent.setup()
+    let list = [{ ...item, optionSchema: { milk: ['oat', 'whole'], size: ['small', 'large'] } }]
+    reply = (path, method, body) => {
+      if (path === menuPath && method === 'GET') return { body: list }
+      if (path === `${menuPath}/${item.id}` && method === 'PATCH') {
+        list = [{ ...list[0], ...(body as object) }]
+        return { body: list[0] }
+      }
+      return { status: 404 }
+    }
+    page()
+    await screen.findByRole('heading', { name: 'Latte' })
+    await user.click(screen.getByRole('button', { name: 'Edit' }))
+    const milk = within(screen.getByRole('group', { name: 'Customization 1' }))
+    expect(milk.getByLabelText('Default option')).toHaveDisplayValue('oat')
+    await user.clear(milk.getByLabelText('Option 1'))
+    await user.type(milk.getByLabelText('Option 1'), 'almond')
+    expect(milk.getByLabelText('Default option')).toHaveDisplayValue('almond')
+    await user.click(milk.getByRole('button', { name: 'Remove option 1' }))
+    expect(milk.getByLabelText('Default option')).toHaveDisplayValue('whole')
+    await user.click(within(screen.getByRole('group', { name: 'Customization 2' })).getByRole('button', { name: 'Remove customization' }))
+    await user.click(screen.getByRole('button', { name: 'Save item' }))
+    expect(await screen.findByText('Menu item saved.')).toBeInTheDocument()
+    expect(requests.filter(({ method }) => method === 'PATCH').at(-1)?.body).toMatchObject({ optionSchema: { milk: ['whole'] } })
+    await user.click(screen.getByRole('button', { name: 'Edit' }))
+    expect(screen.getByLabelText('Default option')).toHaveDisplayValue('whole')
+    await user.click(screen.getByRole('button', { name: 'Remove customization' }))
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    await user.click(screen.getByRole('button', { name: 'Edit' }))
+    expect(screen.getByLabelText('Option 1')).toHaveValue('whole')
+    await user.click(screen.getByRole('button', { name: 'Remove customization' }))
+    await user.click(screen.getByRole('button', { name: 'Save item' }))
+    await screen.findByText('Menu item saved.')
+    expect(requests.filter(({ method }) => method === 'PATCH').at(-1)?.body).toMatchObject({ optionSchema: {} })
+  })
+
   it('uploads, replaces, and removes a photo while keeping the current one on error', async () => {
     let list = [item]
     let fail = true
@@ -116,11 +199,16 @@ describe('admin menu', () => {
     await user.type(screen.getByLabelText('Price in points *'), '8')
     await user.clear(screen.getByLabelText('Category *'))
     await user.type(screen.getByLabelText('Category *'), 'coffee')
-    fireEvent.change(screen.getByLabelText('Options (JSON)'), { target: { value: '{"milk":["whole","oat"]}' } })
+    await user.click(screen.getByRole('button', { name: 'Add customization' }))
+    await user.type(screen.getByLabelText('Customization name'), 'milk')
+    await user.type(screen.getByLabelText('Option 1'), 'whole')
+    await user.click(screen.getByRole('button', { name: 'Add option' }))
+    await user.type(screen.getByLabelText('Option 2'), 'oat')
+    await user.selectOptions(screen.getByLabelText('Default option'), screen.getByRole('option', { name: 'oat' }))
     await user.click(screen.getByRole('button', { name: 'Save item' }))
     expect(await within(card).findByText('8 points')).toBeInTheDocument()
     expect(within(card).getByText('coffee')).toBeInTheDocument()
-    expect(requests.filter((request) => request.method === 'PATCH')[0].body).toMatchObject({ optionSchema: { milk: ['whole', 'oat'] }, priceAmount: 8 })
+    expect(requests.filter((request) => request.method === 'PATCH')[0].body).toMatchObject({ optionSchema: { milk: ['oat', 'whole'] }, priceAmount: 8 })
 
     await user.click(within(card).getByRole('button', { name: 'Make unavailable' }))
     expect(await within(card).findByText('Unavailable')).toBeInTheDocument()
@@ -173,11 +261,12 @@ describe('admin menu', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('non-negative whole number')
     await user.clear(screen.getByLabelText('Price in points *'))
     await user.type(screen.getByLabelText('Price in points *'), '6')
-    fireEvent.change(screen.getByLabelText('Options (JSON)'), { target: { value: '{"milk":[1]}' } })
+    await user.click(screen.getByRole('button', { name: 'Add customization' }))
+    await user.type(screen.getByLabelText('Customization name'), 'milk')
     await user.click(screen.getByRole('button', { name: 'Create item' }))
-    expect(screen.getByRole('alert')).toHaveTextContent('arrays of non-empty text choices')
+    expect(screen.getByRole('alert')).toHaveTextContent('Add non-empty options for milk')
     expect(requests.filter((request) => request.method === 'POST')).toHaveLength(0)
-    fireEvent.change(screen.getByLabelText('Options (JSON)'), { target: { value: '{}' } })
+    await user.click(screen.getByRole('button', { name: 'Remove customization' }))
     await user.click(screen.getByRole('button', { name: 'Create item' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Menu item could not be saved')
   })
