@@ -1,4 +1,4 @@
-import { createRootRoute, createRoute, createRouter, Outlet, type RouterHistory } from '@tanstack/react-router'
+import { createRootRoute, createRoute, createRouter, Outlet, redirect, type RouterHistory } from '@tanstack/react-router'
 import App from './App'
 import { LoginPage, SessionDetailPage, SessionsPage, PublicSessionPage } from './AdminPages'
 import { AdminChallengesPage } from './AdminChallenges'
@@ -12,7 +12,7 @@ import { GuestCheckoutPage } from './GuestCheckout'
 import { GuestOrdersPage } from './GuestOrders'
 import { GuestMetricsPage } from './GuestMetrics'
 import { AdminMetricsPage } from './AdminMetrics'
-import { AdminPhotoGalleryPage, GuestPhotoGalleryPage } from './PhotoGallery'
+import { AdminPhotoGalleryPage } from './PhotoGallery'
 
 const rootRoute = createRootRoute({ component: () => <Outlet /> })
 
@@ -34,7 +34,7 @@ const guestMenuRoute = createRoute({ getParentRoute: () => rootRoute, path: '/ap
 const guestMenuDetailRoute = createRoute({ getParentRoute: () => rootRoute, path: '/app/menu/$menuItemId', component: GuestMenuDetailPage })
 const guestCheckoutRoute = createRoute({ getParentRoute: () => rootRoute, path: '/app/checkout', component: GuestCheckoutPage })
 const guestOrdersRoute = createRoute({ getParentRoute: () => rootRoute, path: '/app/orders', component: GuestOrdersPage })
-const guestPhotosRoute = createRoute({ getParentRoute: () => rootRoute, path: '/app/photos', component: GuestPhotoGalleryPage })
+const guestPhotosRoute = createRoute({ getParentRoute: () => rootRoute, path: '/app/photos', beforeLoad: () => { throw redirect({ to: '/app/dashboard', replace: true }) } })
 const guestMetricsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/app/metrics', component: GuestMetricsPage })
 
 export function createAppRouter(history?: RouterHistory) { return createRouter({

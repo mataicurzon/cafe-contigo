@@ -345,7 +345,7 @@ describe('guest join', () => {
     const { router } = page('/s/sunday-cafe')
     await user.type(await screen.findByLabelText('Your name'), ' Alex   Doe ')
     await user.click(screen.getByRole('button', { name: 'Join this cafe' }))
-    expect(await screen.findByRole('heading', { name: 'Sunday Cafe' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Alex Doe', level: 1 })).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/app/dashboard')
     expect(requests.find((request) => request.method === 'POST')).toMatchObject({
       path: '/api/public/sessions/sunday-cafe/participants', body: { displayName: 'Alex Doe' },

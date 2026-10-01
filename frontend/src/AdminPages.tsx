@@ -6,7 +6,6 @@ import { api, errorMessage, isUnauthorized, type Session, type SessionFields, ty
 import { rememberGuestSession } from './guestSession'
 import { writeCart } from './guestCart'
 import './AdminPages.css'
-import { AdminPhotoCarousel } from './AdminPhotoCarousel'
 
 const emptyFields: SessionFields = { name: '', description: '', publicSlug: '', startsAt: null, endsAt: null }
 
@@ -41,8 +40,9 @@ function Brand({ to = '/' }: { to?: '/' | '/admin/sessions' }) {
   return <Link to={to} className="admin-brand"><span className="admin-brand-mark" aria-hidden="true">☕</span><span>Cafe Contigo</span></Link>
 }
 
-export function AdminLayout({ children, className = '' }: { children: ReactNode; className?: string }) {
+export function AdminLayout({ children, className = '', focused = false }: { children: ReactNode; className?: string; focused?: boolean }) {
   const navigate = useNavigate()
+  const { sessionId } = useParams({ strict: false })
   const queryClient = useQueryClient()
   const [logoutError, setLogoutError] = useState('')
   const logout = useMutation({ mutationFn: api.logout, onSuccess: () => {
@@ -61,9 +61,10 @@ export function AdminLayout({ children, className = '' }: { children: ReactNode;
 
   return <div className={`admin-page ${className}`}>
     <header className="admin-header"><div className="admin-header-inner"><Brand to="/admin/sessions" /><div className="admin-header-actions"><span className="admin-header-label">Host workspace</span><Button variant="tertiary" size="sm" onPress={() => logout.mutate()} isDisabled={logout.isPending}>Log out</Button></div></div></header>
+    {!focused && <div className="admin-navigation"><nav className="admin-workspace-nav" aria-label="Host navigation"><Link to="/admin/sessions" activeOptions={{ exact: true }}>All sessions</Link></nav>{sessionId && <nav className="admin-management-nav" aria-label="Session management"><Link to="/admin/sessions/$sessionId" params={{ sessionId }} activeOptions={{ exact: true }}>Session</Link><Link to="/admin/sessions/$sessionId/metrics" params={{ sessionId }}>Live metrics →</Link><Link to="/admin/sessions/$sessionId/queue" params={{ sessionId }}>Order queue →</Link><Link to="/admin/sessions/$sessionId/challenges" params={{ sessionId }}>Manage challenges →</Link><Link to="/admin/sessions/$sessionId/menu" params={{ sessionId }}>Manage menu →</Link><Link to="/admin/sessions/$sessionId/participants" params={{ sessionId }}>View participants →</Link><Link to="/admin/sessions/$sessionId/photos" params={{ sessionId }}>Photo gallery →</Link></nav>}</div>}
     {logoutError && <div className="admin-container"><Notice>{logoutError}</Notice></div>}
     <main className="admin-container">{children}</main>
-    <footer className="admin-footer">Cafe Contigo · Make room for good company.</footer>
+    {!focused && <footer className="admin-footer">Cafe Contigo · Make room for good company.</footer>}
   </div>
 }
 
@@ -225,7 +226,6 @@ function SessionDetailScreen({ sessionId }: { sessionId: string }) {
     <Link to="/admin/sessions" className="back-link">← All sessions</Link>
     <div className="page-heading detail-heading"><div><div className="title-with-state"><h1>{current.name}</h1><StateBadge state={current.state} /></div><p>{current.description || 'Add a few words about this gathering.'}</p></div>{action && <Button variant={action === 'open' ? 'primary' : 'secondary'} size="lg" onPress={() => transition.mutate(action)} isDisabled={transition.isPending}>{transition.isPending ? 'Updating…' : action === 'open' ? current.state === 'CLOSED' ? 'Reopen session' : 'Open session' : 'Close session'}</Button>}</div>
     {transition.isError && <Notice>{errorMessage(transition.error)}</Notice>}
-    <nav className="session-tools" aria-label="Session tools"><Link to="/admin/sessions/$sessionId/metrics" params={{ sessionId }}>Live metrics →</Link><Link to="/admin/sessions/$sessionId/queue" params={{ sessionId }}>Order queue →</Link><Link to="/admin/sessions/$sessionId/challenges" params={{ sessionId }}>Manage challenges →</Link><Link to="/admin/sessions/$sessionId/menu" params={{ sessionId }}>Manage menu →</Link><Link to="/admin/sessions/$sessionId/participants" params={{ sessionId }}>View participants →</Link><Link to="/admin/sessions/$sessionId/photos" params={{ sessionId }}>Photo gallery →</Link></nav>
     <div className="detail-layout"><section className="form-card" aria-labelledby="details-title"><p className="eyebrow">Session setup</p><h2 id="details-title">Details</h2><p className="subtle-copy">Changes to the public slug will also change the guest link.</p><form className="admin-form" onSubmit={submit}>
       <label className="field"><span>Session name</span><input value={displayedFields.name} onChange={(e) => setFields({ ...displayedFields, name: e.target.value })} /></label>
       <label className="field"><span>Public link slug</span><div className="slug-input"><span>/s/</span><input value={displayedFields.publicSlug} onChange={(e) => setFields({ ...displayedFields, publicSlug: e.target.value })} autoCapitalize="none" spellCheck={false} /></div></label>
@@ -238,7 +238,6 @@ function SessionDetailScreen({ sessionId }: { sessionId: string }) {
     <aside className="detail-side"><section className="share-card" aria-labelledby="share-title"><span className="share-card-icon" aria-hidden="true">↗</span><p className="eyebrow">For your guests</p><h2 id="share-title">The cafe link</h2><p>Share this URL or use it as your QR code payload. Guests can see the cafe when you open the session.</p><label className="field"><span>Guest URL / QR text</span><input readOnly value={joinUrl} onFocus={(event) => event.target.select()} /></label><Button variant="secondary" fullWidth onPress={() => void copyLink(joinUrl)}>Copy guest link</Button>{copyMessage && <p className="copy-status" role="status">{copyMessage}</p>}<a href={joinUrl} target="_blank" rel="noreferrer">Preview public link ↗</a></section>
       <section className="timeline-card"><h2>At a glance</h2><dl><div><dt>Planned start</dt><dd>{displayDate(current.startsAt)}</dd></div><div><dt>Planned end</dt><dd>{displayDate(current.endsAt)}</dd></div><div><dt>Opened</dt><dd>{displayDate(current.openedAt)}</dd></div><div><dt>Closed</dt><dd>{displayDate(current.closedAt)}</dd></div></dl></section>
     </aside></div>
-    <AdminPhotoCarousel sessionID={sessionId} sessionState={current.state} />
   </AdminLayout>
 }
 

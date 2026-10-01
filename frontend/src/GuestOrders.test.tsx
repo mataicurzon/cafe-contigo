@@ -87,31 +87,32 @@ it('earns credits, checks out multiple lines, and finds the charged order and re
   await user.clear(screen.getByLabelText('Quantity'))
   await user.type(screen.getByLabelText('Quantity'), '2')
   await user.click(screen.getByRole('button', { name: 'Add to cart' }))
-  await user.click(screen.getByRole('link', { name: /All menu items/ }))
+  await user.click(within(screen.getByRole('dialog', { name: 'Added to your cart' })).getByRole('button', { name: 'Continue adding to your order' }))
   await user.click(await screen.findByRole('link', { name: /Tea/ }))
   await user.click(screen.getByRole('button', { name: 'Add to cart' }))
-  await user.click(screen.getByRole('link', { name: 'Checkout →' }))
+  await user.click(within(screen.getByRole('dialog', { name: 'Added to your cart' })).getByRole('button', { name: 'Checkout' }))
   expect(await screen.findByText('Estimated total')).toBeInTheDocument()
   expect(screen.getByText('14 credits')).toBeInTheDocument()
   await user.type(screen.getByLabelText('Order note (optional)'), 'less sweet')
   await user.click(screen.getByRole('button', { name: 'Place order' }))
-  expect(await screen.findByRole('heading', { name: 'Your order is PLACED' })).toBeInTheDocument()
-  expect(screen.getByText('Queue position 3')).toBeInTheDocument()
-  expect(screen.getByText('Charged total:')).toHaveTextContent('14 credits')
-  expect(screen.getByText('Updated balance:')).toHaveTextContent('6 credits')
+  expect(await screen.findByRole('heading', { name: 'Order placed!' })).toBeInTheDocument()
+  expect(screen.getByText('Order #3')).toBeInTheDocument()
+  expect(screen.getByText('Charged total').closest('div')!).toHaveTextContent('14 credits')
+  expect(screen.getByText('Your balance').closest('div')!).toHaveTextContent('6 credits')
+  expect(router.state.location.pathname).toBe('/app/menu')
   expect(readCart(sessionID).lines).toHaveLength(0)
   expect(requests.find((request) => request.path === ordersPath && request.method === 'POST')?.body).toEqual({
     items: [{ menuItemID: latteID, quantity: 2, customizations: { milk: 'oat' } }, { menuItemID: teaID, quantity: 1, customizations: {} }], note: 'less sweet',
   })
-  await user.click(screen.getByRole('link', { name: 'See your orders' }))
+  await user.click(screen.getByRole('button', { name: 'View orders' }))
   expect(await screen.findByRole('heading', { name: 'Order #3' })).toBeInTheDocument()
   expect(screen.getByText('2 × Latte')).toBeInTheDocument()
   expect(within(screen.getByRole('heading', { name: 'Order #3' }).closest('article')!).getByText('milk: oat')).toBeInTheDocument()
-  await user.click(within(screen.getByRole('navigation', { name: 'Guest navigation' })).getByRole('link', { name: 'Dashboard' }))
-  expect(await screen.findByRole('heading', { name: 'Sunday Cafe' })).toBeInTheDocument()
+  await user.click(within(screen.getByRole('navigation', { name: 'Guest navigation' })).getByRole('link', { name: 'You' }))
+  expect(await screen.findByRole('heading', { name: 'Alex', level: 1 })).toBeInTheDocument()
   await waitFor(() => expect(within(screen.getByText('Your balance').closest('div')!).getByText('6')).toBeInTheDocument())
   expect(within(screen.getByText('Active orders').closest('div')!).getByText('1')).toBeInTheDocument()
-  expect(await screen.findByRole('link', { name: /Order #3/ })).toBeInTheDocument()
+  expect(await screen.findByRole('article', { name: 'Order #3' })).toBeInTheDocument()
   expect(router.state.location.pathname).toBe('/app/dashboard')
 })
 
@@ -129,7 +130,7 @@ it('prevents duplicate submission while the first placement is pending', async (
   await user.click(screen.getByRole('button', { name: 'Placing order…' }))
   expect(requests.filter((request) => request.path === ordersPath && request.method === 'POST')).toHaveLength(1)
   release({ status: 201, body: { order: { ...placed, totalAmount: 2 }, balance: 18 } })
-  expect(await screen.findByRole('heading', { name: 'Your order is PLACED' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: 'Order placed!' })).toBeInTheDocument()
 })
 
 it('shows empty history on a mobile viewport', async () => {
@@ -232,16 +233,16 @@ it('clears a terminal order from the dashboard cache before its next active fetc
     return { status: 404, body: { error: { message: 'Missing' } } }
   }
   page('/app/dashboard')
-  expect(await screen.findByRole('link', { name: /Order #3/ })).toBeInTheDocument()
+  expect(await screen.findByRole('article', { name: 'Order #3' })).toBeInTheDocument()
   await user.click(within(screen.getByRole('navigation', { name: 'Guest navigation' })).getByRole('link', { name: 'Orders' }))
   expect(await screen.findByRole('heading', { name: 'Order #3' })).toBeInTheDocument()
   status = 'READY'
   fireEvent(document, new Event('visibilitychange'))
   expect(within(await screen.findByRole('region', { name: 'Recent orders' })).getByRole('heading', { name: 'Order #3' })).toBeInTheDocument()
-  await user.click(within(screen.getByRole('navigation', { name: 'Guest navigation' })).getByRole('link', { name: 'Dashboard' }))
-  expect(await screen.findByRole('heading', { name: 'Sunday Cafe' })).toBeInTheDocument()
+  await user.click(within(screen.getByRole('navigation', { name: 'Guest navigation' })).getByRole('link', { name: 'You' }))
+  expect(await screen.findByRole('heading', { name: 'Alex', level: 1 })).toBeInTheDocument()
   expect(within(screen.getByText('Active orders').closest('div')!).getByText('0')).toBeInTheDocument()
-  expect(screen.queryByRole('link', { name: /Order #3/ })).not.toBeInTheDocument()
+  expect(screen.queryByRole('article', { name: 'Order #3' })).not.toBeInTheDocument()
   if (finishActive) await act(async () => finishActive({ body: [] }))
 })
 
@@ -255,8 +256,8 @@ it('shows the server-confirmed charge when the price changed after the estimate'
   expect(await screen.findByText('Estimated total')).toBeInTheDocument()
   expect(within(screen.getByText('Estimated total').closest('div')!).getByText('2 credits')).toBeInTheDocument()
   await user.click(screen.getByRole('button', { name: 'Place order' }))
-  expect(await screen.findByText('Charged total:')).toHaveTextContent('3 credits')
-  expect(screen.getByText('Updated balance:')).toHaveTextContent('17 credits')
+  expect((await screen.findByText('Charged total')).closest('div')!).toHaveTextContent('3 credits')
+  expect(screen.getByText('Your balance').closest('div')!).toHaveTextContent('17 credits')
 })
 
 it('keeps choices after an insufficient-balance rejection and allows a corrected order', async () => {
@@ -278,7 +279,7 @@ it('keeps choices after an insufficient-balance rejection and allows a corrected
   await user.clear(screen.getByLabelText('Quantity for Latte'))
   await user.type(screen.getByLabelText('Quantity for Latte'), '1')
   await user.click(screen.getByRole('button', { name: 'Place order' }))
-  expect(await screen.findByRole('heading', { name: 'Your order is PLACED' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: 'Order placed!' })).toBeInTheDocument()
   expect(requests.filter((request) => request.path === ordersPath && request.method === 'POST')).toHaveLength(2)
 })
 
@@ -296,7 +297,7 @@ it.each([
   await user.click(await screen.findByRole('button', { name: 'Place order' }))
   expect(await screen.findByRole('alert')).toHaveTextContent(expected)
   expect(readCart(sessionID).lines).toHaveLength(1)
-  expect(screen.queryByText('Your order is PLACED')).not.toBeInTheDocument()
+  expect(screen.queryByText('Order placed!')).not.toBeInTheDocument()
 })
 
 it('refreshes a stale checkout after the cafe closes and keeps the cart for reopening', async () => {
@@ -364,4 +365,25 @@ it('keeps a per-session cart after a checkout network failure', async () => {
   expect(await screen.findByRole('alert')).toHaveTextContent('Network unavailable')
   expect(readCart(sessionID)).toEqual({ lines: [{ menuItemID: teaID, name: 'Tea', quantity: 1, customizations: {} }], note: 'hot' })
   expect(screen.getByLabelText('Order note (optional)')).toHaveValue('hot')
+})
+
+it('consumes the checkout receipt and keeps browsing on Menu without replaying the confirmation', async () => {
+  const user = userEvent.setup()
+  rememberGuestSession({ sessionID, publicSlug: 'sunday-cafe' })
+  writeCart(sessionID, { lines: [{ menuItemID: teaID, name: 'Tea', quantity: 1, customizations: {} }], note: '' })
+  reply = (path, method) => path === contextPath ? { body: context(18, 'OPEN', 1) } : path === menuPath ? { body: [tea] } : path === ordersPath && method === 'POST'
+    ? { status: 201, body: { order: { ...placed, totalAmount: 2 }, balance: 18 } } : { body: [] }
+  const { router } = page('/app/checkout')
+  await user.click(await screen.findByRole('button', { name: 'Place order' }))
+  const modal = await screen.findByRole('dialog', { name: 'Order placed!' })
+  expect(router.state.location.pathname).toBe('/app/menu')
+  await waitFor(() => expect(router.state.location.state.orderPlacement).toBeUndefined())
+  await user.click(within(modal).getByRole('button', { name: 'Keep browsing' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  expect(screen.getByRole('button', { name: 'View cart, 0 items' })).toBeInTheDocument()
+  await user.click(within(screen.getByRole('navigation', { name: 'Guest navigation' })).getByRole('link', { name: 'Orders' }))
+  await user.click(within(screen.getByRole('navigation', { name: 'Guest navigation' })).getByRole('link', { name: 'Menu' }))
+  expect(await screen.findByRole('button', { name: 'View cart, 0 items' })).toBeInTheDocument()
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  expect(requests.filter((request) => request.path === ordersPath && request.method === 'POST')).toHaveLength(1)
 })

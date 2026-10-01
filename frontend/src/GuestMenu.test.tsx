@@ -5,7 +5,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import userEvent from '@testing-library/user-event'
 import { createAppRouter } from './routeTree'
 import { rememberGuestSession } from './guestSession'
-import { readCart } from './guestCart'
+import { readCart, writeCart } from './guestCart'
 import type { MenuItem } from './api'
 
 const sessionID = '11111111-1111-1111-1111-111111111111'
@@ -157,4 +157,35 @@ it('asks for an invitation when no guest session is saved', async () => {
   page()
   expect(await screen.findByRole('heading', { name: 'Open your invitation link' })).toBeInTheDocument()
   expect(requests).toHaveLength(0)
+})
+
+it('confirms each add in a modal and lets the guest continue shopping or checkout without placing an order', async () => {
+  const user = userEvent.setup()
+  rememberGuestSession(reference)
+  const { router } = page(`/app/menu/${latteID}`)
+  await user.click(await screen.findByRole('button', { name: 'Add to cart' }))
+  let dialog = screen.getByRole('dialog', { name: 'Added to your cart' })
+  expect(within(dialog).getByText('1 × Latte is in your cart.')).toBeInTheDocument()
+  expect(readCart(sessionID).lines).toHaveLength(1)
+  await user.click(within(dialog).getByRole('button', { name: 'Continue adding to your order' }))
+  await waitFor(() => expect(router.state.location.pathname).toBe('/app/menu'))
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  await user.click(await screen.findByRole('link', { name: /Tea.*2 credits/ }))
+  await user.click(await screen.findByRole('button', { name: 'Add to cart' }))
+  dialog = screen.getByRole('dialog', { name: 'Added to your cart' })
+  expect(readCart(sessionID).lines).toHaveLength(2)
+  await user.click(within(dialog).getByRole('button', { name: 'Checkout' }))
+  await waitFor(() => expect(router.state.location.pathname).toBe('/app/checkout'))
+  expect(await screen.findByText('Estimated total')).toBeInTheDocument()
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+})
+
+it('shows a prominent cart action with the total item quantity and opens checkout', async () => {
+  const user = userEvent.setup()
+  rememberGuestSession(reference)
+  writeCart(sessionID, { lines: [{ menuItemID: latteID, name: 'Latte', quantity: 2, customizations: {} }, { menuItemID: teaID, name: 'Tea', quantity: 1, customizations: {} }], note: '' })
+  const { router } = page()
+  await user.click(await screen.findByRole('button', { name: 'View cart, 3 items' }))
+  await waitFor(() => expect(router.state.location.pathname).toBe('/app/checkout'))
+  expect(await screen.findByText('Estimated total')).toBeInTheDocument()
 })

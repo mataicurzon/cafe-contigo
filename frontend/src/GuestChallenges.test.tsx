@@ -82,7 +82,7 @@ it('completes a one-shot challenge once, refreshes the balance, and restores sta
   expect(await screen.findByRole('link', { name: /Say hello/ })).toHaveTextContent('Completed')
   expect(screen.queryByRole('button', { name: 'Complete challenge' })).not.toBeInTheDocument()
   expect(requests.filter((request) => request.method === 'POST').map(({ path, method, body }) => ({ path, method, body }))).toEqual([{ path: completionPath, method: 'POST', body: { response: {} } }])
-  await user.click(within(screen.getByRole('navigation', { name: 'Guest navigation' })).getByRole('link', { name: 'Dashboard' }))
+  await user.click(within(screen.getByRole('navigation', { name: 'Guest navigation' })).getByRole('link', { name: 'You' }))
   await waitFor(() => expect(within(screen.getByText('Your balance').closest('div')!).getByText('5')).toBeInTheDocument())
   router.history.back()
   await waitFor(() => expect(router.state.location.pathname).toBe('/app/challenges'))
@@ -132,7 +132,7 @@ it('uploads one photo with a browser-generated multipart boundary and an idempot
   }
   page(`/app/challenges/${challengeID}`)
   const button = await screen.findByRole('button', { name: 'Upload photo and complete' })
-  expect(screen.getByText('Other participants in this session can view and download this photo.')).toBeInTheDocument()
+  expect(screen.getByText('Your photo will appear in the host’s live metrics photo carousel.')).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Take photo' })).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Choose from library' })).toBeInTheDocument()
   await user.click(button)
@@ -307,7 +307,7 @@ it('shows past completions after a completed challenge is removed from the activ
   expect(screen.queryByRole('button', { name: 'Complete challenge' })).not.toBeInTheDocument()
 })
 
-it('shows a protected history photo and keeps the entry if its preview is unavailable', async () => {
+it('keeps photo completions in history without displaying or linking the uploaded photo', async () => {
   const user = userEvent.setup()
   rememberGuestSession(reference)
   reply = (path) => path === listPath ? { body: [] } : path === historyPath ? { body: [{
@@ -317,11 +317,9 @@ it('shows a protected history photo and keeps the entry if its preview is unavai
   page()
   await screen.findByRole('heading', { name: 'No challenges yet' })
   await user.click(screen.getByRole('button', { name: 'View past completions' }))
-  const photo = await screen.findByRole('img', { name: 'Photo for Say hello' })
-  expect(photo).toHaveAttribute('src', `/api/sessions/${sessionID}/assets/33333333-3333-4333-8333-333333333333/preview`)
-  expect(screen.getByRole('link', { name: 'View photo for Say hello' })).toHaveAttribute('href', `/api/sessions/${sessionID}/assets/33333333-3333-4333-8333-333333333333/content`)
-  fireEvent.error(photo)
-  expect(await screen.findByText('Photo unavailable')).toBeInTheDocument()
+  expect(await screen.findByText('Say hello')).toBeInTheDocument()
+  expect(screen.queryByRole('img', { name: 'Photo for Say hello' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('link', { name: 'View photo for Say hello' })).not.toBeInTheDocument()
   expect(screen.getByText('5 points earned')).toBeInTheDocument()
 })
 

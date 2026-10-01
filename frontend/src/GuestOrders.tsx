@@ -67,7 +67,7 @@ export function GuestOrdersPage() {
   const activeOrders = orderList.filter(active)
   const recentOrders = orderList.filter((order) => !active(order))
   return <GuestShell>
-    <div className="guest-orders-heading"><p className="eyebrow">Your cafe</p><h1>Orders</h1><p>Your active orders and recent history.</p></div>
+    <div className="guest-orders-heading"><h1>Orders</h1><p>Your active orders and recent history.</p></div>
     {orders.isError && <p className="guest-orders-refresh-error" role="alert">Couldn’t refresh your orders: {errorMessage(orders.error)} <Button variant="secondary" onPress={() => void refetch()}>Try again</Button></p>}
     {orderList.length === 0 ? <section className="participant-state"><h2>No orders yet</h2><p>Browse the menu when you’re ready to order.</p><Link to="/app/menu" className="participant-action">Browse menu</Link></section> : <div className="guest-order-sections">
       <section aria-label="Active orders"><h2>Active orders</h2>{activeOrders.length ? <div className="guest-order-list">{activeOrders.map((order) => <OrderCard key={order.id} order={order} />)}</div> : <p>No active orders.</p>}</section>

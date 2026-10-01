@@ -63,15 +63,19 @@ it('opens the selected session dashboard from management and shows every metric 
   expect(await screen.findByRole('heading', { name: 'First Cafe' })).toBeInTheDocument()
   expect(paths).toContain(metricsPath(firstID))
   const card = (title: string) => screen.getByRole('heading', { name: title }).closest('article')!
-  expect(within(card('Richest participant')).getByText('1,250 credits')).toBeInTheDocument()
+  expect(within(card('Richest participant')).getByRole('group', { name: '1,250 credits' })).toBeInTheDocument()
   expect(within(card('Poorest participant')).getByText('Blair')).toBeInTheDocument()
-  expect(within(card('Top challenge completer')).getByText('3 challenges completed')).toBeInTheDocument()
+  expect(within(card('Top challenge completer')).getByRole('group', { name: '3 challenges completed' })).toBeInTheDocument()
   expect(within(card('Drinks made')).getByText('8')).toBeInTheDocument()
   expect(within(card('Earliest participant')).getByText(/Joined .*2026/)).toBeInTheDocument()
   expect(within(card('Latest participant')).getByText(/Joined .*2026/)).toBeInTheDocument()
-  expect(within(card('Biggest drinker')).getByText('4 drinks')).toBeInTheDocument()
+  expect(within(card('Biggest drinker')).getByRole('group', { name: '4 drinks' })).toBeInTheDocument()
   expect(within(card('Most complicated order')).getByText('2 × Latte with oat milk')).toBeInTheDocument()
   expect(await screen.findByRole('heading', { name: 'Live challenge photos' })).toBeInTheDocument()
+  expect(screen.queryByRole('navigation', { name: 'Session management' })).not.toBeInTheDocument()
+  await user.click(screen.getByRole('link', { name: '← Session management' }))
+  expect(await screen.findByRole('link', { name: 'Manage menu →' })).toBeInTheDocument()
+
 })
 
 it('shows empty historical metrics and eligible photo state after session close', async () => {
@@ -122,11 +126,11 @@ it('retains metrics after a refresh error and recovers with retry', async () => 
       : path === metricsPath(firstID) ? { body: populated }
         : { body: { items: [], nextCursor: null } }
   page(`/admin/sessions/${firstID}/metrics`)
-  expect(await screen.findByText('1,250 credits')).toBeInTheDocument()
+  expect(await screen.findByRole('group', { name: '1,250 credits' })).toBeInTheDocument()
   fail = true
   await user.click(screen.getByRole('button', { name: 'Refresh now' }))
   expect(await screen.findByRole('alert')).toHaveTextContent('Metrics unavailable')
-  expect(screen.getByText('1,250 credits')).toBeInTheDocument()
+  expect(screen.getByRole('group', { name: '1,250 credits' })).toBeInTheDocument()
   fail = false
   await user.click(screen.getByRole('button', { name: 'Try again' }))
   await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
@@ -143,7 +147,7 @@ it('offers retry for initial failure and redirects expired admin auth', async ()
   expect(await screen.findByText('We couldn\'t load this page.')).toBeInTheDocument()
   status = 0
   await user.click(screen.getByRole('button', { name: 'Try again' }))
-  expect(await screen.findByText('1,250 credits')).toBeInTheDocument()
+  expect(await screen.findByRole('group', { name: '1,250 credits' })).toBeInTheDocument()
   cleanup()
   reply = (path) => path === sessionPath(firstID) ? { body: session(firstID, 'First Cafe') }
     : { status: 401, body: { error: { message: 'Invalid session' } } }
@@ -160,12 +164,25 @@ it('never shows the previous session while another session is loading', async ()
         : path === metricsPath(secondID) ? new Promise<Reply>((resolve) => { release = resolve })
           : { body: { items: [], nextCursor: null } }
   const { router } = page(`/admin/sessions/${firstID}/metrics`)
-  expect(await screen.findByText('1,250 credits')).toBeInTheDocument()
+  expect(await screen.findByRole('group', { name: '1,250 credits' })).toBeInTheDocument()
   await act(async () => { await router.navigate({ to: '/admin/sessions/$sessionId/metrics', params: { sessionId: secondID } }) })
   await waitFor(() => expect(paths).toContain(metricsPath(secondID)))
-  expect(screen.queryByText('1,250 credits')).not.toBeInTheDocument()
+  expect(screen.queryByRole('group', { name: '1,250 credits' })).not.toBeInTheDocument()
   await act(async () => { release({ body: { ...empty, richestParticipant: { displayName: 'Morgan', balance: 10 } } }) })
   expect(await screen.findByText('Morgan')).toBeInTheDocument()
   expect(screen.getByRole('heading', { name: 'Second Cafe' })).toBeInTheDocument()
   expect(screen.getByText('closed')).toBeInTheDocument()
+})
+
+it('keeps session management reachable while the session request is loading or fails', async () => {
+  let release!: (result: Reply) => void
+  reply = (path) => path === sessionPath(firstID) ? new Promise<Reply>((resolve) => { release = resolve }) : { body: empty }
+  page(`/admin/sessions/${firstID}/metrics`)
+  const back = await screen.findByRole('link', { name: '← Session management' })
+  expect(back).toHaveAttribute('href', `/admin/sessions/${firstID}`)
+  expect(screen.queryByRole('link', { name: 'Manage menu →' })).not.toBeInTheDocument()
+  await act(async () => release({ status: 503, body: { error: { message: 'Session unavailable' } } }))
+  expect(await screen.findByText('Session unavailable')).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: '← Session management' })).toHaveAttribute('href', `/admin/sessions/${firstID}`)
+  expect(screen.queryByRole('link', { name: 'Manage menu →' })).not.toBeInTheDocument()
 })
