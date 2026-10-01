@@ -41,7 +41,7 @@ function Brand({ to = '/' }: { to?: '/' | '/admin/sessions' }) {
   return <Link to={to} className="admin-brand"><span className="admin-brand-mark" aria-hidden="true">☕</span><span>Cafe Contigo</span></Link>
 }
 
-export function AdminLayout({ children }: { children: ReactNode }) {
+export function AdminLayout({ children, className = '' }: { children: ReactNode; className?: string }) {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const [logoutError, setLogoutError] = useState('')
@@ -59,7 +59,7 @@ export function AdminLayout({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('admin-auth-expired', redirect)
   }, [navigate, queryClient])
 
-  return <div className="admin-page">
+  return <div className={`admin-page ${className}`}>
     <header className="admin-header"><div className="admin-header-inner"><Brand to="/admin/sessions" /><div className="admin-header-actions"><span className="admin-header-label">Host workspace</span><Button variant="tertiary" size="sm" onPress={() => logout.mutate()} isDisabled={logout.isPending}>Log out</Button></div></div></header>
     {logoutError && <div className="admin-container"><Notice>{logoutError}</Notice></div>}
     <main className="admin-container">{children}</main>
