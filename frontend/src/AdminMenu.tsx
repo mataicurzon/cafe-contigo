@@ -5,37 +5,25 @@ import { Link, useParams } from '@tanstack/react-router'
 import { api, errorMessage, type MenuItem, type MenuItemFields } from './api'
 import { AdminLayout, LoadError, Loading, Notice } from './AdminPages'
 import { MenuPhoto } from './MenuPhoto'
+import { MenuCustomizations } from './MenuCustomizations'
+import { customizationsFromSchema, customizationSchema, type Customization } from './customizationForm'
 
 type FormFields = Omit<MenuItemFields, 'priceAmount' | 'sortOrder' | 'optionSchema'> & {
   priceAmount: string
   sortOrder: string
-  optionSchema: string
+  customizations: Customization[]
 }
 
 const emptyFields: FormFields = {
   name: '', description: '', priceAmount: '0', category: 'drinks',
-  sortOrder: '0', isAvailable: true, optionSchema: '{}',
+  sortOrder: '0', isAvailable: true, customizations: [],
 }
 
 function fieldsFromItem(item: MenuItem): FormFields {
   return {
     name: item.name, description: item.description, priceAmount: String(item.priceAmount),
     category: item.category, sortOrder: String(item.sortOrder), isAvailable: item.isAvailable,
-    optionSchema: JSON.stringify(item.optionSchema, null, 2),
-  }
-}
-
-function parseOptionSchema(value: string): Record<string, string[]> | null {
-  try {
-    const parsed: unknown = JSON.parse(value.trim() || '{}')
-    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return null
-    for (const [name, choices] of Object.entries(parsed)) {
-      if (!name.trim() || name.includes('\0') || !Array.isArray(choices) ||
-        choices.some((choice) => typeof choice !== 'string' || !choice.trim() || choice.includes('\0'))) return null
-    }
-    return parsed as Record<string, string[]>
-  } catch {
-    return null
+    customizations: customizationsFromSchema(item.optionSchema),
   }
 }
 
@@ -118,7 +106,7 @@ function AdminMenuScreen({ sessionId }: { sessionId: string }) {
     const category = fields.category.trim()
     const price = Number(fields.priceAmount)
     const order = Number(fields.sortOrder)
-    const optionSchema = parseOptionSchema(fields.optionSchema)
+    const options = customizationSchema(fields.customizations)
     if (!name || name.includes('\0')) { setValidation('Add a menu item name.'); return }
     if (!/^\d+$/.test(fields.priceAmount) || !Number.isSafeInteger(price) || price > 2147483647) {
       setValidation('Enter a non-negative whole number of points for the price.'); return
@@ -127,13 +115,11 @@ function AdminMenuScreen({ sessionId }: { sessionId: string }) {
     if (!/^-?\d+$/.test(fields.sortOrder) || !Number.isSafeInteger(order) || order < -2147483648 || order > 2147483647) {
       setValidation('Enter a whole number for sort order.'); return
     }
-    if (!optionSchema) {
-      setValidation('Options must be a JSON object with option names and arrays of non-empty text choices.'); return
-    }
+    if (options.schema === undefined) { setValidation(options.error); return }
     setValidation('')
     setSuccess('')
     save.mutate({ name, description: fields.description, priceAmount: price, category, sortOrder: order,
-      isAvailable: fields.isAvailable, optionSchema })
+      isAvailable: fields.isAvailable, optionSchema: options.schema })
   }
 
   function confirmDelete(item: MenuItem) {
@@ -179,7 +165,7 @@ function AdminMenuScreen({ sessionId }: { sessionId: string }) {
         <label className="field"><span>Price in points <b>*</b></span><input type="number" min="0" step="1" value={fields.priceAmount} onChange={(event) => setFields({ ...fields, priceAmount: event.target.value })} /></label>
         <label className="field"><span>Category <b>*</b></span><input value={fields.category} onChange={(event) => setFields({ ...fields, category: event.target.value })} /></label>
         <label className="field"><span>Sort order</span><input type="number" step="1" value={fields.sortOrder} onChange={(event) => setFields({ ...fields, sortOrder: event.target.value })} /><small>Lower numbers appear first.</small></label>
-        <div className="field"><label htmlFor="menu-options">Options (JSON)</label><textarea id="menu-options" rows={5} spellCheck={false} value={fields.optionSchema} onChange={(event) => setFields({ ...fields, optionSchema: event.target.value })} /><small>Use option names with a list of choices, for example {'{"milk":["whole","oat"]}'}. Leave {'{}'} for no options.</small></div>
+        <MenuCustomizations value={fields.customizations} onChange={(customizations) => setFields({ ...fields, customizations })} disabled={busy} />
         <label className="menu-available"><input type="checkbox" checked={fields.isAvailable} onChange={(event) => setFields({ ...fields, isAvailable: event.target.checked })} /> Available to guests</label>
         {validation && <Notice>{validation}</Notice>}{save.isError && <Notice>{errorMessage(save.error)}</Notice>}
         <div className="menu-actions"><Button type="submit" variant="primary" isDisabled={busy}>{save.isPending ? 'Saving…' : editingID ? 'Save item' : 'Create item'}</Button>{editingID && <Button variant="secondary" onPress={() => { resetForm(); save.reset() }} isDisabled={busy}>Cancel</Button>}</div>

@@ -284,6 +284,14 @@ and orders again.
 
 ## Setup-resource deletion and history
 
+The admin menu form provides **Add customization** and **Add option** controls
+for choices such as milk or size, plus a **Default option** selector for each
+customization. Existing items load into the same editor. Names and options must
+be non-empty and unique within their scope; removing all customizations saves
+an empty object. The form sends the existing `optionSchema` JSON format, for
+example `{"milk":["oat","whole"]}`, with the selected default first in each
+array so the guest menu preselects it.
+
 Admins can delete challenges and menu items from their session setup pages.
 `DELETE /api/admin/sessions/{sessionID}/challenges/{challengeID}` and the
 corresponding `/menu/{menuItemID}` route return `204` when an unused resource is
