@@ -3,6 +3,8 @@ package httpapi_test
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -139,8 +141,12 @@ func TestMilestoneSixWithPostgres(t *testing.T) {
 	expect(request("POST", personPath+"/deactivate", "", adminCookie), 200)
 	expect(request("GET", guestPath+"/me", "", guestCookie), 401)
 	expect(request("POST", personPath+"/reactivate", "", adminCookie), 200)
-	join = expect(request("POST", "/api/public/sessions/"+session.PublicSlug+"/participants", `{"displayName":"Alex Rivera"}`, nil), 200)
-	guestCookie = join.Result().Cookies()[0]
+	expect(request("POST", "/api/public/sessions/"+session.PublicSlug+"/participants", `{"displayName":"Alex Rivera"}`, nil), 409)
+	// Restore a browser token in the fixture to verify the remaining guest history reads.
+	guestHash := sha256.Sum256([]byte(guestCookie.Value))
+	if _, err := pool.Exec(ctx, "UPDATE participants SET browser_token_hash = $1 WHERE id = $2", hex.EncodeToString(guestHash[:]), joined.Participant.ID); err != nil {
+		t.Fatal(err)
+	}
 	expect(request("POST", ledgerPath, `{"amount":5,"note":"Bonus for helping"}`, adminCookie), 201)
 	expect(request("DELETE", adminPath+"/challenges/"+challenge.ID, "", adminCookie), 200)
 	expect(request("DELETE", adminPath+"/menu/"+item.ID, "", adminCookie), 200)

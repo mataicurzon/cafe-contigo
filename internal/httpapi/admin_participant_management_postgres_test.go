@@ -3,6 +3,8 @@ package httpapi_test
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -22,6 +24,7 @@ import (
 	"github.com/mataicurzon/cafe-contigo/internal/domain"
 	"github.com/mataicurzon/cafe-contigo/internal/httpapi"
 	"github.com/mataicurzon/cafe-contigo/internal/httpapi/admin"
+	"github.com/mataicurzon/cafe-contigo/internal/httpapi/public"
 	"github.com/mataicurzon/cafe-contigo/internal/service"
 	"github.com/mataicurzon/cafe-contigo/internal/store"
 )
@@ -136,16 +139,17 @@ func TestAdminParticipantManagementWithPostgres(t *testing.T) {
 	expect(request("PATCH", personPath, `{"displayName":"Wrong"}`, adminB), 404)
 	expect(request("PATCH", personPath, `{"displayName":" "}`, adminA), 400)
 	joined := request("POST", "/api/public/sessions/"+slugs[0]+"/participants", `{"displayName":"Alex Doe"}`, nil)
-	expect(joined, 200)
-	var joinedBody struct {
-		Participant struct {
-			ID string `json:"id"`
-		} `json:"participant"`
+	expect(joined, 409)
+	if len(joined.Result().Cookies()) != 0 {
+		t.Fatal("name-only claim issued a participant cookie")
 	}
-	if err := json.Unmarshal(joined.Body.Bytes(), &joinedBody); err != nil || joinedBody.Participant.ID != person.ID {
-		t.Fatalf("name-based claim = %s, %v", joined.Body, err)
+	// Seed a known browser identity to exercise admin changes to an existing guest.
+	rawToken := strings.Repeat("A", 43)
+	guestHash := sha256.Sum256([]byte(rawToken))
+	if _, err := repo.RotateParticipantToken(ctx, tenants[0], sessionID, person.ID, "alex doe", hex.EncodeToString(guestHash[:])); err != nil {
+		t.Fatal(err)
 	}
-	guestCookie := joined.Result().Cookies()[0]
+	guestCookie := &http.Cookie{Name: public.ParticipantCookieName(sessionID), Value: rawToken}
 	renamed := request("PATCH", personPath, `{"displayName":"Alex Renamed"}`, adminA)
 	expect(renamed, 200)
 	if err := json.Unmarshal(renamed.Body.Bytes(), &person); err != nil || person.DisplayName != "Alex Renamed" {
@@ -176,7 +180,7 @@ func TestAdminParticipantManagementWithPostgres(t *testing.T) {
 	expect(request("GET", "/api/sessions/"+sessionID+"/me", "", guestCookie), 401)
 	inactiveJoin := request("POST", "/api/public/sessions/"+slugs[0]+"/participants", `{"displayName":"Alex Renamed"}`, nil)
 	expect(inactiveJoin, 409)
-	if !strings.Contains(inactiveJoin.Body.String(), `"code":"PARTICIPANT_INACTIVE"`) {
+	if !strings.Contains(inactiveJoin.Body.String(), `"code":"PARTICIPANT_NAME_TAKEN"`) {
 		t.Fatalf("inactive join response = %s", inactiveJoin.Body)
 	}
 	expect(request("POST", completionPath, `{"response":{}}`, guestCookie), 401)
@@ -204,9 +208,8 @@ func TestAdminParticipantManagementWithPostgres(t *testing.T) {
 	expect(request("POST", personPath+"/reactivate", "", adminA), 409)
 	expect(request("GET", "/api/sessions/"+sessionID+"/me", "", guestCookie), 401)
 	resumed := request("POST", "/api/public/sessions/"+slugs[0]+"/participants", `{"displayName":"Alex Renamed"}`, nil)
-	expect(resumed, 200)
-	newGuestCookie := resumed.Result().Cookies()[0]
-	expect(request("GET", "/api/sessions/"+sessionID+"/me", "", newGuestCookie), 200)
+	expect(resumed, 409)
+	expect(request("GET", "/api/sessions/"+sessionID+"/me", "", guestCookie), 401)
 	var completionsBefore, rewardsBefore int
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM challenge_completions
 		WHERE session_id = $1 AND participant_id = $2`, sessionID, person.ID).Scan(&completionsBefore); err != nil {
@@ -258,7 +261,7 @@ func TestAdminParticipantManagementWithPostgres(t *testing.T) {
 		t.Fatalf("concurrent completion created partial history: completion %d->%d reward %d->%d error=%v",
 			completionsBefore, completionsAfter, rewardsBefore, rewardsAfter, completionErr)
 	}
-	expect(request("GET", "/api/sessions/"+sessionID+"/me", "", newGuestCookie), 401)
+	expect(request("GET", "/api/sessions/"+sessionID+"/me", "", guestCookie), 401)
 	expect(request("POST", personPath+"/reactivate", "", adminA), 200)
 	var ordersBefore int
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM orders WHERE session_id = $1 AND participant_id = $2`, sessionID, person.ID).Scan(&ordersBefore); err != nil {
@@ -305,7 +308,7 @@ func TestAdminParticipantManagementWithPostgres(t *testing.T) {
 	expect(request("POST", personPath+"/deactivate", "", adminA), 200)
 	expect(request("POST", personPath+"/reactivate", "", adminA), 200)
 	expect(request("POST", "/api/public/sessions/"+slugs[0]+"/participants", `{"displayName":"New Guest"}`, nil), 409)
-	expect(request("POST", "/api/public/sessions/"+slugs[0]+"/participants", `{"displayName":"Alex Final"}`, nil), 200)
+	expect(request("POST", "/api/public/sessions/"+slugs[0]+"/participants", `{"displayName":"Alex Final"}`, nil), 409)
 	if final := request("GET", path, "", adminA); final.Code != 200 || !strings.Contains(final.Body.String(), `"displayName":"Alex Final"`) {
 		t.Fatalf("closed participant history = %d %s", final.Code, final.Body)
 	}

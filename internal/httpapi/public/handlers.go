@@ -129,6 +129,8 @@ func (h *Handler) writeJoinError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusBadRequest, "INVALID_REQUEST", strings.TrimPrefix(err.Error(), service.ErrInvalidInput.Error()+": "))
 	case errors.Is(err, service.ErrNotFound):
 		writeError(w, http.StatusNotFound, "NOT_FOUND", "Session not found")
+	case errors.Is(err, service.ErrParticipantNameTaken):
+		writeError(w, http.StatusConflict, "PARTICIPANT_NAME_TAKEN", "This name is already taken. Please choose another name, such as adding your last name or an initial.")
 	case errors.Is(err, service.ErrParticipantInactive):
 		writeError(w, http.StatusConflict, "PARTICIPANT_INACTIVE", "This participant is inactive; ask the host to restore access")
 	case errors.Is(err, service.ErrParticipantIdentityChanged):

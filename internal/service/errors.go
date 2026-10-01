@@ -8,6 +8,7 @@ var (
 	ErrConflict                   = errors.New("resource conflict")
 	ErrRuleViolation              = errors.New("rule violation")
 	ErrInsufficientBalance        = errors.New("insufficient balance")
+	ErrParticipantNameTaken       = errors.New("participant name taken")
 	ErrParticipantInactive        = errors.New("participant inactive")
 	ErrParticipantIdentityChanged = errors.New("participant identity changed")
 )

@@ -192,7 +192,7 @@ Participant-facing resources are session-scoped. Menu, challenges, orders, and m
 - The challenge upload form clearly says that the image will be visible and downloadable by other authenticated participants in the session. A successful photo completion is shared by default. The live admin carousel and participant gallery include shared, non-hidden challenge photos only.
 - The uploader can view their own evidence and an admin can view all evidence for their tenant/session, including hidden photos. An admin can hide or restore a challenge photo without changing its completion or reward. Hidden photos are absent from other participants' lists, content reads, and downloads. Deletion removes photo access for everyone while retaining the completion and ledger history.
 - A public session slug or asset ID alone grants no photo access. Participant reads use the existing session cookie; admin reads use the tenant admin cookie. Every operation also checks the asset's tenant and session. Closing a session stops new guest completions but does not expire existing photo reads or downloads. Files remain until an explicit admin action; session closure is not deletion.
-- The current join flow lets someone with the session link join while it is open, and lets someone who knows an existing participant's name resume after close. This is an event-membership gate, not strong proof of identity. Shared gallery photos must be treated as visible to invitees who can join/resume; sensitive evidence should not be requested through a photo challenge without stronger authentication.
+- The current join flow lets someone with the session link join while it is open, and lets someone with a saved participant cookie resume after close. This is an event-membership gate, not strong proof of identity. Shared gallery photos must be treated as visible to invitees who can join/resume; sensitive evidence should not be requested through a photo challenge without stronger authentication.
 
 ---
 
@@ -240,7 +240,7 @@ Creates or resumes a participant for an open session.
 
 | Field | Required | Type | Description |
 | --- | --- | --- | --- |
-| `displayName` | yes | string | Guest display name. Normalized for exact-name resume. |
+| `displayName` | yes | string | Guest display name. Normalized for session-scoped uniqueness. |
 
 ```json
 {
@@ -272,13 +272,15 @@ Creates or resumes a participant for an open session.
 
 **Behavior**
 
-- If an existing participant token matches a participant in the session, return that participant.
-- Else if normalized display name already exists in the session, resume that participant and rotate/store a new token.
+- If an existing participant token and normalized name match an active participant in the session, return that participant.
+- Else if the normalized display name already exists, return `409 PARTICIPANT_NAME_TAKEN` without rotating the existing token.
 - Else create a new participant if the session is `OPEN`.
 - Closed sessions reject new joins.
 
 Display names are trimmed, internal whitespace is collapsed, and the resulting
-name is lowercased for session-scoped exact-name resume.
+name is lowercased for session-scoped uniqueness. Returning browsers are asked
+whether to continue as the saved participant. While open, they can instead join
+with a different unused name. Lost cookies cannot be recovered by name alone.
 
 Participant tokens are carried in a session-specific `cafe_participant_{sessionID}`
 cookie with `Path=/api`, `HttpOnly`, `SameSite=Lax`, a 30-day max age, and
@@ -977,9 +979,9 @@ available in open and closed sessions. Returns `200` with the participant record
 `POST /api/admin/sessions/{sessionID}/participants/{participantID}/reactivate`
 
 These transitions are available in open and closed sessions. Deactivation
-revokes the participant token and blocks name-based resume, challenge
-completion, and new orders. Reactivation leaves the token empty; the guest
-enters the current display name to get a new token. Both retain all historical
+revokes the participant token and blocks participant access, challenge
+completion, and new orders. Reactivation leaves the token empty; name-only login cannot restore access.
+The guest must join with a new unused name. Both retain all historical
 data and return `200` with the participant record. Repeating a transition
 returns `409`.
 

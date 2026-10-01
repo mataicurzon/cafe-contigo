@@ -200,20 +200,17 @@ func TestParticipantJoinWithPostgres(t *testing.T) {
 	if storedHash != hex.EncodeToString(tokenHash[:]) || storedHash == firstCookie.Value {
 		t.Fatal("raw participant token persisted")
 	}
-	tokenResponse, tokenResume := join(slugA, "A different name", firstCookie)
+	tokenResponse, tokenResume := join(slugA, "alex doe", firstCookie)
 	if tokenResponse.Code != 200 || tokenResume.Participant.ID != first.Participant.ID ||
 		tokenResponse.Result().Cookies()[0].Value != firstCookie.Value {
 		t.Fatalf("token resume status=%d response=%+v", tokenResponse.Code, tokenResume)
 	}
-	nameResponse, nameResume := join(slugA, "alex doe", nil)
-	if nameResponse.Code != 200 || nameResume.Participant.ID != first.Participant.ID ||
-		nameResponse.Result().Cookies()[0].Value == firstCookie.Value {
-		t.Fatalf("name resume status=%d response=%+v", nameResponse.Code, nameResume)
+	nameResponse, _ := join(slugA, "alex doe", nil)
+	if nameResponse.Code != 409 || len(nameResponse.Result().Cookies()) != 0 ||
+		!strings.Contains(nameResponse.Body.String(), `"code":"PARTICIPANT_NAME_TAKEN"`) {
+		t.Fatalf("duplicate name status=%d body=%s", nameResponse.Code, nameResponse.Body)
 	}
-	if response := me(sessionA, firstCookie); response.Code != http.StatusUnauthorized ||
-		!strings.Contains(response.Body.String(), `"code":"UNAUTHENTICATED"`) {
-		t.Fatalf("rotated token /me status=%d body=%s", response.Code, response.Body)
-	}
+	assertMe(me(sessionA, firstCookie), first.Participant.ID, "OPEN", 0)
 	var count int
 	if err := pool.QueryRow(ctx, "SELECT count(*) FROM participants WHERE session_id = $1", sessionA).Scan(&count); err != nil || count != 1 {
 		t.Fatalf("session A participant count = %d, %v", count, err)
@@ -225,7 +222,7 @@ func TestParticipantJoinWithPostgres(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	assertMe(me(sessionA, nameResponse.Result().Cookies()[0]), first.Participant.ID, "OPEN", 3)
+	assertMe(me(sessionA, firstCookie), first.Participant.ID, "OPEN", 3)
 	// A token copied into another session's cookie cannot identify the first participant.
 	foreignCookie := &http.Cookie{Name: public.ParticipantCookieName(sessionB), Value: firstCookie.Value}
 	otherResponse, other := join(slugB, "Alex Doe", foreignCookie)
@@ -241,14 +238,13 @@ func TestParticipantJoinWithPostgres(t *testing.T) {
 	if _, err := pool.Exec(ctx, "UPDATE sessions SET state = 'CLOSED' WHERE id = $1", sessionA); err != nil {
 		t.Fatal(err)
 	}
-	assertMe(me(sessionA, nameResponse.Result().Cookies()[0]), first.Participant.ID, "CLOSED", 3)
-	if response, resumed := join(slugA, "Alex Doe", nameResponse.Result().Cookies()[0]); response.Code != 200 ||
+	assertMe(me(sessionA, firstCookie), first.Participant.ID, "CLOSED", 3)
+	if response, resumed := join(slugA, "Alex Doe", firstCookie); response.Code != 200 ||
 		resumed.Participant.ID != first.Participant.ID || resumed.Session.State != "CLOSED" {
 		t.Fatalf("closed session resume status=%d response=%+v", response.Code, resumed)
 	}
-	if response, resumed := join(slugA, "Alex Doe", nil); response.Code != 200 ||
-		resumed.Participant.ID != first.Participant.ID {
-		t.Fatalf("closed session name resume status=%d response=%+v", response.Code, resumed)
+	if response, _ := join(slugA, "Alex Doe", nil); response.Code != 409 {
+		t.Fatalf("closed session duplicate name status=%d", response.Code)
 	}
 	if response, _ := join(slugA, "New Guest", nil); response.Code != 409 {
 		t.Fatalf("closed session new join = %d, want 409", response.Code)
@@ -271,15 +267,16 @@ func TestParticipantJoinWithPostgres(t *testing.T) {
 	}
 	workers.Wait()
 	close(results)
-	var racerID string
+	successes := 0
 	for result := range results {
-		if result.status != 200 && result.status != 201 || result.id == "" {
+		if result.status == 201 && result.id != "" {
+			successes++
+		} else if result.status != 409 || result.id != "" {
 			t.Fatalf("concurrent join = %+v", result)
 		}
-		if racerID != "" && racerID != result.id {
-			t.Fatalf("concurrent joins produced different participant IDs: %s, %s", racerID, result.id)
-		}
-		racerID = result.id
+	}
+	if successes != 1 {
+		t.Fatalf("concurrent join successes = %d, want 1", successes)
 	}
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM participants
 		WHERE session_id = $1 AND normalized_display_name = 'racer'`, sessionB).Scan(&count); err != nil || count != 1 {

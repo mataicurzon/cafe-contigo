@@ -308,8 +308,7 @@ func TestMilestoneFiveWithPostgres(t *testing.T) {
 	if !strings.Contains(resumed.Body.String(), `"state":"CLOSED"`) {
 		t.Fatalf("closed token resume=%s", resumed.Body)
 	}
-	resumed = expect(request("POST", "/api/public/sessions/"+session.PublicSlug+"/participants", `{"displayName":"Alex"}`, nil), 200)
-	guestCookie = resumed.Result().Cookies()[0]
+	resumed = expect(request("POST", "/api/public/sessions/"+session.PublicSlug+"/participants", `{"displayName":"Alex"}`, nil), 409)
 	expect(request("GET", guestPath+"/orders/mine", "", guestCookie), 200)
 	expect(request("POST", "/api/admin/sessions/"+session.ID+"/open", "", adminCookie), 200)
 	expect(request("POST", guestPath+"/orders", orderBody, guestCookie), 201)

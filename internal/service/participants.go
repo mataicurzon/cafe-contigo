@@ -231,19 +231,16 @@ func (s *ParticipantService) JoinOrResumeParticipant(ctx context.Context, in Joi
 	}
 	if validParticipantToken(in.ExistingToken) {
 		participant, err := s.repository.GetParticipantByTokenHash(ctx, session.TenantID, session.ID, hashParticipantToken(in.ExistingToken))
-		if err == nil {
+		if err == nil && participant.IsActive && participant.NormalizedDisplayName == normalizedName {
 			return joinResult(session, participant, in.ExistingToken, false), nil
 		}
-		if !errors.Is(err, store.ErrNotFound) {
+		if err != nil && !errors.Is(err, store.ErrNotFound) {
 			return JoinOrResumeParticipantResult{}, fmt.Errorf("look up participant token: %w", err)
 		}
 	}
 	participant, err := s.repository.GetParticipantByName(ctx, session.TenantID, session.ID, normalizedName)
 	if err == nil {
-		if !participant.IsActive {
-			return JoinOrResumeParticipantResult{}, fmt.Errorf("%w: participant is inactive", ErrParticipantInactive)
-		}
-		return s.resumeByName(ctx, session, participant)
+		return JoinOrResumeParticipantResult{}, ErrParticipantNameTaken
 	}
 	if !errors.Is(err, store.ErrNotFound) {
 		return JoinOrResumeParticipantResult{}, fmt.Errorf("look up participant name: %w", err)
@@ -259,14 +256,7 @@ func (s *ParticipantService) JoinOrResumeParticipant(ctx context.Context, in Joi
 		DisplayName: displayName, NormalizedDisplayName: normalizedName, TokenHash: hashParticipantToken(token),
 	})
 	if errors.Is(err, store.ErrParticipantNameConflict) {
-		// The database uniqueness constraint decides concurrent same-name joins.
-		participant, err = s.repository.GetParticipantByName(ctx, session.TenantID, session.ID, normalizedName)
-		if err == nil {
-			if !participant.IsActive {
-				return JoinOrResumeParticipantResult{}, fmt.Errorf("%w: participant is inactive", ErrParticipantInactive)
-			}
-			return s.resumeByName(ctx, session, participant)
-		}
+		return JoinOrResumeParticipantResult{}, ErrParticipantNameTaken
 	}
 	if errors.Is(err, store.ErrNotFound) {
 		// The guarded INSERT found that the session closed after the lookup.
@@ -276,29 +266,6 @@ func (s *ParticipantService) JoinOrResumeParticipant(ctx context.Context, in Joi
 		return JoinOrResumeParticipantResult{}, fmt.Errorf("create participant: %w", err)
 	}
 	return joinResult(session, participant, token, true), nil
-}
-
-func (s *ParticipantService) resumeByName(ctx context.Context, session store.ParticipantSession, participant store.Participant) (JoinOrResumeParticipantResult, error) {
-	token, err := newParticipantToken()
-	if err != nil {
-		return JoinOrResumeParticipantResult{}, err
-	}
-	normalizedName := participant.NormalizedDisplayName
-	participant, err = s.repository.RotateParticipantToken(ctx, session.TenantID, session.ID, participant.ID, normalizedName, hashParticipantToken(token))
-	if errors.Is(err, store.ErrNotFound) {
-		current, lookupErr := s.repository.GetParticipantByName(ctx, session.TenantID, session.ID, normalizedName)
-		if lookupErr == nil && !current.IsActive {
-			return JoinOrResumeParticipantResult{}, ErrParticipantInactive
-		}
-		if lookupErr != nil && !errors.Is(lookupErr, store.ErrNotFound) {
-			return JoinOrResumeParticipantResult{}, fmt.Errorf("check participant after token rotation: %w", lookupErr)
-		}
-		return JoinOrResumeParticipantResult{}, ErrParticipantIdentityChanged
-	}
-	if err != nil {
-		return JoinOrResumeParticipantResult{}, fmt.Errorf("rotate participant token: %w", err)
-	}
-	return joinResult(session, participant, token, false), nil
 }
 
 func joinResult(session store.ParticipantSession, participant store.Participant, token string, created bool) JoinOrResumeParticipantResult {
