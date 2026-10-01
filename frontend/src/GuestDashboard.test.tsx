@@ -42,6 +42,18 @@ beforeEach(() => {
 
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks() })
 
+it('returns to the current cafe dashboard when the guest clicks the logo', async () => {
+  rememberGuestSession(reference)
+  reply = (path) => ({ body: path === activePath || path.endsWith('/challenges') ? [] : context })
+  const user = userEvent.setup()
+  const { router } = page('/app/challenges')
+  expect(await screen.findByRole('heading', { name: 'No challenges yet' })).toBeInTheDocument()
+  await user.click(screen.getByRole('link', { name: 'Cafe Contigo' }))
+  await waitFor(() => expect(router.state.location.pathname).toBe('/app/dashboard'))
+  expect(await screen.findByRole('heading', { name: 'Sunday Cafe' })).toBeInTheDocument()
+  expect(screen.getByText('Alex Doe')).toBeInTheDocument()
+})
+
 it('shows the session, participant, empty balance, active orders, and usable future destinations on a narrow viewport', async () => {
   window.innerWidth = 375
   rememberGuestSession(reference)
@@ -108,9 +120,12 @@ it.each(['context', 'orders'] as const)('leaves a usable join page after deactiv
 })
 
 it('explains how to recover when this browser has no saved cafe', async () => {
-  page()
+  const user = userEvent.setup()
+  const { router } = page()
   expect(await screen.findByRole('heading', { name: 'Open your invitation link' })).toBeInTheDocument()
   expect(calls).toHaveLength(0)
+  await user.click(screen.getByRole('link', { name: 'Cafe Contigo' }))
+  await waitFor(() => expect(router.state.location.pathname).toBe('/'))
 })
 
 it('shows an API failure with a retry action', async () => {

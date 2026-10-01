@@ -44,6 +44,17 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
 describe('admin workflow', () => {
+  it('returns to the host session list when the host clicks the logo', async () => {
+    reply = (path) => ({ body: path === '/api/admin/sessions' ? [draft] : draft })
+    const user = userEvent.setup()
+    const { router } = page(`/admin/sessions/${draft.id}`)
+    expect(await screen.findByRole('heading', { name: 'Sunday Cafe' })).toBeInTheDocument()
+    await user.click(screen.getByRole('link', { name: 'Cafe Contigo' }))
+    expect(await screen.findByRole('heading', { name: 'Your cafe sessions' })).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/admin/sessions')
+    expect(screen.getByRole('link', { name: /Sunday Cafe/ })).toBeInTheDocument()
+  })
+
   it('shows actionable validation and credential errors on login', async () => {
     const user = userEvent.setup()
     reply = () => ({ status: 401, body: { error: { message: 'Invalid credentials' } } })
