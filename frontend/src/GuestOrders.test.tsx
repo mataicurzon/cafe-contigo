@@ -79,6 +79,8 @@ it('earns credits, checks out multiple lines, and finds the charged order and re
   await user.click(await screen.findByRole('link', { name: /Say hello/ }))
   await user.click(screen.getByRole('button', { name: 'Complete challenge' }))
   expect(await screen.findByText(/Your balance is 20/)).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Keep exploring' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   await user.click(within(screen.getByRole('navigation', { name: 'Guest navigation' })).getByRole('link', { name: 'Menu' }))
   await user.click(await screen.findByRole('link', { name: /Latte/ }))
   await user.selectOptions(screen.getByLabelText('milk'), 'oat')

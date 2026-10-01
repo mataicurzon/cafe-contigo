@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
-import { Button } from '@heroui/react'
+import { useEffect, useRef, useState, type ChangeEvent, type CSSProperties, type FormEvent } from 'react'
+import { Button, Modal } from '@heroui/react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link, useNavigate, useParams } from '@tanstack/react-router'
+import { Link, useLocation, useNavigate, useParams } from '@tanstack/react-router'
 import { api, ApiError, errorMessage, isUnauthorized, type ParticipantChallenge, type ParticipantContext } from './api'
 import { Notice } from './AdminPages'
 import { GuestShell } from './GuestDashboard'
@@ -12,6 +12,14 @@ type Submission =
   | { kind: 'photo'; response: { text?: string }; file: File; key: string }
 
 type PhotoAttempt = { key: string; file: File; text: string; uncertain: boolean }
+
+type ChallengeCompletion = { title: string; points: number; balance: number }
+
+declare module '@tanstack/react-router' {
+  interface HistoryState {
+    challengeCompletion?: ChallengeCompletion
+  }
+}
 
 const photoMIMETypes = ['image/jpeg', 'image/png', 'image/webp']
 const photoAccept = `${photoMIMETypes.join(',')},.jpg,.jpeg,.png,.webp`
@@ -36,7 +44,43 @@ function formatPhotoSize(bytes: number) {
 }
 
 export function GuestChallengesPage() {
-  return <GuestChallengesScreen />
+  const completion = useLocation({ select: (location) => location.state.challengeCompletion })
+  const [celebration, setCelebration] = useState(completion)
+  const navigate = useNavigate()
+
+  // Consume the receipt so refresh and back navigation do not replay the celebration.
+  useEffect(() => {
+    if (completion) void navigate({
+      to: '/app/challenges', replace: true,
+      state: (state) => ({ ...state, challengeCompletion: undefined }),
+    })
+  }, [completion, navigate])
+
+  return <>
+    <GuestChallengesScreen />
+    <Modal.Backdrop isOpen={Boolean(celebration)} onOpenChange={(open) => { if (!open) setCelebration(undefined) }} className="challenge-success-backdrop">
+      <Modal.Container placement="center" size="sm">
+        <Modal.Dialog className="challenge-success-dialog" aria-describedby="challenge-success-description">
+          <Modal.CloseTrigger aria-label="Close celebration" onPress={() => setCelebration(undefined)} />
+          <div className="challenge-success-art" aria-hidden="true">
+            <span className="challenge-success-check">✓</span>
+            {Array.from({ length: 12 }, (_, index) => <span key={index} className="challenge-success-sparkle" style={{
+              '--sparkle-angle': `${index * 30}deg`,
+              '--sparkle-delay': `${(index % 4) * 90}ms`,
+              '--sparkle-distance': `${index % 2 ? 88 : 112}px`,
+            } as CSSProperties}>✦</span>)}
+          </div>
+          <Modal.Header><Modal.Heading>Challenge complete!</Modal.Heading></Modal.Header>
+          <Modal.Body>
+            <p className="challenge-success-title">{celebration?.title}</p>
+            <p className="challenge-success-points">+{celebration?.points ?? 0}<span>points earned</span></p>
+            <p id="challenge-success-description">You earned {celebration?.points ?? 0} points. Your balance is {celebration?.balance ?? 0}.</p>
+          </Modal.Body>
+          <Modal.Footer><Button autoFocus variant="primary" onPress={() => setCelebration(undefined)}>Keep exploring</Button></Modal.Footer>
+        </Modal.Dialog>
+      </Modal.Container>
+    </Modal.Backdrop>
+  </>
 }
 
 export function GuestChallengeDetailPage() {
@@ -53,7 +97,6 @@ function GuestChallengesScreen({ challengeID }: { challengeID?: string }) {
   const [unavailablePreviews, setUnavailablePreviews] = useState<string[]>([])
   const [checkingHistory, setCheckingHistory] = useState(false)
   const [validation, setValidation] = useState('')
-  const [success, setSuccess] = useState('')
   const [showHistory, setShowHistory] = useState(false)
   const cameraInput = useRef<HTMLInputElement>(null)
   const libraryInput = useRef<HTMLInputElement>(null)
@@ -118,7 +161,6 @@ function GuestChallengesScreen({ challengeID }: { challengeID?: string }) {
       void queryClient.invalidateQueries({ queryKey: challengeKey })
       void queryClient.invalidateQueries({ queryKey: contextKey })
       void queryClient.invalidateQueries({ queryKey: historyKey })
-      setSuccess(`Challenge complete. You earned ${result.ledgerEntry?.amount ?? 0} points. Your balance is ${result.balance}.`)
       setValidation('')
       setResponseText('')
       if (submission.kind === 'photo') {
@@ -126,6 +168,10 @@ function GuestChallengesScreen({ challengeID }: { challengeID?: string }) {
         setPhotoAttempt(null)
         clearPhotoInputs()
       }
+      void navigate({ to: '/app/challenges', state: { challengeCompletion: {
+        title: challenges.data?.find((item) => item.id === challengeID)?.title ?? 'Cafe challenge',
+        points: result.ledgerEntry?.amount ?? 0, balance: result.balance,
+      } } })
     },
     onError: (error, submission) => {
       if (submission.kind === 'photo' && (!(error instanceof ApiError) || error.status >= 500)) {
@@ -164,12 +210,10 @@ function GuestChallengesScreen({ challengeID }: { challengeID?: string }) {
       const key = photoAttempt?.key ?? newSubmissionKey()
       if (!photoAttempt) setPhotoAttempt({ key, file, text, uncertain: false })
       setValidation('')
-      setSuccess('')
       complete.mutate({ kind: 'photo', response: challenge.evidenceType === 'TEXT_AND_PHOTO' ? { text } : {}, file, key })
       return
     }
     setValidation('')
-    setSuccess('')
     complete.mutate({ kind: 'json', response: challenge.evidenceType === 'TEXT' ? { text } : {} })
   }
 
@@ -212,7 +256,6 @@ function GuestChallengesScreen({ challengeID }: { challengeID?: string }) {
       <div className="challenge-meta"><span>{challenge.rewardAmount} points</span><span>{challenge.repeatPolicy === 'REPEATABLE' ? 'Repeatable' : 'Once per guest'}</span>{challenge.completed && <span>Completed</span>}</div>
       {!open && <p className="guest-challenge-note">This cafe is closed. Challenges are read-only.</p>}
       {open && challenge.completed && challenge.repeatPolicy === 'ONCE_PER_PARTICIPANT' && <p className="guest-challenge-note">You’ve completed this challenge. Thanks for taking part!</p>}
-      {success && <p className="success-notice" role="status">{success}</p>}
       {complete.isError && <Notice>{isUnauthorized(complete.error) ? 'Returning to your cafe link…' : photoAttempt?.uncertain ? 'The upload may have completed. Retry this same photo to check safely without earning points twice.' : errorMessage(complete.error)}</Notice>}
       {open && !(challenge.completed && challenge.repeatPolicy === 'ONCE_PER_PARTICIPANT') && <form className="admin-form" onSubmit={(event) => submit(event, challenge)} noValidate>
         {(challenge.evidenceType === 'TEXT' || challenge.evidenceType === 'TEXT_AND_PHOTO') && <label className="field"><span>Your response</span><textarea rows={4} value={responseText} onChange={(event) => changeText(event.target.value)} disabled={complete.isPending || Boolean(photoAttempt?.uncertain)} /></label>}
