@@ -36,10 +36,10 @@ function AdminMetricsScreen({ sessionId }: { sessionId: string }) {
     return () => document.removeEventListener('visibilitychange', refreshWhenVisible)
   }, [refetch])
 
-  if (session.isPending) return <AdminLayout><Loading label="Loading session…" /></AdminLayout>
-  if (session.isError) return <AdminLayout><LoadError error={session.error} retry={() => void session.refetch()} /></AdminLayout>
+  if (session.isPending) return <AdminLayout className="admin-metrics-page"><Loading label="Loading session…" /></AdminLayout>
+  if (session.isError) return <AdminLayout className="admin-metrics-page"><LoadError error={session.error} retry={() => void session.refetch()} /></AdminLayout>
 
-  return <AdminLayout>
+  return <AdminLayout className="admin-metrics-page">
     <Link to="/admin/sessions/$sessionId" params={{ sessionId }} className="back-link">← Session details</Link>
     <div className="page-heading admin-metrics-heading"><div><p className="eyebrow">Live dashboard</p><div className="admin-metrics-title"><h1>{session.data.name}</h1><span className={`state-badge state-badge--${session.data.state.toLowerCase()}`}>{session.data.state.toLowerCase()}</span></div><p>Eight live measures of this cafe. Updates every five seconds while this tab is visible.</p></div><Button variant="secondary" onPress={() => void refetch()} isDisabled={metrics.isFetching}>{metrics.isFetching ? 'Refreshing…' : 'Refresh now'}</Button></div>
     {metrics.isPending ? <Loading label="Loading live metrics…" /> : metrics.isError && !metrics.data ? <LoadError error={metrics.error} retry={() => void refetch()} /> : <>

@@ -16,6 +16,7 @@ const second: SessionPhoto = { ...first, assetID: 'photo-2', completionID: 'comp
 let page: SessionPhotoPage
 let fail = false
 let reads: string[]
+let nextPage: SessionPhotoPage
 
 function renderCarousel(state: 'OPEN' | 'CLOSED' = 'OPEN') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -26,10 +27,11 @@ beforeEach(() => {
   page = { items: [], nextCursor: null }
   fail = false
   reads = []
+  nextPage = { items: [], nextCursor: null }
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     reads.push(url)
     expect(init?.credentials).toBe('include')
-    return new Response(JSON.stringify(fail ? { error: { message: 'Feed unavailable' } } : page), {
+    return new Response(JSON.stringify(fail ? { error: { message: 'Feed unavailable' } } : url.includes('cursor=') ? nextPage : page), {
       status: fail ? 503 : 200, headers: { 'Content-Type': 'application/json' },
     })
   }))
@@ -58,8 +60,8 @@ it('shows empty and closed states, then new eligible photos appear on the next v
   expect(await screen.findByRole('img', { name: 'Coffee art by Bea' })).toBeInTheDocument()
 })
 
-it('navigates a bounded page and handles a broken preview and hidden/deleted removals', async () => {
-  page = { items: [second, first], nextCursor: 'next-page' }
+it('shows a small set side by side and handles a broken preview and hidden/deleted removals', async () => {
+  page = { items: [second, first], nextCursor: null }
   renderCarousel()
   const image = await screen.findByRole('img', { name: 'Coffee art by Bea' })
   expect(image).toHaveAttribute('src', second.previewURL)
@@ -67,7 +69,7 @@ it('navigates a bounded page and handles a broken preview and hidden/deleted rem
   expect(screen.getByRole('img', { name: 'Coffee art photo unavailable' })).toHaveTextContent('Photo unavailable')
   fireEvent.click(screen.getByRole('button', { name: 'Retry image' }))
   expect(screen.getByRole('img', { name: 'Coffee art by Bea' })).toBeInTheDocument()
-  fireEvent.click(screen.getByRole('button', { name: 'Next photo' }))
+  expect(screen.queryByRole('button', { name: 'Pause carousel' })).not.toBeInTheDocument()
   expect(screen.getByRole('img', { name: 'Find the cat by Alex' })).toBeInTheDocument()
   page = { items: [first], nextCursor: null } // second was hidden or deleted
   fireEvent.click(screen.getByRole('button', { name: 'Refresh' }))
@@ -75,15 +77,33 @@ it('navigates a bounded page and handles a broken preview and hidden/deleted rem
   expect(screen.getByRole('img', { name: 'Find the cat by Alex' })).toBeInTheDocument()
 })
 
-it('rotates photos even when a five-second poll returns the same page', async () => {
+it('loads every page into a continuous loop and pauses without restarting on polling', async () => {
   vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
   vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
-  page = { items: [second, first], nextCursor: null }
+  page = { items: [second, first], nextCursor: 'next-page' }
+  nextPage = { items: [
+    { ...first, assetID: 'photo-3', challengeTitle: 'Third photo' },
+    { ...first, assetID: 'photo-4', challengeTitle: 'Fourth photo' },
+  ], nextCursor: null }
   renderCarousel()
-  expect(await screen.findByRole('img', { name: 'Coffee art by Bea' })).toBeInTheDocument()
-  await act(async () => { await vi.advanceTimersByTimeAsync(7000) })
-  expect(screen.getByRole('img', { name: 'Find the cat by Alex' })).toBeInTheDocument()
-  expect(reads).toHaveLength(2)
+  expect(await screen.findByRole('img', { name: 'Fourth photo by Alex' })).toBeInTheDocument()
+  expect(screen.getAllByRole('img')).toHaveLength(4) // loop copies are hidden from assistive technology
+  expect(reads).toEqual([path, path.replace('visible=1', 'cursor=next-page&visible=1')])
+  const viewport = screen.getByRole('region', { name: 'Shared challenge photos' })
+  expect(viewport).toHaveClass('is-moving')
+  const track = viewport.firstElementChild!
+  expect(track).toHaveStyle({ '--carousel-duration': '72s' })
+  fireEvent.click(screen.getByRole('button', { name: 'Pause carousel' }))
+  expect(track).toHaveAttribute('data-paused', 'true')
+  fireEvent.click(screen.getByRole('button', { name: 'Resume carousel' }))
+  expect(track).toHaveAttribute('data-paused', 'false')
+  await act(async () => { await vi.advanceTimersByTimeAsync(5000) })
+  expect(viewport.firstElementChild).toBe(track)
+  expect(reads).toHaveLength(4)
+  page = { items: [first, second], nextCursor: null }
+  fireEvent.click(screen.getByRole('button', { name: 'Refresh' }))
+  await waitFor(() => expect(viewport).not.toHaveClass('is-moving'))
+  expect(screen.queryByRole('button', { name: 'Pause carousel' })).not.toBeInTheDocument()
 })
 
 it('keeps the last page visible after a refresh failure', async () => {

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type CSSProperties } from 'react'
 import { Button } from '@heroui/react'
 import { useQuery } from '@tanstack/react-query'
 import { api, errorMessage, isUnauthorized, type SessionPhoto, type SessionState } from './api'
@@ -9,22 +9,30 @@ const emptyPhotos: SessionPhoto[] = []
 
 export function AdminPhotoCarousel({ sessionID, sessionState }: { sessionID: string; sessionState: SessionState }) {
   const [visible, setVisible] = useState(() => document.visibilityState !== 'hidden')
-  const [selection, setSelection] = useState<{ id: string; newestID: string } | null>(null)
+  const [paused, setPaused] = useState(false)
   const [failedPreviews, setFailedPreviews] = useState<Set<string>>(() => new Set())
   const feed = useQuery({
     queryKey: ['admin', 'photos', sessionID, 'visible', carouselPageSize],
-    queryFn: () => api.listAdminPhotos(sessionID, { limit: carouselPageSize, visibleOnly: true }),
+    queryFn: async () => {
+      const items: SessionPhoto[] = []
+      const seenCursors = new Set<string>()
+      let cursor: string | undefined
+      do {
+        const page = await api.listAdminPhotos(sessionID, { limit: carouselPageSize, visibleOnly: true, cursor })
+        items.push(...page.items)
+        cursor = page.nextCursor ?? undefined
+        if (cursor && seenCursors.has(cursor)) throw new Error('Photo feed returned a repeated page')
+        if (cursor) seenCursors.add(cursor)
+      } while (cursor)
+      return { items: [...new Map(items.map((photo) => [photo.assetID, photo])).values()] }
+    },
     retry: false,
     refetchInterval: visible ? 5000 : false,
     refetchIntervalInBackground: false,
   })
   const { refetch } = feed
   const photos = feed.data?.items ?? emptyPhotos
-  const newestID = photos[0]?.assetID ?? null
-  const photoIDs = photos.map((photo) => photo.assetID).join('|')
-  const selectedID = selection?.newestID === newestID ? selection.id : newestID
-  const currentIndex = Math.max(0, photos.findIndex((photo) => photo.assetID === selectedID))
-  const current = photos[currentIndex]
+  const moving = photos.length >= 4
 
   useEffect(() => {
     const onVisibilityChange = () => {
@@ -36,23 +44,13 @@ export function AdminPhotoCarousel({ sessionID, sessionState }: { sessionID: str
     return () => document.removeEventListener('visibilitychange', onVisibilityChange)
   }, [refetch])
 
-  useEffect(() => {
-    if (!visible || !photoIDs) return
-    const ids = photoIDs.split('|')
-    if (ids.length < 2) return
-    const firstID = ids[0]
-    const timer = window.setInterval(() => {
-      setSelection((prior) => {
-        const activeID = prior?.newestID === firstID ? prior.id : firstID
-        const index = Math.max(0, ids.indexOf(activeID))
-        return { id: ids[(index + 1) % ids.length], newestID: firstID }
-      })
-    }, 7000)
-    return () => window.clearInterval(timer)
-  }, [visible, photoIDs])
-
-  function move(direction: -1 | 1) {
-    setSelection({ id: photos[(currentIndex + direction + photos.length) % photos.length].assetID, newestID: newestID! })
+  function photoCard(photo: SessionPhoto) {
+    return <figure key={photo.assetID} className="admin-photo-carousel-card">
+      <div className="admin-photo-carousel-frame">
+        {failedPreviews.has(photo.assetID) ? <div className="admin-photo-carousel-broken"><span role="img" aria-label={`${photo.challengeTitle} photo unavailable`}>Photo unavailable</span><Button variant="secondary" size="sm" onPress={() => setFailedPreviews((prior) => { const next = new Set(prior); next.delete(photo.assetID); return next })}>Retry image</Button></div> : <img src={photo.previewURL} alt={`${photo.challengeTitle} by ${photo.uploadedBy}`} onError={() => setFailedPreviews((prior) => new Set(prior).add(photo.assetID))} />}
+      </div>
+      <figcaption className="admin-photo-carousel-caption"><strong>{photo.challengeTitle}</strong><span>By {photo.uploadedBy} · <time dateTime={photo.createdAt}>{new Date(photo.createdAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}</time></span></figcaption>
+    </figure>
   }
 
   return <section className="admin-photo-carousel" aria-labelledby="photo-carousel-title">
@@ -60,12 +58,14 @@ export function AdminPhotoCarousel({ sessionID, sessionState }: { sessionID: str
     {sessionState === 'CLOSED' && <p className="admin-photo-carousel-note">This session is closed. Shared photos remain available to view.</p>}
     {feed.isPending ? <div className="admin-photo-carousel-state" role="status">Loading photos…</div> : feed.isError && !feed.data ? <div className="admin-photo-carousel-state" role="alert">{isUnauthorized(feed.error) ? 'Returning to sign in…' : `Couldn’t load photos: ${errorMessage(feed.error)}`}</div> : <>
       {feed.isError && !isUnauthorized(feed.error) && <p className="admin-photo-carousel-note" role="alert">Couldn’t refresh photos: {errorMessage(feed.error)}</p>}
-      {!current ? <div className="admin-photo-carousel-state"><span aria-hidden="true">✦</span><p>No shared challenge photos yet.</p><small>Photos will appear when guests complete photo challenges.</small></div> : <>
-        <div className="admin-photo-carousel-frame">
-          {failedPreviews.has(current.assetID) ? <div className="admin-photo-carousel-broken"><span role="img" aria-label={`${current.challengeTitle} photo unavailable`}>Photo unavailable</span><Button variant="secondary" size="sm" onPress={() => setFailedPreviews((prior) => { const next = new Set(prior); next.delete(current.assetID); return next })}>Retry image</Button></div> : <img key={current.assetID} src={current.previewURL} alt={`${current.challengeTitle} by ${current.uploadedBy}`} onError={() => setFailedPreviews((prior) => new Set(prior).add(current.assetID))} />}
+      {!photos.length ? <div className="admin-photo-carousel-state"><span aria-hidden="true">✦</span><p>No shared challenge photos yet.</p><small>Photos will appear when guests complete photo challenges.</small></div> : <>
+        <div className={`admin-photo-carousel-viewport${moving ? ' is-moving' : ''}`} tabIndex={moving ? 0 : undefined} role="region" aria-label="Shared challenge photos">
+          <div className="admin-photo-carousel-track" data-paused={paused || !visible} style={{ '--carousel-duration': `${photos.length * 18}s` } as CSSProperties}>
+            <div className="admin-photo-carousel-group">{photos.map(photoCard)}</div>
+            {moving && <div className="admin-photo-carousel-group admin-photo-carousel-copy" aria-hidden="true" inert>{photos.map(photoCard)}</div>}
+          </div>
         </div>
-        <div className="admin-photo-carousel-caption"><div><strong>{current.challengeTitle}</strong><span>By {current.uploadedBy} · <time dateTime={current.createdAt}>{new Date(current.createdAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}</time></span></div><span>{currentIndex + 1} of {photos.length}</span></div>
-        {photos.length > 1 && <div className="admin-photo-carousel-controls"><Button variant="secondary" size="sm" onPress={() => move(-1)} aria-label="Previous photo">← Previous</Button><div className="admin-photo-carousel-dots" aria-label="Choose photo">{photos.map((photo, index) => <button key={photo.assetID} type="button" className={index === currentIndex ? 'is-current' : ''} aria-label={`Show photo ${index + 1}`} aria-current={index === currentIndex ? 'true' : undefined} onClick={() => setSelection({ id: photo.assetID, newestID: newestID! })} />)}</div><Button variant="secondary" size="sm" onPress={() => move(1)} aria-label="Next photo">Next →</Button></div>}
+        <div className="admin-photo-carousel-controls"><span>{photos.length} shared {photos.length === 1 ? 'photo' : 'photos'}</span>{moving && <Button variant="secondary" size="sm" onPress={() => setPaused((prior) => !prior)}>{paused ? 'Resume carousel' : 'Pause carousel'}</Button>}</div>
       </>}
     </>}
   </section>
