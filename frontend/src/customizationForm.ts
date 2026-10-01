@@ -1,15 +1,24 @@
 type Choice = { id: string; value: string }
 export type Customization = { id: string; name: string; choices: Choice[]; defaultID: string }
 
+// These IDs only identify editor rows and never leave the browser.
+// A counter works on HTTP too, where crypto.randomUUID is unavailable.
+let nextRowID = 0
+function rowID(): string {
+  return `menu-row-${++nextRowID}`
+}
+
 export function newChoice(value = ''): Choice {
-  return { id: crypto.randomUUID(), value }
+  return { id: rowID(), value }
+}
+
+export function newCustomization(name = '', values: string[] = ['']): Customization {
+  const choices = values.map((value) => newChoice(value))
+  return { id: rowID(), name, choices, defaultID: choices[0]?.id ?? '' }
 }
 
 export function customizationsFromSchema(schema: Record<string, string[]>): Customization[] {
-  return Object.entries(schema).map(([name, values]) => {
-    const choices = values.map((value) => newChoice(value))
-    return { id: crypto.randomUUID(), name, choices, defaultID: choices[0]?.id ?? '' }
-  })
+  return Object.entries(schema).map(([name, values]) => newCustomization(name, values))
 }
 
 export function customizationSchema(customizations: Customization[]): { schema: Record<string, string[]>; error?: undefined } | { error: string; schema?: undefined } {
@@ -28,4 +37,3 @@ export function customizationSchema(customizations: Customization[]): { schema: 
   }
   return { schema: Object.fromEntries(entries) }
 }
-

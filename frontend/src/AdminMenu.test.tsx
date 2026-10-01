@@ -45,6 +45,23 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks() })
 
 describe('admin menu', () => {
+  it('adds customizations and options and edits existing items without crypto.randomUUID', async () => {
+    const user = userEvent.setup()
+    vi.stubGlobal('crypto', { getRandomValues: crypto.getRandomValues.bind(crypto) })
+    reply = (path, method) => path === menuPath && method === 'GET'
+      ? { body: [{ ...item, optionSchema: { milk: ['oat', 'whole'] } }] }
+      : { status: 404 }
+    page()
+    await screen.findByRole('heading', { name: 'Latte' })
+    await user.click(screen.getByRole('button', { name: 'Add customization' }))
+    expect(screen.getByLabelText('Customization name')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Add option' }))
+    expect(screen.getByLabelText('Option 2')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Edit' }))
+    expect(screen.getByLabelText('Customization name')).toHaveValue('milk')
+    expect(screen.getByLabelText('Default option')).toHaveDisplayValue('oat')
+  })
+
   it('creates multiple customizations with selected defaults and clears the editor after saving', async () => {
     const user = userEvent.setup()
     let list: MenuItem[] = []

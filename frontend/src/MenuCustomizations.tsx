@@ -1,6 +1,6 @@
 import { Button } from '@heroui/react'
 
-import { newChoice, type Customization } from './customizationForm'
+import { newChoice, newCustomization, type Customization } from './customizationForm'
 
 export function MenuCustomizations({ value, onChange, disabled }: {
   value: Customization[]; onChange: (value: Customization[]) => void; disabled: boolean
@@ -33,9 +33,6 @@ export function MenuCustomizations({ value, onChange, disabled }: {
       </select></label>
       <Button type="button" size="sm" variant="tertiary" isDisabled={disabled} onPress={() => onChange(value.filter(({ id }) => id !== customization.id))}>Remove customization</Button>
     </fieldset>)}
-    <Button type="button" variant="secondary" isDisabled={disabled} onPress={() => {
-      const choice = newChoice()
-      onChange([...value, { id: crypto.randomUUID(), name: '', choices: [choice], defaultID: choice.id }])
-    }}>Add customization</Button>
+    <Button type="button" variant="secondary" isDisabled={disabled} onPress={() => onChange([...value, newCustomization()])}>Add customization</Button>
   </fieldset>
 }
