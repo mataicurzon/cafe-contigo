@@ -353,33 +353,56 @@ describe('guest join', () => {
     expect(JSON.parse(window.localStorage.getItem('cafe_contigo_guest_session')!)).toEqual({ sessionID: draft.id, publicSlug: draft.publicSlug })
   })
 
-  it('automatically resumes an existing participant without a name', async () => {
-    reply = (path) => path === '/api/public/sessions/sunday-cafe' ? { body: open } : {
-      body: { session: joined.session, participant: { id: 'participant-1', displayName: 'Alex Doe' }, balance: 0, activeOrderCount: 0 },
-    }
+  it.each(['OPEN', 'CLOSED'] as const)('asks before resuming an existing participant in an %s session', async (state) => {
+    const user = userEvent.setup()
+    reply = (path) => path === '/api/public/sessions/sunday-cafe' ? { body: { ...open, state } }
+      : path.endsWith('/me') ? { body: { session: { ...joined.session, state }, participant: joined.participant, balance: 0, activeOrderCount: 0 } }
+      : { body: [] }
     const { router } = page('/s/sunday-cafe')
-    expect(await screen.findByRole('heading', { name: 'Sunday Cafe' })).toBeInTheDocument()
+    const resume = await screen.findByRole('button', { name: 'Continue as Alex Doe' })
+    expect(router.state.location.pathname).toBe('/s/sunday-cafe')
+    if (state === 'CLOSED') expect(screen.queryByRole('button', { name: 'Join as someone else' })).not.toBeInTheDocument()
+    await user.click(resume)
     await waitFor(() => expect(router.state.location.pathname).toBe('/app/dashboard'))
     expect(requests.map((request) => request.method)).not.toContain('POST')
   })
 
-  it('falls back to a normalized name after token loss and does not expire admin auth', async () => {
+  it('lets a returning browser join as someone else and clears the previous cart', async () => {
+    const user = userEvent.setup()
+    let current = joined.participant
+    window.sessionStorage.setItem(`cafe_contigo_cart:${draft.id}`, JSON.stringify({ lines: [], note: 'Previous guest note' }))
+    reply = (path, method, body) => {
+      if (path === '/api/public/sessions/sunday-cafe') return { body: open }
+      if (method === 'POST') {
+        current = { ...joined.participant, id: 'participant-2', displayName: (body as { displayName: string }).displayName }
+        return { status: 201, body: { ...joined, participant: current } }
+      }
+      if (path.endsWith('/me')) return { body: { session: joined.session, participant: current, balance: 0, activeOrderCount: 0 } }
+      return { status: 404 }
+    }
+    const { router } = page('/s/sunday-cafe')
+    await user.click(await screen.findByRole('button', { name: 'Join as someone else' }))
+    await user.type(screen.getByLabelText('Your name'), 'Sam Lee')
+    await user.click(screen.getByRole('button', { name: 'Join this cafe' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/app/dashboard'))
+    expect(await screen.findByText('Sam Lee')).toBeInTheDocument()
+    expect(JSON.parse(window.sessionStorage.getItem(`cafe_contigo_cart:${draft.id}`)!)).toEqual({ lines: [], note: '' })
+  })
+
+  it('rejects a taken name after token loss and does not expire admin auth', async () => {
     const user = userEvent.setup()
     const expired = vi.fn()
     window.addEventListener('admin-auth-expired', expired)
-    let authenticated = false
     reply = (path, method) => {
       if (path === '/api/public/sessions/sunday-cafe') return { body: open }
-      if (path.endsWith('/me')) return authenticated
-        ? { body: { session: joined.session, participant: joined.participant, balance: 0, activeOrderCount: 0 } }
-        : { status: 401, body: { error: { message: 'Invalid participant token' } } }
-      if (method === 'POST') { authenticated = true; return { body: joined } }
+      if (path.endsWith('/me')) return { status: 401, body: { error: { message: 'Invalid participant token' } } }
+      if (method === 'POST') return { status: 409, body: { error: { code: 'PARTICIPANT_NAME_TAKEN', message: 'This name is already taken. Please choose another name.' } } }
       return { status: 404 }
     }
     page('/s/sunday-cafe')
     await user.type(await screen.findByLabelText('Your name'), 'alex   doe')
     await user.click(screen.getByRole('button', { name: 'Join this cafe' }))
-    expect(await screen.findByRole('heading', { name: 'Sunday Cafe' })).toBeInTheDocument()
+    expect(await screen.findByRole('alert')).toHaveTextContent('This name is already taken')
     expect(requests.find((request) => request.method === 'POST')?.body).toEqual({ displayName: 'alex doe' })
     expect(expired).not.toHaveBeenCalled()
     window.removeEventListener('admin-auth-expired', expired)

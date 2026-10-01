@@ -167,6 +167,7 @@ func TestJoinOrResumeParticipantRequestAndServiceErrors(t *testing.T) {
 		{body: `{"displayName":"Alex"} {}`, contentType: "application/json", status: 400, code: "INVALID_REQUEST"},
 		{body: `{"displayName":""}`, contentType: "application/json", err: fmt.Errorf("%w: displayName is required", service.ErrInvalidInput), status: 400, code: "INVALID_REQUEST"},
 		{body: `{"displayName":"Alex"}`, contentType: "application/json", err: service.ErrNotFound, status: 404, code: "NOT_FOUND"},
+		{body: `{"displayName":"Alex"}`, contentType: "application/json", err: service.ErrParticipantNameTaken, status: 409, code: "PARTICIPANT_NAME_TAKEN"},
 		{body: `{"displayName":"Alex"}`, contentType: "application/json", err: service.ErrConflict, status: 409, code: "CONFLICT"},
 		{body: `{"displayName":"Alex"}`, contentType: "application/json", err: errors.New("private database detail"), status: 500, code: "INTERNAL_ERROR"},
 	}

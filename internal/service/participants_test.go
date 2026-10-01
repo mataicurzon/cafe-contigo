@@ -109,37 +109,6 @@ func (r *participantRepositoryStub) RotateParticipantToken(_ context.Context, te
 	return r.person, nil
 }
 
-func TestParticipantResumeRacingAdminChanges(t *testing.T) {
-	for _, test := range []struct {
-		name   string
-		change func(*participantRepositoryStub)
-		want   error
-	}{
-		{name: "rename", change: func(r *participantRepositoryStub) {
-			r.person.DisplayName, r.person.NormalizedDisplayName = "Alex Doe", "alex doe"
-		}, want: ErrParticipantIdentityChanged},
-		{name: "deactivate", change: func(r *participantRepositoryStub) {
-			r.person.IsActive = false
-			r.hash = ""
-		}, want: ErrParticipantInactive},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			svc, repo := newParticipantTestService()
-			ctx := context.Background()
-			if _, err := svc.JoinOrResumeParticipant(ctx, JoinOrResumeParticipantInput{
-				PublicSlug: "cafe-night", DisplayName: "Alex",
-			}); err != nil {
-				t.Fatal(err)
-			}
-			repo.beforeRotate = test.change
-			if _, err := svc.JoinOrResumeParticipant(ctx, JoinOrResumeParticipantInput{
-				PublicSlug: "cafe-night", DisplayName: "Alex",
-			}); !errors.Is(err, test.want) {
-				t.Fatalf("racing resume = %v, want %v", err, test.want)
-			}
-		})
-	}
-}
 func (r *participantRepositoryStub) GetParticipantBalance(_ context.Context, tenantID, sessionID, participantID string) (int64, error) {
 	if tenantID != r.session.TenantID || sessionID != r.session.ID || participantID != r.person.ID {
 		return 0, store.ErrNotFound
@@ -178,20 +147,25 @@ func TestParticipantJoinAndResume(t *testing.T) {
 	if repo.person.NormalizedDisplayName != "alex doe" || !validParticipantToken(first.Token) || repo.hash != hashParticipantToken(first.Token) || repo.hash == first.Token {
 		t.Fatalf("first join stored incorrect identity or raw token")
 	}
-	second, err := svc.JoinOrResumeParticipant(ctx, JoinOrResumeParticipantInput{PublicSlug: "cafe-night", DisplayName: "alex doe"})
-	if err != nil || second.Created || second.Participant.ID != first.Participant.ID || second.Token == first.Token || repo.creates != 1 || repo.rotates != 1 {
-		t.Fatalf("name resume = %+v, %v; creates=%d rotates=%d", second, err, repo.creates, repo.rotates)
+	for _, token := range []string{"", "invalid-token", strings.Repeat("A", 43)} {
+		_, err := svc.JoinOrResumeParticipant(ctx, JoinOrResumeParticipantInput{
+			PublicSlug: "cafe-night", DisplayName: "alex doe", ExistingToken: token,
+		})
+		if !errors.Is(err, ErrParticipantNameTaken) || repo.creates != 1 || repo.rotates != 0 || repo.hash != hashParticipantToken(first.Token) {
+			t.Fatalf("duplicate name changed identity: %v; creates=%d rotates=%d", err, repo.creates, repo.rotates)
+		}
 	}
-	third, err := svc.JoinOrResumeParticipant(ctx, JoinOrResumeParticipantInput{
-		PublicSlug: "cafe-night", DisplayName: "A different name", ExistingToken: second.Token,
+	resumed, err := svc.JoinOrResumeParticipant(ctx, JoinOrResumeParticipantInput{
+		PublicSlug: "cafe-night", DisplayName: " alex   doe ", ExistingToken: first.Token,
 	})
-	if err != nil || third.Participant.ID != first.Participant.ID || third.Token != second.Token || repo.creates != 1 || repo.rotates != 1 {
-		t.Fatalf("token resume = %+v, %v", third, err)
+	if err != nil || resumed.Participant.ID != first.Participant.ID || resumed.Token != first.Token || resumed.Created {
+		t.Fatalf("token resume = %+v, %v", resumed, err)
 	}
-	if _, err := svc.JoinOrResumeParticipant(ctx, JoinOrResumeParticipantInput{
-		PublicSlug: "cafe-night", DisplayName: "Alex Doe", ExistingToken: first.Token,
-	}); err != nil || repo.rotates != 2 {
-		t.Fatalf("stale token did not fall back to name: %v", err)
+	other, err := svc.JoinOrResumeParticipant(ctx, JoinOrResumeParticipantInput{
+		PublicSlug: "cafe-night", DisplayName: "Alex D", ExistingToken: first.Token,
+	})
+	if err != nil || !other.Created || other.Participant.DisplayName != "Alex D" || other.Token == first.Token {
+		t.Fatalf("join as someone else = %+v, %v", other, err)
 	}
 }
 
@@ -204,13 +178,13 @@ func TestParticipantSessionStates(t *testing.T) {
 	}
 	repo.session.State = domain.SessionStateClosed
 	if resumed, err := svc.JoinOrResumeParticipant(ctx, JoinOrResumeParticipantInput{
-		PublicSlug: "cafe-night", DisplayName: "Wrong name", ExistingToken: joined.Token,
+		PublicSlug: "cafe-night", DisplayName: "Alex", ExistingToken: joined.Token,
 	}); err != nil || resumed.Participant.ID != joined.Participant.ID {
 		t.Fatalf("closed-session token resume = %+v, %v", resumed, err)
 	}
 	if resumed, err := svc.JoinOrResumeParticipant(ctx, JoinOrResumeParticipantInput{
 		PublicSlug: "cafe-night", DisplayName: "alex",
-	}); err != nil || resumed.Participant.ID != joined.Participant.ID {
+	}); !errors.Is(err, ErrParticipantNameTaken) {
 		t.Fatalf("closed-session name resume = %+v, %v", resumed, err)
 	}
 	if _, err := svc.JoinOrResumeParticipant(ctx, JoinOrResumeParticipantInput{

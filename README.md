@@ -240,13 +240,15 @@ Authenticated admins can list participants with balances, order and challenge
 counts, and active status at `GET /api/admin/sessions/{sessionID}/participants`.
 They can create a participant while the session is open with
 `POST /api/admin/sessions/{sessionID}/participants` and a `displayName` JSON
-field. The guest claims the record by entering that name at the public link.
+field. This reserves the name; guest login cannot claim a host-created record
+by name alone.
 
 `PATCH /api/admin/sessions/{sessionID}/participants/{participantID}` corrects a
 display name. `POST` to that participant's `/deactivate` or `/reactivate` path
-changes access. Deactivation revokes the browser token and blocks name-based
-resume, challenge completion, and new orders without deleting balances or
-history. A restored guest re-enters the current name for a fresh token.
+changes access. Deactivation revokes the browser token and blocks participant
+access, challenge completion, and new orders without deleting balances or
+history. Reactivation retains that history but does not restore the revoked
+browser token; guests must join with a new unused name.
 Name and status corrections remain available after the session closes; adding
 a participant requires an open session. These operations return `400` for
 invalid input, `404` for missing or foreign records, and `409` for duplicate
@@ -261,21 +263,22 @@ remain available after close, while new participants cannot be added.
 
 The public link `/s/{publicSlug}` looks up a session without admin credentials.
 An open session offers a name form. `POST /api/public/sessions/{publicSlug}/participants`
-creates a participant or resumes the same normalized name; a duplicate name in
-one session keeps the same participant ID. The browser receives a session-specific
+creates a participant or resumes the saved browser identity when the name matches.
+A name already used in the session returns `409 PARTICIPANT_NAME_TAKEN` and asks
+the guest to choose another name. The browser receives a session-specific
 `cafe_participant_{sessionID}` cookie. It is HttpOnly, host-only, `SameSite=Lax`,
 scoped to `/api`, and lasts 30 days. Production uses `Secure`; development can
 use it over local HTTP. The response never exposes the raw token, and Postgres
-stores only its SHA-256 hash. A name-based resume rotates the token, so a lost
-or expired cookie can be recovered by entering the same name on the public link.
+stores only its SHA-256 hash. Returning browsers see a “Continue as [name]”
+choice, plus “Join as someone else” while open. A lost or expired cookie cannot
+reclaim an existing participant by name; the guest must choose a new name.
 New joins are offered only while the session is open.
 
 Closing a session makes guest activity read-only. A new join, challenge
 completion, or order placement returns `409 CONFLICT` with no participant,
 reward, order, or spend written. These checks occur in the database transaction
 that performs each write, so an action racing with close either commits before
-close or receives the conflict. Existing guests can use their session cookie or
-re-enter their name to resume a closed session. They can still see their
+close or receives the conflict. Existing guests can use their saved session cookie to resume a closed session. They can still see their
 balance, completed challenges, menu, and order history; admins can still see
 participant summaries and queue history. The challenge and checkout pages
 disable submission when they learn the session closed, while preserving a
@@ -553,7 +556,7 @@ backend suite against it, then installs and checks the frontend with lint,
 build, and UI tests. It also starts an isolated Compose project at migration 1
 and verifies that app startup applies migration 2 before a real guest join. The
 HTTP integration test exercises public lookup, first join, `/me`, cookie reuse,
-name recovery after token loss, token rotation,
+duplicate-name rejection after token loss, preservation of the original token,
 cross-session isolation, ledger balance, and concurrent same-name joins. The UI
 tests exercise the public link through dashboard navigation, refresh recovery,
 and a balance change visible on the dashboard within one polling interval. The
@@ -563,8 +566,9 @@ For a manual browser check after `docker compose up --build`, sign in at
 `/admin/login`, create and open a session, visit its `/s/{publicSlug}` link in
 the same browser, enter a name, and confirm `/app/dashboard` shows that name,
 the session, `0` credits, and `0` active orders. Reload the dashboard and revisit
-the public link to check automatic resume. Clear the participant cookie, revisit
-the public link, and enter the same name to recover the participant.
+the public link and confirm the resume prompt. Clear the participant cookie,
+revisit the public link, and enter the same name to confirm it is rejected; then
+add a last name or initial to join as a new participant.
 
 For a fresh, repeatable Milestone 1 check, run this from the repository root:
 

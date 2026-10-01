@@ -4,6 +4,7 @@ import { Button } from '@heroui/react'
 import { Link, useNavigate, useParams } from '@tanstack/react-router'
 import { api, errorMessage, isUnauthorized, type Session, type SessionFields, type SessionState } from './api'
 import { rememberGuestSession } from './guestSession'
+import { writeCart } from './guestCart'
 import './AdminPages.css'
 import { AdminPhotoCarousel } from './AdminPhotoCarousel'
 
@@ -244,6 +245,7 @@ function SessionDetailScreen({ sessionId }: { sessionId: string }) {
 export function PublicSessionPage() {
   const { publicSlug } = useParams({ from: '/s/$publicSlug' })
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
   const [displayName, setDisplayName] = useState('')
   const [validation, setValidation] = useState('')
   const session = useQuery({ queryKey: ['public', 'session', publicSlug], queryFn: () => api.getPublicSession(publicSlug) })
@@ -254,16 +256,18 @@ export function PublicSessionPage() {
     enabled: shouldCheckParticipant,
     retry: false,
   })
-  useEffect(() => {
-    // A cached participant can remain while a fresh auth check is still in flight.
-    if (session.data && participant.isSuccess && !participant.isFetching && participant.data) {
+  const [joinAsSomeoneElse, setJoinAsSomeoneElse] = useState(false)
+  const resume = () => {
+    if (session.data && participant.isSuccess && !participant.isFetching) {
       rememberGuestSession({ sessionID: session.data.id, publicSlug })
       void navigate({ to: '/app/dashboard' })
     }
-  }, [navigate, participant.data, participant.isFetching, participant.isSuccess, publicSlug, session.data])
+  }
   const join = useMutation({
     mutationFn: (name: string) => api.joinParticipant(publicSlug, name),
     onSuccess: (result) => {
+      queryClient.removeQueries({ queryKey: ['participant'] })
+      writeCart(result.session.id, { lines: [], note: '' })
       rememberGuestSession({ sessionID: result.session.id, publicSlug })
       void navigate({ to: '/app/dashboard' })
     },
@@ -280,10 +284,14 @@ export function PublicSessionPage() {
   }
   return <main className="guest-page"><Brand /><section className="guest-card">
     {session.isPending ? <Loading label="Finding your cafe…" /> : session.isError ? <><p className="eyebrow">Cafe Contigo</p><h1>{isUnauthorized(session.error) ? 'This cafe is unavailable.' : 'We couldn’t load this cafe.'}</h1><p>{session.error instanceof Error && 'status' in session.error && session.error.status === 404 ? 'Check the link with your host and try again.' : errorMessage(session.error)}</p><Button variant="secondary" onPress={() => void session.refetch()}>Try again</Button></> : <><p className="eyebrow">You're invited</p><h1>{session.data.name}</h1>{session.data.description && <p>{session.data.description}</p>}<StateBadge state={session.data.state} />
-      {shouldCheckParticipant && participant.isPending ? <p className="guest-message" role="status">Checking your place in this cafe…</p> : shouldCheckParticipant && participant.isError && !isUnauthorized(participant.error) ? <div className="guest-message"><p>We couldn’t check your place. {errorMessage(participant.error)}</p><Button variant="secondary" onPress={() => void participant.refetch()}>Try again</Button></div> : session.data.state === 'OPEN' ? <form className="admin-form guest-join-form" onSubmit={submit} noValidate>
+      {shouldCheckParticipant && participant.isPending ? <p className="guest-message" role="status">Checking your place in this cafe…</p> : shouldCheckParticipant && participant.isError && !isUnauthorized(participant.error) ? <div className="guest-message"><p>We couldn’t check your place. {errorMessage(participant.error)}</p><Button variant="secondary" onPress={() => void participant.refetch()}>Try again</Button></div> : shouldCheckParticipant && participant.isSuccess && !joinAsSomeoneElse ? <div className="guest-message">
+        <p>Welcome back, <strong>{participant.data.participant.displayName}</strong>. Would you like to resume?</p>
+        <Button onPress={resume} isDisabled={participant.isFetching}>Continue as {participant.data.participant.displayName}</Button>
+        {session.data.state === 'OPEN' && <Button variant="secondary" onPress={() => setJoinAsSomeoneElse(true)}>Join as someone else</Button>}
+      </div> : session.data.state === 'OPEN' ? <form className="admin-form guest-join-form" onSubmit={submit} noValidate>
         <p className="guest-form-heading">Come on in</p>
         <label className="field"><span>Your name</span><input value={displayName} onChange={(event) => { setDisplayName(event.target.value); setValidation(''); join.reset() }} placeholder="How should we call you?" autoComplete="name" maxLength={160} /></label>
-        <p className="guest-form-hint">If you’ve joined before, use the same name to pick up where you left off.</p>
+        <p className="guest-form-hint">Choose a name others will recognize. If it’s taken, add your last name or an initial.</p>
         {(validation || join.isError) && <Notice>{validation || errorMessage(join.error)}</Notice>}
         <Button type="submit" isDisabled={join.isPending}>{join.isPending ? 'Joining…' : 'Join this cafe'}</Button>
       </form> : <p className="guest-message">{session.data.state === 'DRAFT' ? 'Your host is still getting the cafe ready.' : 'This cafe has finished for now.'}</p>}
