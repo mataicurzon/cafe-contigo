@@ -59,23 +59,15 @@ beforeEach(() => {
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks() })
 
-it.each([375, 1280])('shows a closed guest gallery at %ipx and keeps hidden photos out of its feed', async (width) => {
+it.each([375, 1280])('redirects the old guest photo page to You at %ipx without loading photos', async (width) => {
   window.innerWidth = width
   rememberGuestSession({ sessionID, publicSlug: 'sunday-cafe' })
-  secondPage = { items: [], nextCursor: null }
-  const router = page('/app/dashboard')
-  const navigation = await screen.findByRole('navigation', { name: 'Guest navigation' })
-  await userEvent.click(within(navigation).getByRole('link', { name: 'Photos' }))
-  expect(await screen.findByRole('heading', { name: 'Challenge photos' })).toBeInTheDocument()
-  expect(router.state.location.pathname).toBe('/app/photos')
-  expect(screen.getByText(/This session is closed/)).toBeInTheDocument()
-  expect(screen.getByRole('img', { name: 'Find the cat by Alex' })).toHaveAttribute('src', first.previewURL)
-  expect(reads).toContain(`/api/sessions/${sessionID}/photos?limit=24`)
-  expect(reads).not.toContain(`/api/admin/sessions/${sessionID}/photos?limit=24`)
-  expect(screen.queryByText('Quiet corner')).not.toBeInTheDocument()
-  await userEvent.click(screen.getByRole('button', { name: 'Next page' }))
-  expect(await screen.findByText('Page 2')).toBeInTheDocument()
-  expect(screen.queryByText('Quiet corner')).not.toBeInTheDocument()
+  const router = page('/app/photos')
+  expect(await screen.findByRole('heading', { name: 'Alex', level: 1 })).toBeInTheDocument()
+  expect(router.state.location.pathname).toBe('/app/dashboard')
+  const navigation = screen.getByRole('navigation', { name: 'Guest navigation' })
+  expect(within(navigation).queryByRole('link', { name: 'Photos' })).not.toBeInTheDocument()
+  expect(reads.some((path) => path.includes('/photos'))).toBe(false)
 })
 
 it('keeps selected IDs across admin pages and sends the selected archive request', async () => {
@@ -88,7 +80,7 @@ it('keeps selected IDs across admin pages and sends the selected archive request
   expect(screen.getByRole('link', { name: 'Download original' })).toHaveAttribute('href', `${first.contentURL}?download=1`)
   await userEvent.click(screen.getByRole('button', { name: 'Next page' }))
   expect(await screen.findByText('Quiet corner')).toBeInTheDocument()
-  expect(screen.getByText('Hidden from guests')).toBeInTheDocument()
+  expect(screen.getByText('Hidden from carousel')).toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: 'Select this page' }))
   expect(screen.getByText('2 photos selected')).toBeInTheDocument()
   expect(screen.getByRole('checkbox', { name: 'Select Quiet corner by Alex' })).toBeChecked()
@@ -114,26 +106,26 @@ it('uses server-side all selection without paging through every photo and opens 
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
 })
 
-it('selects a visible range and sends only guest-authorized IDs', async () => {
+it('selects a visible range and sends the selected admin IDs', async () => {
   rememberGuestSession({ sessionID, publicSlug: 'sunday-cafe' })
-  page('/app/photos')
+  page(`/admin/sessions/${sessionID}/photos`)
   await screen.findByText('Coffee art')
   fireEvent.click(screen.getByRole('checkbox', { name: 'Select Find the cat by Alex' }))
   fireEvent.click(screen.getByRole('checkbox', { name: 'Select Coffee art by Bea' }), { shiftKey: true })
   expect(screen.getByText('2 photos selected')).toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: 'Download photos' }))
-  await waitFor(() => expect(posts).toEqual([{ path: `/api/sessions/${sessionID}/photos/downloads`, body: { assetIDs: ['photo-1', 'photo-2'] } }]))
+  await waitFor(() => expect(posts).toEqual([{ path: `/api/admin/sessions/${sessionID}/photos/downloads`, body: { assetIDs: ['photo-1', 'photo-2'] } }]))
 })
 
 it('shows empty, feed failure, and preview failure with recovery actions', async () => {
   rememberGuestSession({ sessionID, publicSlug: 'sunday-cafe' })
   firstPage = { items: [], nextCursor: null }
-  const router = page('/app/photos')
+  const router = page(`/admin/sessions/${sessionID}/photos`)
   expect(await screen.findByText('No challenge photos yet')).toBeInTheDocument()
   cleanup()
   firstPage = { items: [first], nextCursor: null }
-  errorPath = `/api/sessions/${sessionID}/photos?limit=24`
-  page('/app/photos')
+  errorPath = `/api/admin/sessions/${sessionID}/photos?limit=24`
+  page(`/admin/sessions/${sessionID}/photos`)
   expect(await screen.findByRole('alert')).toHaveTextContent('Unavailable')
   errorPath = ''
   await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
@@ -142,13 +134,13 @@ it('shows empty, feed failure, and preview failure with recovery actions', async
   expect(screen.getByText('Preview unavailable')).toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: 'Retry preview' }))
   expect(screen.getByRole('img', { name: 'Find the cat by Alex' })).toBeInTheDocument()
-  expect(router.state.location.pathname).toBe('/app/photos')
+  expect(router.state.location.pathname).toBe(`/admin/sessions/${sessionID}/photos`)
 })
 
 it('reports a failed archive request without claiming a download succeeded', async () => {
   rememberGuestSession({ sessionID, publicSlug: 'sunday-cafe' })
-  errorPath = `/api/sessions/${sessionID}/photos/downloads`
-  page('/app/photos')
+  errorPath = `/api/admin/sessions/${sessionID}/photos/downloads`
+  page(`/admin/sessions/${sessionID}/photos`)
   await screen.findByText('Coffee art')
   await userEvent.click(screen.getByRole('button', { name: 'Select this page' }))
   await userEvent.click(screen.getByRole('button', { name: 'Download photos' }))
@@ -161,8 +153,8 @@ it('lets an admin hide, restore, and delete while keeping guest moderation unava
   page(`/admin/sessions/${sessionID}/photos`)
   await screen.findByText('Coffee art')
   await userEvent.click(screen.getByRole('button', { name: 'Hide Find the cat by Alex' }))
-  expect(await screen.findByText('Photo hidden from guests and the live carousel.')).toBeInTheDocument()
-  await waitFor(() => expect(screen.getByText('Hidden from guests')).toBeInTheDocument())
+  expect(await screen.findByText('Photo hidden from the live carousel.')).toBeInTheDocument()
+  await waitFor(() => expect(screen.getByText('Hidden from carousel')).toBeInTheDocument())
   expect(moderation[0]).toEqual({ method: 'PATCH', path: `/api/admin/sessions/${sessionID}/photos/photo-1`, body: { hidden: true } })
   await userEvent.click(screen.getByRole('button', { name: 'Restore Find the cat by Alex' }))
   await waitFor(() => expect(moderation[1].body).toEqual({ hidden: false }))
@@ -172,10 +164,4 @@ it('lets an admin hide, restore, and delete while keeping guest moderation unava
   await userEvent.click(screen.getByRole('button', { name: 'Delete Find the cat by Alex' }))
   await waitFor(() => expect(moderation[2]).toEqual({ method: 'DELETE', path: `/api/admin/sessions/${sessionID}/photos/photo-1`, body: null }))
   await waitFor(() => expect(screen.queryByText('Find the cat')).not.toBeInTheDocument())
-  cleanup()
-  rememberGuestSession({ sessionID, publicSlug: 'sunday-cafe' })
-  page('/app/photos')
-  await screen.findByText('Coffee art')
-  expect(screen.queryByRole('button', { name: /Hide .* by/ })).not.toBeInTheDocument()
-  expect(screen.queryByRole('button', { name: /Delete .* by/ })).not.toBeInTheDocument()
 })

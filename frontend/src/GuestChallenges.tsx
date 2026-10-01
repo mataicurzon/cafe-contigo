@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState, type ChangeEvent, type CSSProperties, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import { Button, Modal } from '@heroui/react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useLocation, useNavigate, useParams } from '@tanstack/react-router'
 import { api, ApiError, errorMessage, isUnauthorized, type ParticipantChallenge, type ParticipantContext } from './api'
 import { Notice } from './AdminPages'
+import { CelebrationArt } from './CelebrationArt'
 import { GuestShell } from './GuestDashboard'
 import { readGuestSession } from './guestSession'
 
@@ -62,14 +63,7 @@ export function GuestChallengesPage() {
       <Modal.Container placement="center" size="sm">
         <Modal.Dialog className="challenge-success-dialog" aria-describedby="challenge-success-description">
           <Modal.CloseTrigger aria-label="Close celebration" onPress={() => setCelebration(undefined)} />
-          <div className="challenge-success-art" aria-hidden="true">
-            <span className="challenge-success-check">✓</span>
-            {Array.from({ length: 12 }, (_, index) => <span key={index} className="challenge-success-sparkle" style={{
-              '--sparkle-angle': `${index * 30}deg`,
-              '--sparkle-delay': `${(index % 4) * 90}ms`,
-              '--sparkle-distance': `${index % 2 ? 88 : 112}px`,
-            } as CSSProperties}>✦</span>)}
-          </div>
+          <CelebrationArt />
           <Modal.Header><Modal.Heading>Challenge complete!</Modal.Heading></Modal.Header>
           <Modal.Body>
             <p className="challenge-success-title">{celebration?.title}</p>
@@ -94,7 +88,6 @@ function GuestChallengesScreen({ challengeID }: { challengeID?: string }) {
   const [selectedPhoto, setSelectedPhoto] = useState<File | null>(null)
   const [photoPreview, setPhotoPreview] = useState<string | null>(null)
   const [photoAttempt, setPhotoAttempt] = useState<PhotoAttempt | null>(null)
-  const [unavailablePreviews, setUnavailablePreviews] = useState<string[]>([])
   const [checkingHistory, setCheckingHistory] = useState(false)
   const [validation, setValidation] = useState('')
   const [showHistory, setShowHistory] = useState(false)
@@ -273,7 +266,7 @@ function GuestChallengesScreen({ challengeID }: { challengeID?: string }) {
             <div><strong>{selectedPhoto.name || 'Selected photo'}</strong><span>{formatPhotoSize(selectedPhoto.size)}</span></div>
             <button type="button" onClick={() => { selectPhoto(null); setPhotoAttempt(null); clearPhotoInputs(); setValidation(''); complete.reset() }} disabled={complete.isPending || Boolean(photoAttempt?.uncertain)}>Remove</button>
           </div>}
-          <p className="guest-photo-sharing">Other participants in this session can view and download this photo.</p>
+          <p className="guest-photo-sharing">Your photo will appear in the host’s live metrics photo carousel.</p>
         </div>}
         {validation && <Notice>{validation}</Notice>}
         <Button type="submit" variant="primary" isDisabled={complete.isPending || checkingHistory} className="guest-challenge-submit">{complete.isPending ? photoEvidence(challenge.evidenceType) ? 'Uploading photo…' : 'Completing…' : photoAttempt?.uncertain ? 'Retry same photo' : photoEvidence(challenge.evidenceType) ? 'Upload photo and complete' : 'Complete challenge'}</Button>
@@ -283,8 +276,7 @@ function GuestChallengesScreen({ challengeID }: { challengeID?: string }) {
   </GuestShell>
 
   return <GuestShell>
-    <div className="participant-kicker"><span className="eyebrow">Your cafe</span><span className={`state-badge state-badge--${context.data.session.state.toLowerCase()}`}>{context.data.session.state.toLowerCase()}</span></div>
-    <div className="guest-challenges-heading"><div><h1>Challenges</h1><p>Take part and earn points together.</p></div><Link to="/app/dashboard" className="back-link">Your balance: {context.data.balance}</Link></div>
+    <div className="guest-challenges-heading"><div><h1>Challenges</h1><p>This is all to decrease the amount of work for me.</p></div><span className="guest-challenges-balance">Your balance: {context.data.balance}</span></div>
     {!open && <p className="guest-challenge-note">This cafe is closed. You can view challenges, but can’t complete them now.</p>}
     {challenges.data.length === 0 ? <section className="participant-state"><h2>No challenges yet</h2><p>Your host hasn’t added any active challenges for this cafe.</p></section> : <div className="guest-challenge-list">{challenges.data.map((item) => <Link key={item.id} to="/app/challenges/$challengeId" params={{ challengeId: item.id }} className="guest-challenge-card">
       <span><strong>{item.title}</strong><small>{item.description || (photoEvidence(item.evidenceType) ? 'Add a photo to complete.' : item.evidenceType === 'TEXT' ? 'Share a response to complete.' : 'Ready when you are.')}</small></span>
@@ -292,10 +284,9 @@ function GuestChallengesScreen({ challengeID }: { challengeID?: string }) {
       {item.completed && <span className="guest-challenge-done">Completed{item.repeatPolicy === 'REPEATABLE' ? ' before' : ''}</span>}
       <span aria-hidden="true">→</span>
     </Link>)}</div>}
-    <section className="participant-state" aria-label="Completion history">
+    <section className="guest-completion-history" aria-label="Completion history">
       <Button variant="secondary" onPress={() => setShowHistory((shown) => !shown)}>{showHistory ? 'Hide past completions' : 'View past completions'}</Button>
       {showHistory && (history.isPending ? <p role="status">Loading past completions…</p> : history.isError ? <p role="alert">{errorMessage(history.error)} <Button variant="secondary" onPress={() => void history.refetch()}>Try again</Button></p> : history.data.length === 0 ? <p>No past completions yet.</p> : <div className="guest-challenge-list">{history.data.map((entry) => <article className="guest-challenge-card guest-history-card" key={entry.id}>
-        {entry.photoAssetID && (unavailablePreviews.includes(entry.id) ? <span className="guest-history-photo-fallback">Photo unavailable</span> : <a href={`/api/sessions/${encodeURIComponent(session.sessionID)}/assets/${encodeURIComponent(entry.photoAssetID)}/content`} className="guest-history-photo-link" aria-label={`View photo for ${entry.challengeTitle}`}><img src={`/api/sessions/${encodeURIComponent(session.sessionID)}/assets/${encodeURIComponent(entry.photoAssetID)}/preview`} alt={`Photo for ${entry.challengeTitle}`} loading="lazy" onError={() => setUnavailablePreviews((current) => [...current, entry.id])} /></a>)}
         <span><strong>{entry.challengeTitle}</strong><small>{new Date(entry.completedAt).toLocaleDateString()}</small></span><span className="guest-challenge-reward">{entry.earnedAmount} points earned</span>
       </article>)}</div>)}
     </section>

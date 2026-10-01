@@ -1,8 +1,19 @@
 .session-metrics-empty { margin: 0 0 22px; padding: 18px 22px; border-radius: 16px; background: var(--accent-soft); line-height: 1.5; }
 .session-metrics-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
-.session-metric-card { min-width: 0; min-height: 168px; padding: 24px; border: 1px solid var(--border); border-radius: 20px; background: var(--surface); box-shadow: 0 16px 44px oklch(.29 .03 48 / 5%); }
-.session-metric-card h2 { margin: 0 0 18px; color: var(--muted-foreground); font-size: .82rem; font-weight: 750; letter-spacing: .04em; text-transform: uppercase; }
-.session-metric-card strong { display: block; overflow-wrap: anywhere; font-family: var(--font-display); font-size: clamp(1.55rem, 4vw, 2.2rem); line-height: 1.15; }
-.session-metric-card p { margin: 10px 0 0; color: var(--muted-foreground); font-size: .91rem; line-height: 1.5; overflow-wrap: anywhere; }
-.session-metric-score { display: block; margin-top: 5px; font-size: .8rem; }
+.session-metric-panel { min-width: 0; }
+.session-metric-card { --metric-color: var(--accent); display: flex; flex-direction: column; gap: 16px; height: 100%; min-height: 190px; padding: 20px 22px; border: 1px solid var(--border); border-top: 3px solid var(--metric-color); border-radius: 16px; background: var(--surface); box-shadow: 0 6px 20px color-mix(in oklab, var(--foreground) 4%, transparent); }
+.session-metric-card[data-tone="success"] { --metric-color: var(--success); }
+.session-metric-card[data-tone="warning"] { --metric-color: var(--warning, var(--accent)); }
+.session-metric-card[data-tone="danger"] { --metric-color: var(--danger); }
+.session-metric-header { display: flex; flex-direction: row; align-items: start; justify-content: space-between; gap: 12px; padding: 0; }
+.session-metric-card .card__title { margin: 0; color: var(--foreground); font-family: var(--font-sans); font-size: 1rem; font-weight: 750; line-height: 1.35; letter-spacing: 0; text-transform: none; }
+.session-metric-icon { display: grid; place-items: center; flex: 0 0 30px; height: 30px; border-radius: 9px; background: color-mix(in oklab, var(--metric-color) 12%, transparent); color: var(--metric-color); }
+.session-metric-icon svg { width: 18px; height: 18px; }
+.session-metric-card .card__content { padding: 0; }
+.session-metric-value { display: flex; align-items: baseline; flex-wrap: wrap; gap: 5px 10px; }
+.session-metric-value strong { color: var(--metric-color); font-family: var(--font-sans); font-size: clamp(1.8rem, 3vw, 2.6rem); font-weight: 750; font-variant-numeric: tabular-nums; line-height: 1.15; letter-spacing: -.04em; overflow-wrap: anywhere; }
+.session-metric-value > span { color: var(--muted-foreground); font-size: .82rem; line-height: 1.4; }
+.session-metric-footer { display: flex; flex-direction: column; align-items: start; gap: 4px; margin-top: auto; padding: 0; }
+.session-metric-person { margin: 0; color: var(--foreground); font-size: .98rem; font-weight: 650; line-height: 1.35; overflow-wrap: anywhere; }
+.session-metric-card .card__description { margin: 0; color: var(--muted-foreground); font-size: .8rem; line-height: 1.45; overflow-wrap: anywhere; }
 @media (max-width: 700px) { .session-metrics-grid { grid-template-columns: 1fr; } .session-metric-card { min-height: 0; } }

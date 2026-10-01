@@ -1,14 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link, useNavigate, useParams } from '@tanstack/react-router'
-import { api, errorMessage, isUnauthorized, type SessionPhoto, type SessionState } from './api'
+import { Link, useParams } from '@tanstack/react-router'
+import { api, errorMessage, type SessionPhoto, type SessionState } from './api'
 import { AdminLayout } from './AdminPages'
-import { GuestShell } from './GuestDashboard'
-import { readGuestSession } from './guestSession'
 import './PhotoGallery.css'
 
 const pageSize = 24
-type Audience = 'admin' | 'participant'
 
 function originalDownloadURL(photo: SessionPhoto) {
   return `${photo.contentURL}${photo.contentURL.includes('?') ? '&' : '?'}download=1`
@@ -49,13 +46,12 @@ function PhotoDetail({ photo, onClose, onModerate, busy }: { photo: SessionPhoto
     <section ref={dialog} className="photo-detail" role="dialog" aria-modal="true" aria-labelledby="photo-detail-title">
       <button ref={closeButton} type="button" className="photo-detail-close" onClick={onClose} aria-label="Close photo detail">×</button>
       {previewFailed ? <div className="photo-detail-missing">Preview unavailable. <button type="button" onClick={() => setPreviewFailed(false)}>Retry preview</button></div> : <img src={photo.previewURL} alt={`${photo.challengeTitle} by ${photo.uploadedBy}`} onError={() => setPreviewFailed(true)} />}
-      <div className="photo-detail-copy"><p className="eyebrow">Challenge photo</p><h2 id="photo-detail-title">{photo.challengeTitle}</h2><p>Uploaded by {photo.uploadedBy} on <time dateTime={photo.createdAt}>{new Date(photo.createdAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}</time></p>{photo.hidden && <p className="photo-hidden-note">Hidden from guests</p>}<div className="photo-detail-actions"><a className="photo-gallery-primary" href={originalDownloadURL(photo)}>Download original</a>{onModerate && <><button type="button" className="photo-gallery-secondary" disabled={busy} onClick={() => onModerate(photo, photo.hidden ? 'restore' : 'hide')}>{photo.hidden ? 'Restore for guests' : 'Hide from guests'}</button><button type="button" className="photo-gallery-danger" disabled={busy} onClick={() => onModerate(photo, 'delete')}>Delete photo</button></>}</div></div>
+      <div className="photo-detail-copy"><p className="eyebrow">Challenge photo</p><h2 id="photo-detail-title">{photo.challengeTitle}</h2><p>Uploaded by {photo.uploadedBy} on <time dateTime={photo.createdAt}>{new Date(photo.createdAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}</time></p>{photo.hidden && <p className="photo-hidden-note">Hidden from carousel</p>}<div className="photo-detail-actions"><a className="photo-gallery-primary" href={originalDownloadURL(photo)}>Download original</a>{onModerate && <><button type="button" className="photo-gallery-secondary" disabled={busy} onClick={() => onModerate(photo, photo.hidden ? 'restore' : 'hide')}>{photo.hidden ? 'Restore to carousel' : 'Hide from carousel'}</button><button type="button" className="photo-gallery-danger" disabled={busy} onClick={() => onModerate(photo, 'delete')}>Delete photo</button></>}</div></div>
     </section>
   </div>
 }
 
-export function PhotoGallery({ audience, sessionID, sessionName, sessionState }: { audience: Audience; sessionID: string; sessionName: string; sessionState: SessionState }) {
-  const navigate = useNavigate()
+export function PhotoGallery({ sessionID, sessionName, sessionState }: { sessionID: string; sessionName: string; sessionState: SessionState }) {
   const queryClient = useQueryClient()
   const [pageIndex, setPageIndex] = useState(0)
   const [selected, setSelected] = useState<Set<string>>(() => new Set())
@@ -68,35 +64,14 @@ export function PhotoGallery({ audience, sessionID, sessionName, sessionState }:
   const [moderatingID, setModeratingID] = useState<string | null>(null)
   const [moderationNotice, setModerationNotice] = useState('')
   const [moderationError, setModerationError] = useState('')
-  const [visible, setVisible] = useState(() => document.visibilityState !== 'hidden')
   const feed = useInfiniteQuery({
-    queryKey: [audience, 'gallery', sessionID],
+    queryKey: ['admin', 'gallery', sessionID],
     initialPageParam: '' as string,
-    queryFn: ({ pageParam }) => audience === 'admin'
-      ? api.listAdminPhotos(sessionID, { limit: pageSize, cursor: pageParam || undefined })
-      : api.listParticipantPhotos(sessionID, { limit: pageSize, cursor: pageParam || undefined }),
+    queryFn: ({ pageParam }) => api.listAdminPhotos(sessionID, { limit: pageSize, cursor: pageParam || undefined }),
     getNextPageParam: (lastPage) => lastPage.nextCursor || undefined,
     retry: false,
-    refetchInterval: audience === 'participant' && visible ? 10_000 : false,
     refetchIntervalInBackground: false,
   })
-  const { refetch } = feed
-  useEffect(() => {
-    if (audience !== 'participant') return
-    const onVisibilityChange = () => {
-      const nowVisible = document.visibilityState !== 'hidden'
-      setVisible(nowVisible)
-      if (nowVisible) void refetch()
-    }
-    document.addEventListener('visibilitychange', onVisibilityChange)
-    return () => document.removeEventListener('visibilitychange', onVisibilityChange)
-  }, [audience, refetch])
-  useEffect(() => {
-    if (audience === 'participant' && isUnauthorized(feed.error)) {
-      const session = readGuestSession()
-      if (session) void navigate({ to: '/s/$publicSlug', params: { publicSlug: session.publicSlug }, replace: true })
-    }
-  }, [audience, feed.error, navigate])
   const pages = feed.data?.pages ?? []
   const currentPage = pages[pageIndex]
   const photos = currentPage?.items ?? []
@@ -108,7 +83,7 @@ export function PhotoGallery({ audience, sessionID, sessionName, sessionState }:
   }, [pageIndex, pages.length])
 
   async function moderate(photo: SessionPhoto, action: 'hide' | 'restore' | 'delete') {
-    if (audience !== 'admin' || moderatingID) return
+    if (moderatingID) return
     if (action === 'delete' && !window.confirm(`Delete ${photo.challengeTitle} by ${photo.uploadedBy}? The photo will be removed for everyone. Challenge credit and completion history stay in place.`)) return
     setModeratingID(photo.assetID)
     setModerationError('')
@@ -123,12 +98,11 @@ export function PhotoGallery({ audience, sessionID, sessionName, sessionState }:
         const hidden = action === 'hide'
         await api.setAdminPhotoHidden(sessionID, photo.assetID, hidden)
         setDetail((current) => current?.assetID === photo.assetID ? { ...current, hidden } : current)
-        setModerationNotice(hidden ? 'Photo hidden from guests and the live carousel.' : 'Photo restored for guests and the live carousel.')
+        setModerationNotice(hidden ? 'Photo hidden from the live carousel.' : 'Photo restored to the live carousel.')
       }
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['admin', 'gallery', sessionID] }),
         queryClient.invalidateQueries({ queryKey: ['admin', 'photos', sessionID] }),
-        queryClient.invalidateQueries({ queryKey: ['participant', 'gallery', sessionID] }),
       ])
     } catch (error) { setModerationError(errorMessage(error)) }
     finally { setModeratingID(null) }
@@ -164,14 +138,14 @@ export function PhotoGallery({ audience, sessionID, sessionName, sessionState }:
     setDownloadError('')
     try {
       const request = allSelected ? { all: true as const } : { assetIDs: [...selected] }
-      const blob = audience === 'admin' ? await api.downloadAdminPhotos(sessionID, request) : await api.downloadParticipantPhotos(sessionID, request)
+      const blob = await api.downloadAdminPhotos(sessionID, request)
       saveArchive(blob, `${sessionName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'session'}-photos.zip`)
     } catch (error) { setDownloadError(errorMessage(error)) }
     finally { setDownloading(false) }
   }
 
   return <div className="photo-gallery">
-    <div className="photo-gallery-heading"><div><p className="eyebrow">{sessionName}</p><h1>Challenge photos</h1><p>{audience === 'admin' ? 'See every challenge photo, including hidden photos.' : 'Explore photos shared by people in this cafe.'}</p></div><button type="button" className="photo-gallery-secondary" onClick={() => void feed.refetch()} disabled={feed.isFetching}>Refresh</button></div>
+    <div className="photo-gallery-heading"><div><p className="eyebrow">{sessionName}</p><h1>Challenge photos</h1><p>Manage challenge photos for the live metrics carousel.</p></div><button type="button" className="photo-gallery-secondary" onClick={() => void feed.refetch()} disabled={feed.isFetching}>Refresh</button></div>
     {sessionState === 'CLOSED' && <p className="photo-gallery-note">This session is closed. Its photos remain available to view and download.</p>}
     {moderationNotice && <p className="photo-gallery-note" role="status">{moderationNotice}</p>}
     {moderationError && <p className="photo-gallery-note" role="alert">Moderation failed: {moderationError}</p>}
@@ -181,24 +155,16 @@ export function PhotoGallery({ audience, sessionID, sessionName, sessionState }:
         <div className="photo-gallery-toolbar" aria-label="Photo selection"><p role="status">{selectionLabel}</p><div className="photo-gallery-actions"><button type="button" className="photo-gallery-secondary" onClick={() => { setAllSelected(false); setSelected((prior) => new Set([...prior, ...photos.map((photo) => photo.assetID)])); setLastSelectedIndex(null) }}>Select this page</button><button type="button" className="photo-gallery-secondary" onClick={() => { setAllSelected(true); setSelected(new Set()); setLastSelectedIndex(null) }}>Select all session photos</button><button type="button" className="photo-gallery-secondary" onClick={() => { setAllSelected(false); setSelected(new Set()); setLastSelectedIndex(null); setDownloadError('') }}>Clear selection</button>{!allSelected && selectedPhoto ? <a className="photo-gallery-primary" href={originalDownloadURL(selectedPhoto)}>Download original</a> : <button type="button" className="photo-gallery-primary" disabled={downloading || (!allSelected && selected.size === 0)} onClick={() => void downloadSelection()}>{downloading ? 'Preparing download…' : 'Download photos'}</button>}</div></div>
         {allSelected && <p className="photo-gallery-selection-note">The download includes every photo you can access in this session, including pages you haven’t opened. Clear selection to choose individual photos.</p>}
         {downloadError && <p className="photo-gallery-note" role="alert">Download failed: {downloadError}</p>}
-        <div className="photo-gallery-grid">{photos.map((photo, index) => <article key={photo.assetID} className="photo-gallery-card"><div className="photo-gallery-image">{failedPreviews.has(photo.assetID) ? <div className="photo-gallery-missing">Preview unavailable <button type="button" onClick={() => setFailedPreviews((prior) => { const next = new Set(prior); next.delete(photo.assetID); return next })}>Retry preview</button></div> : <img src={photo.previewURL} alt={`${photo.challengeTitle} by ${photo.uploadedBy}`} loading="lazy" onError={() => setFailedPreviews((prior) => new Set(prior).add(photo.assetID))} />}</div><div className="photo-gallery-card-body"><div><strong>{photo.challengeTitle}</strong><small>By {photo.uploadedBy} · <time dateTime={photo.createdAt}>{new Date(photo.createdAt).toLocaleDateString(undefined, { dateStyle: 'medium' })}</time></small>{photo.hidden && <span className="photo-gallery-hidden">Hidden from guests</span>}</div><div className="photo-gallery-card-actions"><label><input type="checkbox" checked={allSelected || selected.has(photo.assetID)} disabled={allSelected} onClick={(event) => togglePhoto(photo, index, event.shiftKey)} onChange={() => {}} aria-label={`Select ${photo.challengeTitle} by ${photo.uploadedBy}`} /> Select</label><button type="button" onClick={() => setDetail(photo)}>View</button></div>{audience === 'admin' && <div className="photo-gallery-moderation"><button type="button" aria-label={`${photo.hidden ? 'Restore' : 'Hide'} ${photo.challengeTitle} by ${photo.uploadedBy}`} disabled={moderatingID !== null} onClick={() => void moderate(photo, photo.hidden ? 'restore' : 'hide')}>{photo.hidden ? 'Restore' : 'Hide'}</button><button type="button" aria-label={`Delete ${photo.challengeTitle} by ${photo.uploadedBy}`} disabled={moderatingID !== null} onClick={() => void moderate(photo, 'delete')}>Delete</button></div>}</div></article>)}</div>
+        <div className="photo-gallery-grid">{photos.map((photo, index) => <article key={photo.assetID} className="photo-gallery-card"><div className="photo-gallery-image">{failedPreviews.has(photo.assetID) ? <div className="photo-gallery-missing">Preview unavailable <button type="button" onClick={() => setFailedPreviews((prior) => { const next = new Set(prior); next.delete(photo.assetID); return next })}>Retry preview</button></div> : <img src={photo.previewURL} alt={`${photo.challengeTitle} by ${photo.uploadedBy}`} loading="lazy" onError={() => setFailedPreviews((prior) => new Set(prior).add(photo.assetID))} />}</div><div className="photo-gallery-card-body"><div><strong>{photo.challengeTitle}</strong><small>By {photo.uploadedBy} · <time dateTime={photo.createdAt}>{new Date(photo.createdAt).toLocaleDateString(undefined, { dateStyle: 'medium' })}</time></small>{photo.hidden && <span className="photo-gallery-hidden">Hidden from carousel</span>}</div><div className="photo-gallery-card-actions"><label><input type="checkbox" checked={allSelected || selected.has(photo.assetID)} disabled={allSelected} onClick={(event) => togglePhoto(photo, index, event.shiftKey)} onChange={() => {}} aria-label={`Select ${photo.challengeTitle} by ${photo.uploadedBy}`} /> Select</label><button type="button" onClick={() => setDetail(photo)}>View</button></div><div className="photo-gallery-moderation"><button type="button" aria-label={`${photo.hidden ? 'Restore' : 'Hide'} ${photo.challengeTitle} by ${photo.uploadedBy}`} disabled={moderatingID !== null} onClick={() => void moderate(photo, photo.hidden ? 'restore' : 'hide')}>{photo.hidden ? 'Restore' : 'Hide'}</button><button type="button" aria-label={`Delete ${photo.challengeTitle} by ${photo.uploadedBy}`} disabled={moderatingID !== null} onClick={() => void moderate(photo, 'delete')}>Delete</button></div></div></article>)}</div>
         <div className="photo-gallery-pagination"><button type="button" className="photo-gallery-secondary" disabled={pageIndex === 0} onClick={() => { setPageIndex(pageIndex - 1); setLastSelectedIndex(null) }}>Previous page</button><span>Page {pageIndex + 1}</span><button type="button" className="photo-gallery-secondary" disabled={feed.isFetchingNextPage || (!feed.hasNextPage && pageIndex + 1 >= pages.length)} onClick={() => void nextPage()}>{feed.isFetchingNextPage ? 'Loading…' : 'Next page'}</button></div>
       </>}
     </>}
-    {detail && <PhotoDetail photo={detail} onClose={() => setDetail(null)} onModerate={audience === 'admin' ? (photo, action) => { void moderate(photo, action) } : undefined} busy={moderatingID !== null} />}
+    {detail && <PhotoDetail photo={detail} onClose={() => setDetail(null)} onModerate={(photo, action) => { void moderate(photo, action) }} busy={moderatingID !== null} />}
   </div>
 }
 
 export function AdminPhotoGalleryPage() {
   const { sessionId } = useParams({ from: '/admin/sessions/$sessionId/photos' })
   const session = useQuery({ queryKey: ['admin', 'session', sessionId], queryFn: () => api.getSession(sessionId), retry: false })
-  return <AdminLayout><Link to="/admin/sessions/$sessionId" params={{ sessionId }} className="back-link">← Session details</Link>{session.isPending ? <div role="status">Loading session…</div> : session.isError ? <div role="alert">Couldn’t load session: {errorMessage(session.error)} <button type="button" onClick={() => void session.refetch()}>Try again</button></div> : <PhotoGallery key={sessionId} audience="admin" sessionID={sessionId} sessionName={session.data.name} sessionState={session.data.state} />}</AdminLayout>
-}
-
-export function GuestPhotoGalleryPage() {
-  const [session] = useState(readGuestSession)
-  const navigate = useNavigate()
-  const context = useQuery({ queryKey: ['participant', 'context', session?.sessionID], queryFn: () => api.getParticipantContext(session!.sessionID), enabled: Boolean(session), retry: false })
-  useEffect(() => { if (session && isUnauthorized(context.error)) void navigate({ to: '/s/$publicSlug', params: { publicSlug: session.publicSlug }, replace: true }) }, [context.error, navigate, session])
-  return <GuestShell><Link to="/app/dashboard" className="back-link">← Your cafe</Link>{!session ? <div className="photo-gallery-state"><h1>Open your invitation link</h1><p>Join a cafe to see its photos.</p></div> : context.isPending ? <div role="status">Loading your cafe…</div> : context.isError ? <div role="alert">Couldn’t load your cafe: {errorMessage(context.error)} <button type="button" onClick={() => void context.refetch()}>Try again</button></div> : <PhotoGallery key={session.sessionID} audience="participant" sessionID={session.sessionID} sessionName={context.data.session.name} sessionState={context.data.session.state} />}</GuestShell>
+  return <AdminLayout><Link to="/admin/sessions/$sessionId" params={{ sessionId }} className="back-link">← Session details</Link>{session.isPending ? <div role="status">Loading session…</div> : session.isError ? <div role="alert">Couldn’t load session: {errorMessage(session.error)} <button type="button" onClick={() => void session.refetch()}>Try again</button></div> : <PhotoGallery key={sessionId} sessionID={sessionId} sessionName={session.data.name} sessionState={session.data.state} />}</AdminLayout>
 }

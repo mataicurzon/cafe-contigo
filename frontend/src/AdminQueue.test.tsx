@@ -169,3 +169,40 @@ it('shows loading and list errors, retries, and redirects when admin access expi
   await user.click(screen.getByRole('button', { name: 'Refresh now' }))
   await waitFor(() => expect(screen.getByRole('heading', { name: 'Host sign in' })).toBeInTheDocument())
 })
+
+it('updates wait time through the four- and eight-minute thresholds even when refresh fails', async () => {
+  let now = Date.parse(placed.placedAt) + 239_000
+  vi.spyOn(Date, 'now').mockImplementation(() => now)
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+  let failed = false
+  reply = (path) => path === listPath ? failed
+    ? { status: 503, body: { error: { message: 'Offline' } } }
+    : { body: [placed] } : { status: 404 }
+  page()
+  const card = await screen.findByRole('article', { name: 'Order #3 for Alex' })
+  expect(card).toHaveAttribute('data-urgency', 'fresh')
+  expect(within(card).getByLabelText('Wait time 3:59')).toBeInTheDocument()
+  now += 1000
+  await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
+  expect(card).toHaveAttribute('data-urgency', 'watch')
+  expect(within(card).getByLabelText('Wait time 4:00')).toBeInTheDocument()
+  failed = true
+  now = Date.parse(placed.placedAt) + 480_000
+  await act(async () => { await vi.advanceTimersByTimeAsync(2000) })
+  expect(card).toHaveAttribute('data-urgency', 'late')
+  expect(within(card).getByLabelText('Wait time 8:00')).toBeInTheDocument()
+  expect(within(card).getByText('Prioritize')).toBeInTheDocument()
+  expect(await screen.findByRole('alert')).toHaveTextContent('Offline')
+})
+
+it('orders tickets oldest first and keeps all session tools accessible on the queue page', async () => {
+  const newer = { ...inProgress, placedAt: '2026-09-25T12:05:00Z' }
+  reply = (path) => path === listPath ? { body: [newer, placed] } : { status: 404 }
+  page()
+  const queue = await screen.findByRole('region', { name: 'Active order queue' })
+  expect(within(queue).getAllByRole('article').map((card) => card.getAttribute('aria-label'))).toEqual(['Order #3 for Alex', 'Order #4 for Sam'])
+  const navigation = screen.getByRole('navigation', { name: 'Session management' })
+  expect(within(navigation).getAllByRole('link')).toHaveLength(7)
+  expect(within(navigation).getByRole('link', { name: 'Order queue →' })).toHaveAttribute('aria-current', 'page')
+  expect(within(navigation).getByRole('link', { name: 'Manage menu →' })).toHaveAttribute('href', `/admin/sessions/${sessionID}/menu`)
+})

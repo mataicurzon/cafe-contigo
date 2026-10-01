@@ -38,7 +38,7 @@ function page(path = '/app/metrics') {
 beforeEach(() => {
   window.localStorage.clear()
   paths = []
-  reply = () => ({ body: populated })
+  reply = (path) => ({ body: path.endsWith('/me') ? { session: { id: firstID, name: 'First Cafe', state: 'OPEN' } } : populated })
   vi.stubGlobal('fetch', vi.fn(async (path: string, init?: RequestInit) => {
     paths.push(path)
     expect(init?.credentials).toBe('include')
@@ -56,21 +56,21 @@ it('shows all eight participant metrics through the dashboard navigation', async
     : path.endsWith('/orders/mine?active=true') ? { body: [] }
       : { body: { session: { id: firstID, name: 'First Cafe', state: 'OPEN' }, participant: { id: 'p1', displayName: 'Alex' }, balance: 10, activeOrderCount: 0 } }
   page('/app/dashboard')
-  await user.click((await screen.findByText('Explore the gathering')).closest('a')!)
+  await user.click(within(await screen.findByRole('navigation', { name: 'Guest navigation' })).getByRole('link', { name: 'Metrics' }))
   expect(await screen.findByRole('heading', { name: 'Live metrics' })).toBeInTheDocument()
   expect(paths).toContain(metricPath(firstID))
   expect(screen.getByRole('navigation', { name: 'Guest navigation' })).toBeInTheDocument()
   const card = (title: string) => screen.getByRole('heading', { name: title }).closest('article')!
   expect(within(card('Richest participant')).getByText('Alex')).toBeInTheDocument()
-  expect(within(card('Richest participant')).getByText('1,250 credits')).toBeInTheDocument()
+  expect(within(card('Richest participant')).getByRole('group', { name: '1,250 credits' })).toBeInTheDocument()
   expect(within(card('Poorest participant')).getByText('Blair')).toBeInTheDocument()
-  expect(within(card('Top challenge completer')).getByText('3 challenges completed')).toBeInTheDocument()
+  expect(within(card('Top challenge completer')).getByRole('group', { name: '3 challenges completed' })).toBeInTheDocument()
   expect(within(card('Drinks made')).getByText('8')).toBeInTheDocument()
   expect(within(card('Earliest participant')).getByText(/Joined .*2026/)).toBeInTheDocument()
   expect(within(card('Latest participant')).getByText(/Joined .*2026/)).toBeInTheDocument()
-  expect(within(card('Biggest drinker')).getByText('4 drinks')).toBeInTheDocument()
+  expect(within(card('Biggest drinker')).getByRole('group', { name: '4 drinks' })).toBeInTheDocument()
   expect(within(card('Most complicated order')).getByText('2 × Latte with oat milk')).toBeInTheDocument()
-  expect(within(card('Most complicated order')).getByText('Complexity score 7')).toBeInTheDocument()
+  expect(within(card('Most complicated order')).getByRole('group', { name: '7 complexity score' })).toBeInTheDocument()
 })
 
 it('shows useful copy for a new session and asks for an invitation if no session is saved', async () => {
@@ -119,11 +119,11 @@ it('keeps the last values after refresh failure and recovers on retry', async ()
   let fail = false
   reply = () => fail ? { status: 503, body: { error: { message: 'Metrics unavailable' } } } : { body: populated }
   page()
-  expect(await screen.findByText('1,250 credits')).toBeInTheDocument()
+  expect(await screen.findByRole('group', { name: '1,250 credits' })).toBeInTheDocument()
   fail = true
   fireEvent(document, new Event('visibilitychange'))
   expect(await screen.findByRole('alert')).toHaveTextContent('Metrics unavailable')
-  expect(screen.getByText('1,250 credits')).toBeInTheDocument()
+  expect(screen.getByRole('group', { name: '1,250 credits' })).toBeInTheDocument()
   fail = false
   await user.click(screen.getByRole('button', { name: 'Try again' }))
   await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
@@ -154,11 +154,11 @@ it('replaces old session metrics as soon as a different cafe is saved', async ()
   reply = (path) => path === metricPath(firstID) ? { body: populated }
     : new Promise<Reply>((resolve) => { release = resolve })
   page()
-  expect(await screen.findByText('1,250 credits')).toBeInTheDocument()
+  expect(await screen.findByRole('group', { name: '1,250 credits' })).toBeInTheDocument()
   act(() => rememberGuestSession({ sessionID: secondID, publicSlug: 'second-cafe' }))
   await waitFor(() => expect(paths).toContain(metricPath(secondID)))
   expect(screen.queryByText('Alex')).not.toBeInTheDocument()
-  expect(screen.queryByText('1,250 credits')).not.toBeInTheDocument()
+  expect(screen.queryByRole('group', { name: '1,250 credits' })).not.toBeInTheDocument()
   await act(async () => { release({ body: { ...empty, richestParticipant: { displayName: 'Morgan', balance: 10 } } }) })
   expect(await screen.findByText('Morgan')).toBeInTheDocument()
 })

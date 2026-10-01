@@ -54,7 +54,7 @@ export function GuestMetricsPage() {
   if (metrics.isError && !metrics.data) return <GuestShell><section className="participant-state"><p className="eyebrow">Cafe metrics</p><h1>We couldn’t load the metrics</h1><p>{errorMessage(metrics.error)}</p><Button onPress={() => void refetch()}>Try again</Button></section></GuestShell>
 
   return <GuestShell>
-    <div className="guest-metrics-heading"><p className="eyebrow">Your cafe</p><h1>Live metrics</h1><p>A look at the people, challenges, and drinks bringing this cafe together.</p></div>
+    <div className="guest-metrics-heading"><h1>Live metrics</h1><p>Its not a competition... right?</p></div>
     {metrics.isError && <p className="guest-metrics-refresh-error" role="alert">Couldn’t refresh the metrics: {errorMessage(metrics.error)} <Button variant="secondary" onPress={() => void refetch()}>Try again</Button></p>}
     <SessionMetricsGrid metrics={metrics.data!} />
   </GuestShell>

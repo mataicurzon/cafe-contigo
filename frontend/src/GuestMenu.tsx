@@ -1,16 +1,49 @@
 import { useEffect, useState } from 'react'
-import { Button } from '@heroui/react'
+import { Button, Modal } from '@heroui/react'
 import { useQuery } from '@tanstack/react-query'
-import { Link, useNavigate, useParams } from '@tanstack/react-router'
-import { api, errorMessage, isUnauthorized, type MenuItem } from './api'
+import { Link, useLocation, useNavigate, useParams } from '@tanstack/react-router'
+import { api, errorMessage, isUnauthorized, type MenuItem, type PlaceOrderResult } from './api'
 import { GuestShell } from './GuestDashboard'
 import { addCartLine, readCart } from './guestCart'
 import { readGuestSession } from './guestSession'
+import { CelebrationArt } from './CelebrationArt'
 import { MenuPhoto } from './MenuPhoto'
 import './GuestMenu.css'
 
+declare module '@tanstack/react-router' {
+  interface HistoryState {
+    orderPlacement?: { sessionID: string; result: PlaceOrderResult }
+  }
+}
+
 export function GuestMenuPage() {
-  return <GuestMenuScreen />
+  const receipt = useLocation({ select: (location) => location.state.orderPlacement })
+  const [confirmation, setConfirmation] = useState(() => receipt?.sessionID === readGuestSession()?.sessionID ? receipt?.result : undefined)
+  const navigate = useNavigate()
+
+  // Keep the receipt in the modal, then consume it so refresh and back do not replay it.
+  useEffect(() => {
+    if (receipt) void navigate({ to: '/app/menu', replace: true, state: (state) => ({ ...state, orderPlacement: undefined }) })
+  }, [navigate, receipt])
+
+  return <>
+    <GuestMenuScreen />
+    <Modal.Backdrop isOpen={Boolean(confirmation)} onOpenChange={(open) => { if (!open) setConfirmation(undefined) }} className="challenge-success-backdrop">
+      <Modal.Container placement="center" size="sm">
+        <Modal.Dialog className="challenge-success-dialog order-success-dialog" aria-describedby="order-success-description">
+          <Modal.CloseTrigger aria-label="Close order confirmation" />
+          <CelebrationArt />
+          <Modal.Header><Modal.Heading>Order placed!</Modal.Heading></Modal.Header>
+          <Modal.Body>
+            <p className="order-success-number">Order #{confirmation?.order.queuePosition}</p>
+            <p id="order-success-description">Your order is in the barista queue.</p>
+            <dl className="order-success-summary"><div><dt>Charged total</dt><dd>{credits(confirmation?.order.totalAmount ?? 0)}</dd></div><div><dt>Your balance</dt><dd>{credits(confirmation?.balance ?? 0)}</dd></div></dl>
+          </Modal.Body>
+          <Modal.Footer><Button autoFocus variant="primary" onPress={() => setConfirmation(undefined)}>Keep browsing</Button><Button variant="secondary" onPress={() => { setConfirmation(undefined); void navigate({ to: '/app/orders' }) }}>View orders</Button></Modal.Footer>
+        </Modal.Dialog>
+      </Modal.Container>
+    </Modal.Backdrop>
+  </>
 }
 
 export function GuestMenuDetailPage() {
@@ -49,6 +82,7 @@ function GuestMenuScreen({ menuItemID }: { menuItemID?: string }) {
   if (menu.isError) return <GuestShell><section className="participant-state"><h1>We couldn’t load the menu</h1><p>{isUnauthorized(menu.error) ? 'Returning to your cafe link…' : errorMessage(menu.error)}</p>{!isUnauthorized(menu.error) && <Button variant="secondary" onPress={() => void menu.refetch()}>Try again</Button>}</section></GuestShell>
 
   const available = menu.data.filter((item) => item.isAvailable)
+  const cartCount = readCart(session.sessionID).lines.reduce((total, line) => total + line.quantity, 0)
   const open = context.data.session.state === 'OPEN'
 
   if (menuItemID) {
@@ -67,8 +101,7 @@ function GuestMenuScreen({ menuItemID }: { menuItemID?: string }) {
   }
 
   return <GuestShell>
-    <div className="participant-kicker"><span className="eyebrow">Your cafe</span><span className={`state-badge state-badge--${context.data.session.state.toLowerCase()}`}>{context.data.session.state.toLowerCase()}</span></div>
-    <div className="guest-menu-heading"><h1>Menu</h1><p>Find something good to enjoy.</p><Link to="/app/checkout" className="back-link">Checkout ({readCart(session.sessionID).lines.length}) →</Link></div>
+    <div className="guest-menu-heading"><div><h1>Menu</h1><p>Go make money to order this.</p></div><Button variant="primary" className="guest-cart-button" aria-label={`View cart, ${cartCount} ${cartCount === 1 ? 'item' : 'items'}`} onPress={() => void navigate({ to: '/app/checkout' })}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 3h2l3 12h11l2-9H6" /><circle cx="9" cy="20" r="1" /><circle cx="18" cy="20" r="1" /></svg><span>View cart</span><span className="guest-cart-count" aria-hidden="true">{cartCount}</span></Button></div>
     {!open && <p className="guest-menu-note">This cafe is closed. You can view the menu, but can’t order now.</p>}
     {available.length === 0 ? <section className="participant-state"><h2>No items available</h2><p>Your host hasn’t added any available menu items yet.</p></section> : <div className="guest-menu-groups">{Array.from(categories, ([category, items]) => <section key={category} aria-label={category} className="guest-menu-group">
       <h2>{category}</h2>
@@ -82,6 +115,7 @@ function GuestMenuScreen({ menuItemID }: { menuItemID?: string }) {
 }
 
 function MenuItemDetail({ item, open, sessionID }: { item: MenuItem; open: boolean; sessionID: string }) {
+  const navigate = useNavigate()
   const options = Object.entries(item.optionSchema)
   const [choices, setChoices] = useState<Record<string, string>>(() => Object.fromEntries(options.filter(([, values]) => values.length > 0).map(([name, values]) => [name, values[0]])))
   const [quantity, setQuantity] = useState('1')
@@ -101,7 +135,17 @@ function MenuItemDetail({ item, open, sessionID }: { item: MenuItem; open: boole
     {open && <div className="guest-menu-quantity"><label className="field"><span>Quantity</span><input type="number" min="1" step="1" inputMode="numeric" value={quantity} onChange={(event) => setQuantity(event.target.value)} aria-invalid={!validQuantity} /></label>
       {!validQuantity && <p role="alert">Enter a whole number greater than zero.</p>}
       <div className="guest-menu-total"><span>Estimated selection total</span><strong>{validQuantity ? credits(item.priceAmount * count) : '—'}</strong></div>
-      <div className="guest-menu-actions"><Button isDisabled={!validQuantity} onPress={() => { addCartLine(sessionID, { menuItemID: item.id, name: item.name, quantity: count, customizations: choices }); setAdded(true) }}>Add to cart</Button>{added && <Link to="/app/checkout" className="participant-action">Checkout →</Link>}</div>
+      <div className="guest-menu-actions"><Button isDisabled={!validQuantity} onPress={() => { addCartLine(sessionID, { menuItemID: item.id, name: item.name, quantity: count, customizations: choices }); setAdded(true) }}>Add to cart</Button></div>
     </div>}
+    <Modal.Backdrop isOpen={added} onOpenChange={setAdded} variant="blur">
+      <Modal.Container placement="center" size="sm">
+        <Modal.Dialog className="cart-confirmation-dialog" aria-describedby="cart-confirmation-description">
+          <Modal.CloseTrigger aria-label="Close cart confirmation" />
+          <Modal.Header><span className="cart-confirmation-check" aria-hidden="true">✓</span><Modal.Heading>Added to your cart</Modal.Heading></Modal.Header>
+          <Modal.Body><p id="cart-confirmation-description">{count} × {item.name} is in your cart.</p>{Object.keys(choices).length > 0 && <p className="cart-confirmation-choices">{Object.entries(choices).map(([name, value]) => `${name}: ${value}`).join(' · ')}</p>}<p className="cart-confirmation-help">Ready to order, or would you like something else?</p></Modal.Body>
+          <Modal.Footer><Button variant="primary" onPress={() => { setAdded(false); void navigate({ to: '/app/checkout' }) }}>Checkout</Button><Button variant="secondary" onPress={() => { setAdded(false); void navigate({ to: '/app/menu' }) }}>Continue adding to your order</Button></Modal.Footer>
+        </Modal.Dialog>
+      </Modal.Container>
+    </Modal.Backdrop>
   </section>
 }

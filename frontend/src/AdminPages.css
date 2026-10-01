@@ -64,8 +64,6 @@
 .state-badge--closed { background: oklch(.92 .012 280); color: oklch(.43 .025 280); }
 .state-badge--archived { background: var(--surface-secondary); color: var(--muted-foreground); }
 .back-link { display: inline-flex; margin-bottom: 20px; color: var(--accent); font-size: .86rem; font-weight: 750; text-decoration: none; }
-.session-tools { display: flex; flex-wrap: wrap; gap: 14px; margin: -12px 0 28px; }
-.session-tools a { color: var(--accent); font-size: .9rem; font-weight: 750; text-decoration: none; }
 .participant-session-state { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: -13px 0 28px; color: var(--muted-foreground); font-size: .87rem; line-height: 1.5; }
 .participants-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(270px, .52fr); gap: 28px; align-items: start; }
 .participants-layout:has(> section:only-child) { grid-template-columns: minmax(0, 1fr); }
@@ -185,3 +183,11 @@
 .menu-customization > legend { padding: 0 6px; font-size: .85rem; font-weight: 700; }
 .menu-customization-option { display: flex; align-items: end; gap: 8px; }
 .menu-customization-option .field { flex: 1; }
+.admin-navigation { flex: none; position: sticky; top: 0; z-index: 25; display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px max(24px, calc((100% - 1180px) / 2)); border-bottom: 1px solid var(--border); background: color-mix(in oklab, var(--surface) 95%, transparent); backdrop-filter: blur(20px); }
+.admin-workspace-nav { flex: none; padding-right: 12px; border-right: 1px solid var(--border); }
+.admin-management-nav { display: flex; gap: 4px; min-width: 0; overflow-x: auto; }
+.admin-navigation a { display: inline-flex; align-items: center; min-height: 42px; padding: 8px 12px; border-radius: 11px; color: var(--muted-foreground); font-size: .8rem; font-weight: 750; white-space: nowrap; text-decoration: none; }
+.admin-navigation a[aria-current="page"] { color: var(--accent); background: var(--accent-soft); }
+.admin-navigation a:hover { color: var(--foreground); background: var(--surface-secondary); }
+.admin-navigation a:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+@media (max-width: 820px) { .admin-navigation { flex-direction: column; align-items: stretch; gap: 4px; padding: 8px 16px; } .admin-workspace-nav { border: 0; padding: 0; } .admin-workspace-nav a { min-height: 32px; padding-block: 4px; } }

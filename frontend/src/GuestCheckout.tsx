@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Button } from '@heroui/react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
-import { api, ApiError, errorMessage, isUnauthorized, type MenuItem, type ParticipantContext, type PlaceOrderResult } from './api'
+import { api, ApiError, errorMessage, isUnauthorized, type MenuItem, type ParticipantContext } from './api'
 import { GuestShell } from './GuestDashboard'
 import { readCart, writeCart, type Cart } from './guestCart'
 import { readGuestSession } from './guestSession'
@@ -33,7 +33,6 @@ function lineProblem(line: Cart['lines'][number], item: MenuItem | undefined) {
 export function GuestCheckoutPage() {
   const [session] = useState(readGuestSession)
   const [cart, setCart] = useState<Cart>(() => session ? readCart(session.sessionID) : { lines: [], note: '' })
-  const [confirmation, setConfirmation] = useState<PlaceOrderResult | null>(null)
   const submitting = useRef(false)
   const queryClient = useQueryClient()
   const navigate = useNavigate()
@@ -47,11 +46,11 @@ export function GuestCheckoutPage() {
     onSuccess: (result) => {
       writeCart(session!.sessionID, { lines: [], note: '' })
       setCart({ lines: [], note: '' })
-      setConfirmation(result)
       queryClient.setQueryData<ParticipantContext>(contextKey, (previous) => previous && { ...previous, balance: result.balance, activeOrderCount: previous.activeOrderCount + 1 })
       void queryClient.invalidateQueries({ queryKey: contextKey })
       void queryClient.invalidateQueries({ queryKey: menuKey })
       void queryClient.invalidateQueries({ queryKey: ordersKey })
+      void navigate({ to: '/app/menu', replace: true, state: { orderPlacement: { sessionID: session!.sessionID, result } } })
     },
     onError: () => {
       void queryClient.invalidateQueries({ queryKey: contextKey })
@@ -75,7 +74,7 @@ export function GuestCheckoutPage() {
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (submitting.current || place.isPending || confirmation || !session || !context.data || !menu.data || context.data.session.state !== 'OPEN' || cart.lines.length === 0) return
+    if (submitting.current || place.isPending || !session || !context.data || !menu.data || context.data.session.state !== 'OPEN' || cart.lines.length === 0) return
     const items = new Map(menu.data.map((item) => [item.id, item]))
     if (cart.lines.some((line) => lineProblem(line, items.get(line.menuItemID)))) return
     const estimate = cart.lines.reduce((total, line) => total + items.get(line.menuItemID)!.priceAmount * line.quantity, 0)
@@ -85,7 +84,6 @@ export function GuestCheckoutPage() {
   }
 
   if (!session) return <GuestShell><section className="participant-state"><h1>Open your invitation link</h1><p>We couldn’t find a saved cafe on this browser. Open the link from your host to join.</p><Link to="/" className="participant-action">Go to Cafe Contigo</Link></section></GuestShell>
-  if (confirmation) return <GuestShell><section className="participant-state guest-order-confirmation" role="status"><p className="eyebrow">Order placed</p><h1>Your order is PLACED</h1><p>Queue position {confirmation.order.queuePosition}</p><p>Charged total: <strong>{credits(confirmation.order.totalAmount)}</strong></p><p>Updated balance: <strong>{credits(confirmation.balance)}</strong></p><Link to="/app/orders" className="participant-action">See your orders</Link><Link to="/app/menu" className="back-link">Order another item</Link></section></GuestShell>
   if (context.isPending) return <GuestShell><section className="participant-state" role="status"><h1>Loading checkout…</h1></section></GuestShell>
   if (context.isError) return <GuestShell><section className="participant-state"><h1>We couldn’t load checkout</h1><p>{errorMessage(context.error)}</p><Button onPress={() => void context.refetch()}>Try again</Button></section></GuestShell>
   if (menu.isPending) return <GuestShell><section className="participant-state" role="status"><h1>Loading checkout…</h1></section></GuestShell>
@@ -99,7 +97,7 @@ export function GuestCheckoutPage() {
 
   return <GuestShell>
     <Link to="/app/menu" className="back-link">← Keep browsing</Link>
-    <div className="guest-orders-heading"><p className="eyebrow">Your cafe</p><h1>Checkout</h1><p>Review your choices before placing your order.</p></div>
+    <div className="guest-orders-heading"><h1>Checkout</h1><p>Review your choices before placing your order.</p></div>
     {cart.lines.length === 0 ? <section className="participant-state"><h2>Your cart is empty</h2><p>Choose something from the menu to get started.</p><Link to="/app/menu" className="participant-action">Browse menu</Link></section> : <form className="guest-checkout" onSubmit={submit}>
       <div className="guest-order-list">{cart.lines.map((line, index) => {
         const item = items.get(line.menuItemID)
