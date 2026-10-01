@@ -35,6 +35,7 @@ type RouterDeps struct {
 	Challenges         challenges.ChallengeService
 	Menu               menu.MenuService
 	Orders             orders.OrderService
+	Metrics            metrics.MetricService
 	Assets             assets.AssetService
 	Photos             photos.PhotoFeedService
 	PhotoDownloads     photos.PhotoArchiveService
@@ -63,10 +64,10 @@ func NewRouter(deps RouterDeps) http.Handler {
 			challenges.NewHandler(deps.Challenges, deps.Logger, deps.MaxUploadBytes).RegisterParticipantRoutes(r)
 			menu.NewHandler(deps.Menu, deps.Logger).RegisterParticipantRoutes(r)
 			orders.NewHandler(deps.Orders, deps.Logger).RegisterParticipantRoutes(r)
+			metrics.NewHandler(deps.Metrics, deps.Logger).RegisterParticipantRoutes(r)
 			assets.NewHandler(deps.Assets, deps.Logger).RegisterParticipantRoutes(r)
 			photos.NewHandler(deps.Photos, deps.Logger, deps.PhotoDownloads).RegisterParticipantRoutes(r)
 		})
-		metrics.NewHandler().RegisterParticipantRoutes(r)
 	})
 
 	r.Route("/api/admin", func(r chi.Router) {
@@ -80,7 +81,7 @@ func NewRouter(deps RouterDeps) http.Handler {
 			menu.NewHandler(deps.Menu, deps.Logger, deps.MaxUploadBytes).RegisterAdminRoutes(r)
 			orders.NewHandler(deps.Orders, deps.Logger).RegisterAdminRoutes(r)
 			participants.NewHandler(deps.AdminParticipants, deps.Logger).RegisterAdminRoutes(r)
-			metrics.NewHandler().RegisterAdminRoutes(r)
+			metrics.NewHandler(deps.Metrics, deps.Logger).RegisterAdminRoutes(r)
 			assets.NewHandler(deps.Assets, deps.Logger).RegisterAdminRoutes(r)
 			photos.NewHandler(deps.Photos, deps.Logger, deps.PhotoDownloads).WithModeration(deps.PhotoModeration).RegisterAdminRoutes(r)
 		})

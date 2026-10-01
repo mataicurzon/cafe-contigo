@@ -260,11 +260,14 @@ Hosted cloud photo storage is a separate follow-up (#111).
 
 Implement SQL-backed metrics API and UI.
 
+The participant and admin endpoints return the same session-scoped payload defined in `DESIGN.md`. Balances include all signed ledger entries; the challenge leader counts accepted completions. Drinks made and biggest drinker count item quantities only after an order reaches `READY`. All ready menu items count as drinks for this MVP because category is editable and absent from order snapshots. The most complicated ready order scores saved item lines and customization choices, plus a nonblank-note bonus; quantity does not raise that score. Historical activity from inactive participants remains in the metrics.
+
 Acceptance:
 
 - Metrics show richest/poorest, top challenge completer, drinks made, earliest/latest, biggest drinker, and most complicated order.
-- Values update after challenge completion/order readiness within polling interval.
-- Empty/new session metrics do not error.
+- Values update after challenge completion, ledger adjustment, or order readiness within the visible-page polling interval. Revoked completions and cancelled orders follow the documented rules.
+- Empty/new sessions return zero drinks and null winners without errors; ties resolve deterministically.
+- Authorized metrics reads continue after session close, with the same payload for participants and admins.
 
 ### Milestone 9: Event-day hardening
 

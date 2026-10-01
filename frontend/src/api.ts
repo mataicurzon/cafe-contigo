@@ -24,6 +24,17 @@ export type ParticipantContext = {
   maxUploadBytes: number
 }
 
+export type SessionMetrics = {
+  richestParticipant: { displayName: string; balance: number } | null
+  poorestParticipant: { displayName: string; balance: number } | null
+  topChallengeCompleter: { displayName: string; count: number } | null
+  drinksMade: number
+  earliestParticipant: { displayName: string; joinedAt: string } | null
+  latestParticipant: { displayName: string; joinedAt: string } | null
+  biggestDrinker: { displayName: string; drinkCount: number } | null
+  mostComplicatedOrder: { participantDisplayName: string; score: number; summary: string } | null
+}
+
 export type JoinParticipantResult = {
   session: ParticipantContext['session']
   participant: ParticipantContext['participant'] & { joinedAt: string }
@@ -198,6 +209,9 @@ export const api = {
     '/api/admin/sessions', { method: 'POST', body: JSON.stringify(fields) },
   ),
   getSession: (id: string) => request<Session>(`/api/admin/sessions/${encodeURIComponent(id)}`),
+  getAdminMetrics: (sessionID: string) => request<SessionMetrics>(
+    `/api/admin/sessions/${encodeURIComponent(sessionID)}/metrics`,
+  ),
   updateSession: (id: string, fields: SessionFields) => request<Session>(
     `/api/admin/sessions/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(fields) },
   ),
@@ -282,6 +296,9 @@ export const api = {
   ),
   getParticipantContext: (sessionID: string) => request<ParticipantContext>(
     `/api/sessions/${encodeURIComponent(sessionID)}/me`,
+  ),
+  getParticipantMetrics: (sessionID: string) => request<SessionMetrics>(
+    `/api/sessions/${encodeURIComponent(sessionID)}/metrics`,
   ),
   listParticipantChallenges: (sessionID: string) => request<ParticipantChallenge[]>(
     `/api/sessions/${encodeURIComponent(sessionID)}/challenges`,

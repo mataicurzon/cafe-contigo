@@ -33,6 +33,7 @@ type App struct {
 	Challenges      *service.ChallengeService
 	Menu            *service.MenuService
 	Orders          *service.OrderService
+	Metrics         *service.MetricService
 	Assets          *service.AssetService
 	Photos          *service.PhotoFeedService
 	PhotoDownloads  *service.PhotoDownloadService
@@ -94,6 +95,7 @@ func (a *App) open(ctx context.Context, opener poolOpener) error {
 	a.Sessions = service.NewSessionService(a.Store)
 	a.Participants = service.NewParticipantService(a.Store)
 	a.Orders = service.NewOrderService(a.Store)
+	a.Metrics = service.NewMetricService(a.Store)
 	a.AssetStorage = storage
 	a.Assets = service.NewAssetService(a.Store, storage, a.Config.MaxUploadBytes)
 	a.Photos = service.NewPhotoFeedService(a.Store)

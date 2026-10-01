@@ -42,6 +42,7 @@ func main() {
 		Challenges:         application.Challenges,
 		Menu:               application.Menu,
 		Orders:             application.Orders,
+		Metrics:            application.Metrics,
 		Assets:             application.Assets,
 		Photos:             application.Photos,
 		PhotoDownloads:     application.PhotoDownloads,
