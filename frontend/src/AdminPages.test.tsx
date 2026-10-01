@@ -213,7 +213,7 @@ describe('admin challenges', () => {
       repeatPolicy: 'ONCE_PER_PARTICIPANT', sortOrder: 0, isActive: true,
     })
     await user.click(screen.getByRole('button', { name: 'Deactivate' }))
-    expect(await screen.findByText('Inactive')).toBeInTheDocument()
+    expect(await within(screen.getByRole('article')).findByText('Inactive')).toBeInTheDocument()
     expect(requests.filter((request) => request.method === 'DELETE')).toHaveLength(0)
     expect(requests.filter((request) => request.method === 'PATCH').at(-1)?.body).toEqual({ isActive: false })
   })
