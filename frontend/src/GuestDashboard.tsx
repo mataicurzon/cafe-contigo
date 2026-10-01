@@ -83,10 +83,6 @@ export function GuestDashboardPage() {
       {activeOrders.isPending && <p role="status">Loading your orders…</p>}
       {activeList && <div className="participant-active-list">{activeList.map((order) => <Link key={order.id} to="/app/orders" className="participant-active-card"><strong>Order #{order.queuePosition}</strong><span>{order.items.map((item) => `${item.quantity} × ${item.menuItemName}`).join(', ')}</span><small>{order.status.toLowerCase().replace('_', ' ')} · {order.totalAmount} credits</small></Link>)}</div>}
     </section>}
-    <section className="participant-explore"><div><p className="eyebrow">Explore together</p><h2>Explore your cafe</h2></div><div className="participant-destinations">{destinations.map((destination) => <Link key={destination.path} to={destination.path} className="participant-destination"><span className="participant-destination-icon" aria-hidden="true">{destination.icon}</span><span><strong>{destination.name}</strong><small>{destination.detail}{destination.name === 'Metrics' ? ' · Coming soon' : ''}</small></span><span aria-hidden="true">→</span></Link>)}</div></section>
+    <section className="participant-explore"><div><p className="eyebrow">Explore together</p><h2>Explore your cafe</h2></div><div className="participant-destinations">{destinations.map((destination) => <Link key={destination.path} to={destination.path} className="participant-destination"><span className="participant-destination-icon" aria-hidden="true">{destination.icon}</span><span><strong>{destination.name}</strong><small>{destination.detail}</small></span><span aria-hidden="true">→</span></Link>)}</div></section>
   </GuestShell>
-}
-
-export function GuestFeaturePage({ feature }: { feature: string }) {
-  return <GuestShell><section className="participant-state"><p className="eyebrow">Cafe Contigo</p><h1>{feature} are coming soon</h1><p>This part of your cafe is still being prepared.</p><Link to="/app/dashboard" className="participant-action">Back to dashboard</Link></section></GuestShell>
 }

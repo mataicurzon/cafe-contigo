@@ -29,7 +29,7 @@ Upon logging in, the user will be prompted with their dashboard which will show 
 The footer bar will also have a section for challenges, a button for a menu and a section for metrics of that session.
 User will be able to complete challenges to earn currency, then spend that currency on items in the menu.
 The menu will be a full service food/beverage ordering POS.
-The metrics will be for fun and will show leaderboard for top earners, biggest drinkers, most complicated drink order, most on time, least on time and potentially other metrics.
+The metrics will be for fun and will show session balances, challenge completions, arrival times, drinks made, biggest drinker, and most complicated ready order. The exact MVP rules are in GetSessionMetrics below.
 The vibe of the metrics is goofy funny.
 This client will be browser based, not app based.
 
@@ -94,19 +94,7 @@ You can change the state of a menu item at any time (Available/Unavailable)
 
 #### Session Metrics
 
-Metrics will be to track fun stuff.
-Current ideas:
-1. Earliest user
-2. Latest user
-3. Richest user
-4. Poorest user
-5. Most complicated drink and user
-6. Most challenges completed user
-7. Most social user (most distinct challenge pairs) (extended feature)
-8. Drinks made 
-9. Grams of coffee grinded
-9. Cat photos taken
-10. Most caffeinated (most drinks sorted by least time since since first drink)
+MVP metrics cover richest and poorest participants, most accepted challenge completions, earliest and latest joins, drinks made, biggest drinker, and most complicated ready order. The HTTP contract below defines the exact calculations. Social connections, coffee weight, cat photos, and caffeine estimates are ideas for later milestones.
 
 #### Admin tools
 
@@ -574,11 +562,32 @@ Lists the current participant's orders.
 
 `GET /api/sessions/{sessionID}/metrics`
 
-Returns goofy live metrics computed from SQL.
+Returns session-scoped live metrics computed from persisted data. Every query is scoped by tenant and session. The response has the same shape for participants and admins.
 
 **Auth**: participant token for the requested session.
 
-**Response**
+**Metric rules**
+
+| Field | Calculation | No qualifying rows |
+| --- | --- | --- |
+| `richestParticipant`, `poorestParticipant` | Consider every participant in the session, including inactive participants. Each balance is the sum of that participant's signed currency ledger entries, or zero if they have none. Include challenge rewards, order spends and refunds, and admin adjustments as recorded. Choose the highest or lowest balance. | `null` if the session has no participants. |
+| `topChallengeCompleter` | Count each `ACCEPTED` challenge completion per participant, including repeatable completions and completions of challenges later made inactive. Exclude `REVOKED` completions. | `null` if there are no accepted completions. |
+| `drinksMade` | Sum `order_items.quantity` for orders in terminal `READY` status. Exclude `PLACED`, `IN_PROGRESS`, and `CANCELLED` orders. | `0`. |
+| `earliestParticipant`, `latestParticipant` | Select the minimum or maximum original `participants.joined_at`, including inactive participants. Resuming a session does not change join time. | `null` if the session has no participants. |
+| `biggestDrinker` | Sum `order_items.quantity` in `READY` orders per participant and select the highest total. | `null` if nobody has a ready item. |
+| `mostComplicatedOrder` | Consider `READY` orders. Score each order as the number of saved order-item lines, plus the number of saved customization choices across those lines, plus one when `orders.note` is nonblank. Item quantity does not increase complexity. Select the highest score. | `null` if there are no ready orders. |
+
+For this MVP, every ready menu-item unit counts as a drink in `drinksMade` and `biggestDrinker`. Menu `category` is a free-form, editable display group and is not saved on order items. Filtering by its current value would change historical counts after a menu edit. Reliable food-versus-drink reporting would require an immutable item type on each order snapshot.
+
+Break participant metric ties by `participants.joined_at` ascending, then participant UUID ascending. For latest join, sort join time descending and UUID ascending when times match. Break complexity-score ties by `orders.placed_at` ascending, then order UUID ascending. A single participant can be both richest and poorest, or both earliest and latest. Display names use the participant's current name; order summaries use saved order-item names and customizations.
+
+The most complicated order summary is plain text generated from saved item names and quantities, the number of customization choices, and whether a note exists. Do not include note text or customization values. Keep it at most 160 Unicode characters, including any truncation marker, and escape it when rendered. For example, `1× Latte · 3 choices · special note` has a score of 5: one item line, three choices, and a note. The summary is not taken from the mutable menu item.
+
+All eight keys are always present. `drinksMade`, `balance`, `count`, `drinkCount`, and `score` are JSON integers. Winner fields are either an object with the fields shown below or explicit JSON `null`; they are never omitted. Join timestamps use ISO-8601 strings. A newly created session returns HTTP 200 and the empty payload below to an authorized admin.
+
+Inactive participants remain in historical aggregates, although deactivation revokes their own access token. A `REVOKED` completion stops contributing to the completion count; its reward remains in the append-only ledger unless a separate compensating entry is posted. A `CANCELLED` order contributes no drinks, but its spend remains in the ledger unless refunded. Authorized metrics reads remain available after a session closes.
+
+**Populated response**
 
 ```json
 {
@@ -591,11 +600,28 @@ Returns goofy live metrics computed from SQL.
   "biggestDrinker": { "displayName": "Matai", "drinkCount": 3 },
   "mostComplicatedOrder": {
     "participantDisplayName": "Alex",
-    "score": 7,
-    "summary": "Latte with oat milk, extra shot, less sweet"
+    "score": 5,
+    "summary": "1× Latte · 3 choices · special note"
   }
 }
 ```
+
+**Empty-session response**
+
+```json
+{
+  "richestParticipant": null,
+  "poorestParticipant": null,
+  "topChallengeCompleter": null,
+  "drinksMade": 0,
+  "earliestParticipant": null,
+  "latestParticipant": null,
+  "biggestDrinker": null,
+  "mostComplicatedOrder": null
+}
+```
+
+For a joined but idle session, richest and poorest both name a zero-balance participant, and earliest and latest use joined participants; the challenge and order winners remain `null`. The SQL and API checks must also cover tied winners, ledger adjustments, accepted versus revoked completions, ready versus cancelled orders, inactive participants, and cross-session or cross-tenant data.
 
 ---
 
@@ -1137,7 +1163,7 @@ Migration 5 maps any legacy `SERVED` orders to `READY`; new orders cannot enter 
 
 `GET /api/admin/sessions/{sessionID}/metrics`
 
-Returns the same metric payload as participant metrics, plus future admin-only operational numbers if needed.
+Returns exactly the same metric payload and empty-state behavior as `GetSessionMetrics` for the requested session. Admin-only operational metrics, if added later, require a separate contract change.
 
 **Auth**: admin cookie.
 

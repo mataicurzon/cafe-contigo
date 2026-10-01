@@ -337,6 +337,49 @@ confirmation.
 
 ## Verification
 
+For the complete local Milestone 8 metrics workflow, run from the repository
+root:
+
+```sh
+make verify-milestone-8
+```
+
+This requires a running Docker daemon, Make, Go, Node.js, and npm. It starts a
+disposable Postgres 17 container on a random loopback port, applies every
+migration, runs all Go tests against persisted data, and runs frontend lint,
+build, and UI tests. It then checks migration upgrades from version 1 and from
+a seeded version 5/7 database through the current schema, and runs the metrics
+HTTP scenario against that upgraded database. The command removes only its own
+containers; it does not reset the normal Compose database or photo volume. The
+HTTP metrics scenario checks all eight fields through both authenticated APIs
+as guests join, complete a challenge, place orders, and an admin marks an order
+ready. It also checks empty and closed sessions, ties, a revoked completion, a
+cancelled order, inactive history, tenant/session boundaries, and token access.
+The frontend tests check both dashboards' five-second visible polling, refresh
+on return, empty states, retries, expired auth, and session switches.
+
+For an event rehearsal after `docker compose up --build`, use an admin window
+and a guest window:
+
+1. Sign in at `/admin/login`. Create a session with an active one-time challenge
+   worth 10 credits and an available Latte priced at 2 credits. Open the
+   session, then open **Live metrics** from its management page. Confirm the
+   new session shows zero drinks and no winners.
+2. Open the guest link and join as Alex. The guest `/app/metrics` page and admin
+   dashboard should show Alex as both balance winners and both arrival winners,
+   with no challenge or order winners. Complete the challenge. Within five
+   seconds while visible, both pages should show Alex as top completer with one
+   completion and 10 credits.
+3. Order two Lattes. Before service, drinks made remains zero. In the admin
+   **Order queue**, start the order and mark it ready. Within five seconds,
+   both dashboards should show two drinks made, Alex as biggest drinker with
+   two drinks, and Alex's `2× Latte` as the most complicated order with score
+   one. Alex's balance should be six credits.
+4. Join as Blair in another guest browser. The earliest arrival remains Alex,
+   the latest becomes Blair, and Blair is poorest at zero credits. Close the
+   session and confirm both dashboards still show the same history. Hidden
+   tabs pause polling and refresh when shown again.
+
 For the complete local Milestone 7 photo workflow, run:
 
 ```sh

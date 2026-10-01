@@ -1,0 +1,5 @@
+.guest-metrics-heading { margin: 0 0 30px; }
+.guest-metrics-heading .eyebrow { margin: 0 0 10px; }
+.guest-metrics-heading h1 { margin: 0; font-family: var(--font-display); font-size: clamp(2.65rem, 8vw, 4.5rem); line-height: 1.05; letter-spacing: -.055em; }
+.guest-metrics-heading > p:last-child { max-width: 650px; margin: 14px 0 0; color: var(--muted-foreground); line-height: 1.55; }
+.guest-metrics-refresh-error { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding: 12px 16px; border-radius: 12px; background: var(--accent-soft); line-height: 1.5; }
