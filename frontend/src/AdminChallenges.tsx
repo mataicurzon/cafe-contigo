@@ -6,6 +6,7 @@ import { api, errorMessage, type Challenge, type ChallengeFields } from './api'
 import { AdminLayout, LoadError, Loading, Notice } from './AdminPages'
 
 type FormFields = Omit<ChallengeFields, 'rewardAmount' | 'sortOrder'> & { rewardAmount: string; sortOrder: string }
+type StatusFilter = 'all' | 'active' | 'inactive'
 
 const emptyFields: FormFields = {
   title: '', description: '', rewardAmount: '1', evidenceType: 'NONE',
@@ -42,6 +43,8 @@ function AdminChallengesScreen({ sessionId }: { sessionId: string }) {
   const [fields, setFields] = useState<FormFields>(emptyFields)
   const [validation, setValidation] = useState('')
   const [success, setSuccess] = useState('')
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
+  const visibleChallenges = challenges.data?.filter((challenge) => statusFilter === 'all' || challenge.isActive === (statusFilter === 'active')) ?? []
 
   function resetForm() {
     setEditingID(null)
@@ -118,8 +121,9 @@ function AdminChallengesScreen({ sessionId }: { sessionId: string }) {
     <Link to="/admin/sessions/$sessionId" params={{ sessionId }} className="back-link">← Session details</Link>
     <div className="page-heading"><div><p className="eyebrow">Session setup</p><h1>Challenges</h1><p>Set up ways for guests to earn points.</p></div><a className="heading-anchor" href="#challenge-form">+ New challenge</a></div>
     {success && <p className="success-notice" role="status">{success}</p>}
-    <div className="sessions-layout"><section aria-labelledby="challenge-list-title"><div className="section-heading"><h2 id="challenge-list-title">All challenges</h2>{challenges.data && <span>{challenges.data.length} total</span>}</div>
-      {challenges.isPending ? <Loading label="Loading challenges…" /> : challenges.isError ? <LoadError error={challenges.error} retry={() => void challenges.refetch()} /> : challenges.data.length === 0 ? <div className="empty-panel"><h3>No challenges yet.</h3><p>Create one to give guests a way to earn points.</p><a href="#challenge-form">Create a challenge →</a></div> : <div className="challenge-list">{challenges.data.map((challenge) => <article className="challenge-card" key={challenge.id}>
+    <div className="sessions-layout"><section aria-labelledby="challenge-list-title"><div className="section-heading"><h2 id="challenge-list-title">{statusFilter === 'all' ? 'All challenges' : statusFilter === 'active' ? 'Active challenges' : 'Inactive challenges'}</h2>{challenges.data && <span>{statusFilter === 'all' ? `${challenges.data.length} total` : `${visibleChallenges.length} of ${challenges.data.length} shown`}</span>}</div>
+      <label className="field challenge-status-filter"><span>Challenge status</span><select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as StatusFilter)}><option value="all">All</option><option value="active">Active</option><option value="inactive">Inactive</option></select></label>
+      {challenges.isPending ? <Loading label="Loading challenges…" /> : challenges.isError ? <LoadError error={challenges.error} retry={() => void challenges.refetch()} /> : challenges.data.length === 0 ? <div className="empty-panel"><h3>No challenges yet.</h3><p>Create one to give guests a way to earn points.</p><a href="#challenge-form">Create a challenge →</a></div> : visibleChallenges.length === 0 ? <div className="empty-panel"><h3>No {statusFilter} challenges.</h3><p>Choose another status to see other challenges.</p></div> : <div className="challenge-list">{visibleChallenges.map((challenge) => <article className="challenge-card" key={challenge.id}>
         <div className="session-list-title"><h3>{challenge.title}</h3><span className={`state-badge state-badge--${challenge.isActive ? 'open' : 'closed'}`}>{challenge.isActive ? 'Active' : 'Inactive'}</span></div>
         {challenge.description && <p>{challenge.description}</p>}
         <div className="challenge-meta"><span>{challenge.rewardAmount} points</span><span>{formatEvidence(challenge.evidenceType)}</span><span>{challenge.repeatPolicy === 'REPEATABLE' ? 'Repeatable' : 'Once per guest'}</span><span>Order {challenge.sortOrder}</span></div>
