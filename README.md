@@ -99,8 +99,34 @@ durable `asset-data` named volume there. The app keeps its root filesystem
 read-only and runs as a non-root user; only the asset volume is writable. The
 volume is initialized with private permissions for that user. The default
 `MAX_UPLOAD_BYTES` is 40,000,000 bytes per original upload. Set it to a positive
-integer to change the limit. `ASSET_BACKEND=s3` will fail startup until the cloud
-adapter is implemented.
+integer to change the limit.
+
+For an existing **private** S3-compatible bucket, select `ASSET_BACKEND=s3`
+and set `ASSET_S3_BUCKET` and `ASSET_S3_REGION`. AWS S3 needs no endpoint
+override. Other providers can set `ASSET_S3_ENDPOINT` and, if required,
+`ASSET_S3_USE_PATH_STYLE=true`. Use HTTPS outside local test services.
+Credentials use the AWS SDK's default chain, including environment variables
+(`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, optional `AWS_SESSION_TOKEN`)
+and hosting roles. Compose forwards these environment credentials; it does
+not automatically mount host credential files. Keep secrets out of source
+control. The adapter never provisions a bucket or changes its access policy.
+
+S3 startup validates settings, resolves credentials, and checks bucket access
+within 10 seconds. The identity needs `s3:ListBucket` on the bucket for that
+check, and `s3:PutObject`, `s3:GetObject`, and `s3:DeleteObject` on its asset
+keys. The provider must support conditional `PutObject` with
+`If-None-Match: *` and SHA-256 upload checksums. Originals and previews keep
+their existing keys; all uploads and authorized reads still pass through Go,
+so no browser bucket CORS or signed URLs are needed. Private temporary files
+stage uploads in the system temp directory and are removed afterward; this
+directory must be writable and have space for concurrent uploads.
+
+`go test ./internal/assetstorage` runs the same storage contract against local
+disk and the real AWS SDK connected to a test HTTP endpoint. To also exercise
+an existing test bucket, set `TEST_S3_BUCKET`, `TEST_S3_REGION`, optional
+`TEST_S3_ENDPOINT` and `TEST_S3_USE_PATH_STYLE`, and supply credentials through
+the SDK chain before running `go test ./internal/assetstorage -run TestStorageContract`.
+The test writes generated asset keys and deletes those objects afterward.
 
 The storage layer uses server-generated asset IDs and keys. Client filenames
 are metadata and never become disk paths. Files survive app restarts and image

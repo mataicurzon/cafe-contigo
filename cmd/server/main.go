@@ -25,7 +25,7 @@ func main() {
 
 	application := app.App{Config: cfg}
 	if err := application.Open(shutdownContext); err != nil {
-		logger.Error("database startup failed", "error", err)
+		logger.Error("application startup failed", "error", err)
 		os.Exit(1)
 	}
 

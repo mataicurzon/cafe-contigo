@@ -3,12 +3,15 @@ package app
 import (
 	"context"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/mataicurzon/cafe-contigo/internal/assetstorage"
 	"github.com/mataicurzon/cafe-contigo/internal/auth"
 )
 
@@ -168,7 +171,7 @@ func TestAppOpenRejectsUnavailableAssetStorage(t *testing.T) {
 	for _, test := range []struct {
 		name, backend, path, want string
 	}{
-		{"s3 not configured", "s3", "", "ASSET_BACKEND=s3"},
+		{"s3 not configured", "s3", "", "ASSET_S3_BUCKET"},
 		{"path is a file", "local", "file", "asset storage"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -190,8 +193,48 @@ func TestAppOpenRejectsUnavailableAssetStorage(t *testing.T) {
 			if test.path == "file" && strings.Contains(err.Error(), config.AssetLocalDir) {
 				t.Fatalf("storage error exposed local path: %v", err)
 			}
-			if !pool.closed {
+			if test.backend == "local" && !pool.closed {
 				t.Fatal("failed startup left database pool open")
+			}
+		})
+	}
+}
+
+func TestAppOpenS3(t *testing.T) {
+	t.Setenv("AWS_ACCESS_KEY_ID", "test-access")
+	t.Setenv("AWS_SECRET_ACCESS_KEY", "test-secret")
+	t.Setenv("AWS_SESSION_TOKEN", "")
+	for _, status := range []int{200, 403} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != "HEAD" || r.URL.Path != "/test-bucket" {
+					t.Errorf("unexpected startup request: %s %s", r.Method, r.URL.Path)
+				}
+				w.WriteHeader(status)
+			}))
+			defer server.Close()
+			cfg := validTestConfig(t)
+			cfg.AssetBackend = "s3"
+			cfg.AssetS3 = assetstorage.S3Config{Bucket: "test-bucket", Region: "test-region", Endpoint: server.URL, UsePathStyle: true}
+			pool := &testPool{}
+			application := App{Config: cfg}
+			err := application.open(context.Background(), func(context.Context, string) (databasePool, error) { return pool, nil })
+			if status == 200 {
+				if err != nil {
+					t.Fatal(err)
+				}
+				if _, ok := application.AssetStorage.(*assetstorage.S3); !ok {
+					t.Fatalf("storage = %T", application.AssetStorage)
+				}
+				if application.Assets == nil || application.Menu == nil || application.Challenges == nil || application.PhotoDownloads == nil {
+					t.Fatal("photo dependencies not wired")
+				}
+				application.Close()
+			} else if err == nil || !strings.Contains(err.Error(), "S3 bucket access") || strings.Contains(err.Error(), server.URL) {
+				t.Fatalf("bucket access error = %v", err)
+			}
+			if !pool.closed {
+				t.Fatal("database pool left open")
 			}
 		})
 	}

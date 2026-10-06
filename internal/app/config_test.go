@@ -106,6 +106,46 @@ func TestLoadAssetConfig(t *testing.T) {
 	}
 }
 
+func TestLoadS3Config(t *testing.T) {
+	t.Setenv("ADMIN_TENANT_SLUG", "home")
+	t.Setenv("ADMIN_TENANT_NAME", "Home Cafe")
+	t.Setenv("ADMIN_PASSCODE", "test-passcode")
+	t.Setenv("ASSET_BACKEND", "s3")
+	t.Setenv("ASSET_LOCAL_DIR", "")
+	t.Setenv("ASSET_S3_BUCKET", "private-photos")
+	t.Setenv("ASSET_S3_REGION", "us-west-2")
+	t.Setenv("ASSET_S3_ENDPOINT", "http://localhost:9000")
+	t.Setenv("ASSET_S3_USE_PATH_STYLE", "true")
+	cfg, err := LoadConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.AssetS3.Bucket != "private-photos" || cfg.AssetS3.Region != "us-west-2" || cfg.AssetS3.Endpoint != "http://localhost:9000" || !cfg.AssetS3.UsePathStyle {
+		t.Fatalf("S3 settings = %+v", cfg.AssetS3)
+	}
+	for _, test := range []struct{ key, value string }{
+		{"ASSET_S3_BUCKET", ""}, {"ASSET_S3_BUCKET", "bucket/path"},
+		{"ASSET_S3_REGION", " "}, {"ASSET_S3_USE_PATH_STYLE", "bad"},
+		{"ASSET_S3_ENDPOINT", "bad"}, {"ASSET_S3_ENDPOINT", "https://user:secret@example.com"},
+		{"ASSET_S3_ENDPOINT", "https://example.com?secret=value"},
+		{"ASSET_S3_ENDPOINT", "https://example.com/path"},
+	} {
+		t.Run(test.key+test.value, func(t *testing.T) {
+			t.Setenv(test.key, test.value)
+			if _, err := LoadConfig(); err == nil || !strings.Contains(err.Error(), test.key) || strings.Contains(err.Error(), "secret") {
+				t.Fatalf("invalid config error = %v", err)
+			}
+		})
+	}
+	t.Setenv("ASSET_BACKEND", "local")
+	t.Setenv("ASSET_LOCAL_DIR", t.TempDir())
+	t.Setenv("ASSET_S3_BUCKET", "")
+	t.Setenv("ASSET_S3_USE_PATH_STYLE", "invalid")
+	if _, err := LoadConfig(); err != nil {
+		t.Fatalf("local storage required cloud settings: %v", err)
+	}
+}
+
 func TestLoadConfigRejectsInvalidAdminBootstrap(t *testing.T) {
 	tests := []struct {
 		name        string

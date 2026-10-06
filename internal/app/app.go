@@ -83,7 +83,7 @@ func (a *App) open(ctx context.Context, opener poolOpener) error {
 	case "local":
 		storage, err = assetstorage.NewLocal(a.Config.AssetLocalDir)
 	case "s3":
-		err = fmt.Errorf("ASSET_BACKEND=s3 is not available until cloud asset storage is configured")
+		storage, err = assetstorage.NewS3(ctx, a.Config.AssetS3)
 	}
 	if err != nil {
 		pool.Close()

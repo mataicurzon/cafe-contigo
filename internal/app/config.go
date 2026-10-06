@@ -8,6 +8,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/mataicurzon/cafe-contigo/internal/assetstorage"
 )
 
 var tenantSlugPattern = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
@@ -24,6 +26,7 @@ type Config struct {
 	AdminPasscode   string
 	AssetBackend    string
 	AssetLocalDir   string
+	AssetS3         assetstorage.S3Config
 	MaxUploadBytes  int64
 }
 
@@ -45,6 +48,14 @@ func LoadConfig() (Config, error) {
 	if value, set := os.LookupEnv("ASSET_LOCAL_DIR"); set {
 		assetLocalDir = value
 	}
+	var usePathStyle bool
+	if value, set := os.LookupEnv("ASSET_S3_USE_PATH_STYLE"); set && assetBackend == "s3" {
+		parsed, err := strconv.ParseBool(value)
+		if err != nil {
+			return Config{}, errors.New("invalid configuration: ASSET_S3_USE_PATH_STYLE must be a boolean")
+		}
+		usePathStyle = parsed
+	}
 	config := Config{
 		AppEnv:          envOrDefault("APP_ENV", "production"),
 		HTTPAddr:        envOrDefault("HTTP_ADDR", ":3000"),
@@ -54,7 +65,11 @@ func LoadConfig() (Config, error) {
 		AdminPasscode:   os.Getenv("ADMIN_PASSCODE"),
 		AssetBackend:    assetBackend,
 		AssetLocalDir:   assetLocalDir,
-		MaxUploadBytes:  maxUploadBytes,
+		AssetS3: assetstorage.S3Config{
+			Bucket: os.Getenv("ASSET_S3_BUCKET"), Region: os.Getenv("ASSET_S3_REGION"),
+			Endpoint: os.Getenv("ASSET_S3_ENDPOINT"), UsePathStyle: usePathStyle,
+		},
+		MaxUploadBytes: maxUploadBytes,
 	}
 
 	if err := config.Validate(); err != nil {
@@ -84,6 +99,9 @@ func (c Config) Validate() error {
 	}
 	if c.AssetBackend == "local" && strings.TrimSpace(c.AssetLocalDir) == "" {
 		validationErrors = append(validationErrors, errors.New("ASSET_LOCAL_DIR must not be empty for local storage"))
+	}
+	if c.AssetBackend == "s3" {
+		validationErrors = append(validationErrors, c.AssetS3.Validate())
 	}
 	if c.MaxUploadBytes < 1 || c.MaxUploadBytes == math.MaxInt64 {
 		validationErrors = append(validationErrors, errors.New("MAX_UPLOAD_BYTES must be between 1 and 9223372036854775806"))
