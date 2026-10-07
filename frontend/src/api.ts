@@ -25,6 +25,8 @@ export type ParticipantContext = {
 }
 
 export type SessionMetrics = {
+  totalCreditsSpent: number
+  averageDrinkMakeSeconds: number | null
   richestParticipant: { displayName: string; balance: number } | null
   poorestParticipant: { displayName: string; balance: number } | null
   topChallengeCompleter: { displayName: string; count: number } | null

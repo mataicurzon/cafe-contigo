@@ -4,6 +4,12 @@ import type { SessionMetrics } from './api'
 import './SessionMetricsGrid.css'
 
 const count = (value: number) => new Intl.NumberFormat().format(value)
+const duration = (seconds: number) => {
+  const rounded = Math.round(seconds)
+  const minutes = Math.floor(rounded / 60)
+  const remainder = rounded % 60
+  return minutes === 0 ? `${count(remainder)}s` : `${count(minutes)}m ${count(remainder)}s`
+}
 const joined = (value: string) => new Date(value).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 const arrivalTime = (value?: string) => value ? new Date(value).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : '—'
 
@@ -35,6 +41,7 @@ export function SessionMetricsGrid({ metrics }: { metrics: SessionMetrics }) {
   const idle = !metrics.richestParticipant && !metrics.poorestParticipant && !metrics.topChallengeCompleter
     && metrics.drinksMade === 0 && !metrics.earliestParticipant && !metrics.latestParticipant
     && !metrics.biggestDrinker && !metrics.mostComplicatedOrder
+    && metrics.totalCreditsSpent === 0 && metrics.averageDrinkMakeSeconds === null
   const rich = metrics.richestParticipant
   const poor = metrics.poorestParticipant
   const completer = metrics.topChallengeCompleter
@@ -48,6 +55,8 @@ export function SessionMetricsGrid({ metrics }: { metrics: SessionMetrics }) {
       <MetricCard title="Poorest participant" icon="balance" tone={poor && poor.balance < 0 ? 'danger' : 'warning'} value={poor ? count(poor.balance) : '—'} unit={poor ? poor.balance === 1 ? 'credit' : 'credits' : undefined} person={poor?.displayName ?? 'No one yet'} detail={!poor && 'Balances will appear after someone joins.'} />
       <MetricCard title="Top challenge completer" icon="challenge" value={completer ? count(completer.count) : '—'} unit={completer ? `${completer.count === 1 ? 'challenge' : 'challenges'} completed` : undefined} person={completer?.displayName ?? 'No one yet'} detail={!completer && 'No challenges completed yet.'} />
       <MetricCard title="Drinks made" icon="drink" tone="success" value={count(metrics.drinksMade)} unit={metrics.drinksMade === 1 ? 'drink' : 'drinks'} detail={metrics.drinksMade === 0 ? 'No drinks made yet.' : 'Completed by the barista'} />
+      <MetricCard title="Total credits spent" icon="balance" value={count(metrics.totalCreditsSpent)} unit={metrics.totalCreditsSpent === 1 ? 'credit' : 'credits'} detail={metrics.totalCreditsSpent === 0 ? 'No credits spent yet.' : 'Credits used to place orders'} />
+      <MetricCard title="Average drink-making time" icon="arrival" value={metrics.averageDrinkMakeSeconds === null ? '—' : duration(metrics.averageDrinkMakeSeconds)} detail={metrics.averageDrinkMakeSeconds === null ? 'No timed drinks made yet.' : 'Order placed → ready, including queue time'} />
       <MetricCard title="Earliest participant" icon="arrival" value={arrivalTime(metrics.earliestParticipant?.joinedAt)} person={metrics.earliestParticipant?.displayName ?? 'No one yet'} detail={metrics.earliestParticipant ? `Joined ${joined(metrics.earliestParticipant.joinedAt)}` : 'The first arrival will appear here.'} />
       <MetricCard title="Latest participant" icon="arrival" value={arrivalTime(metrics.latestParticipant?.joinedAt)} person={metrics.latestParticipant?.displayName ?? 'No one yet'} detail={metrics.latestParticipant ? `Joined ${joined(metrics.latestParticipant.joinedAt)}` : 'The latest arrival will appear here.'} />
       <MetricCard title="Biggest drinker" icon="drink" value={drinker ? count(drinker.drinkCount) : '—'} unit={drinker ? drinker.drinkCount === 1 ? 'drink' : 'drinks' : undefined} person={drinker?.displayName ?? 'No one yet'} detail={!drinker && 'No drinks ordered yet.'} />

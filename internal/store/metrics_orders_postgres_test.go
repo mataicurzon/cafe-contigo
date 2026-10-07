@@ -3,6 +3,7 @@ package store_test
 import (
 	"context"
 	"crypto/rand"
+	"math"
 	"os"
 	"strings"
 	"testing"
@@ -108,6 +109,13 @@ func TestSessionOrderMetricsWithPostgres(t *testing.T) {
 			t.Fatalf("transition %s -> %s: %v", expected, next, err)
 		}
 	}
+	setTiming := func(order string, seconds float64) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, `UPDATE orders SET ready_at = placed_at + ($2::double precision * interval '1 second')
+			WHERE id = $1`, order, seconds); err != nil {
+			t.Fatal(err)
+		}
+	}
 	read := func(tenant, session string) store.SessionOrderMetrics {
 		t.Helper()
 		metrics, err := repo.GetSessionOrderMetrics(ctx, tenant, session)
@@ -122,7 +130,7 @@ func TestSessionOrderMetricsWithPostgres(t *testing.T) {
 	sessionA := createSession(tenantA, "a")
 	sessionB := createSession(tenantA, "b")
 	sessionC := createSession(tenantB, "c")
-	if got := read(tenantA, sessionA); got.DrinksMade != 0 || got.BiggestDrinker != nil || got.MostComplicatedOrder != nil {
+	if got := read(tenantA, sessionA); got.DrinksMade != 0 || got.AverageDrinkMakeSeconds != nil || got.BiggestDrinker != nil || got.MostComplicatedOrder != nil {
 		t.Fatalf("empty session order metrics = %+v", got)
 	}
 
@@ -138,12 +146,13 @@ func TestSessionOrderMetricsWithPostgres(t *testing.T) {
 	addItem(tenantA, sessionA, cancelled, tea, "Tea", 1000, `{}`)
 	transition(tenantA, sessionA, alexOrder, domain.OrderStatusPlaced, domain.OrderStatusInProgress)
 	transition(tenantA, sessionA, cancelled, domain.OrderStatusPlaced, domain.OrderStatusCancelled)
-	if got := read(tenantA, sessionA); got.DrinksMade != 0 || got.BiggestDrinker != nil || got.MostComplicatedOrder != nil {
+	if got := read(tenantA, sessionA); got.DrinksMade != 0 || got.AverageDrinkMakeSeconds != nil || got.BiggestDrinker != nil || got.MostComplicatedOrder != nil {
 		t.Fatalf("placed/in-progress/cancelled orders counted = %+v", got)
 	}
 	transition(tenantA, sessionA, alexOrder, domain.OrderStatusInProgress, domain.OrderStatusReady)
+	setTiming(alexOrder, 60.5)
 	got := read(tenantA, sessionA)
-	if got.DrinksMade != 3 || got.BiggestDrinker == nil || got.BiggestDrinker.ParticipantID != alex || got.BiggestDrinker.DrinkCount != 3 ||
+	if got.AverageDrinkMakeSeconds == nil || *got.AverageDrinkMakeSeconds != 60.5 || got.DrinksMade != 3 || got.BiggestDrinker == nil || got.BiggestDrinker.ParticipantID != alex || got.BiggestDrinker.DrinkCount != 3 ||
 		got.MostComplicatedOrder == nil || got.MostComplicatedOrder.OrderID != alexOrder || got.MostComplicatedOrder.Score != 5 ||
 		got.MostComplicatedOrder.Summary != "2× Latte, 1× Cookie · 2 choices · special note" {
 		t.Fatalf("ready order metrics = %+v", got)
@@ -164,6 +173,7 @@ func TestSessionOrderMetricsWithPostgres(t *testing.T) {
 	addItem(tenantA, sessionA, blairOrder, tea, "Tea", 99, `{"a":"private","b":"private","c":"private"}`)
 	transition(tenantA, sessionA, blairOrder, domain.OrderStatusPlaced, domain.OrderStatusInProgress)
 	transition(tenantA, sessionA, blairOrder, domain.OrderStatusInProgress, domain.OrderStatusReady)
+	setTiming(blairOrder, 180.25)
 	winningOrder := alexOrder
 	winningSummary := "2× Latte, 1× Cookie · 2 choices · special note"
 	if blairOrder < alexOrder {
@@ -171,6 +181,10 @@ func TestSessionOrderMetricsWithPostgres(t *testing.T) {
 		winningSummary = "99× Tea · 3 choices · special note"
 	}
 	got = read(tenantA, sessionA)
+	wantAverage := (3*60.5 + 99*180.25) / 102
+	if got.AverageDrinkMakeSeconds == nil || math.Abs(*got.AverageDrinkMakeSeconds-wantAverage) > 1e-9 {
+		t.Fatalf("quantity-weighted average = %v, want %v", got.AverageDrinkMakeSeconds, wantAverage)
+	}
 	if got.DrinksMade != 102 || got.BiggestDrinker.ParticipantID != blair || got.BiggestDrinker.DrinkCount != 99 ||
 		got.MostComplicatedOrder.OrderID != winningOrder || got.MostComplicatedOrder.Score != 5 ||
 		got.MostComplicatedOrder.Summary != winningSummary {
@@ -181,6 +195,7 @@ func TestSessionOrderMetricsWithPostgres(t *testing.T) {
 	addItem(tenantA, sessionA, alexMore, latte, "Latte", 96, `{}`)
 	transition(tenantA, sessionA, alexMore, domain.OrderStatusPlaced, domain.OrderStatusInProgress)
 	transition(tenantA, sessionA, alexMore, domain.OrderStatusInProgress, domain.OrderStatusReady)
+	setTiming(alexMore, 0)
 	firstParticipant := alex
 	if blair < alex {
 		firstParticipant = blair
@@ -200,12 +215,41 @@ func TestSessionOrderMetricsWithPostgres(t *testing.T) {
 		addItem(scope.tenant, scope.session, order, item, "Foreign drink", 1000, `{"a":"1","b":"2","c":"3","d":"4"}`)
 		transition(scope.tenant, scope.session, order, domain.OrderStatusPlaced, domain.OrderStatusInProgress)
 		transition(scope.tenant, scope.session, order, domain.OrderStatusInProgress, domain.OrderStatusReady)
+		setTiming(order, 99999)
 	}
 	got = read(tenantA, sessionA)
+	wantAverage = (3*60.5 + 99*180.25) / 198
+	if got.AverageDrinkMakeSeconds == nil || math.Abs(*got.AverageDrinkMakeSeconds-wantAverage) > 1e-9 {
+		t.Fatalf("zero duration or scope filtering changed average = %v, want %v", got.AverageDrinkMakeSeconds, wantAverage)
+	}
 	if got.DrinksMade != 198 || got.BiggestDrinker.ParticipantID != firstParticipant || got.MostComplicatedOrder.OrderID != winningOrder {
 		t.Fatalf("cross-session or cross-tenant contamination = %+v", got)
 	}
-	if got := read(tenantB, sessionA); got.DrinksMade != 0 || got.BiggestDrinker != nil || got.MostComplicatedOrder != nil {
+	if got := read(tenantB, sessionA); got.DrinksMade != 0 || got.AverageDrinkMakeSeconds != nil || got.BiggestDrinker != nil || got.MostComplicatedOrder != nil {
 		t.Fatalf("mismatched tenant/session order metrics = %+v", got)
+	}
+
+	// Legacy completed orders may have no timing; invalid negative timing must
+	// not dilute the average, even though their units still count as made.
+	legacy := createOrder(tenantA, sessionA, alex, 5, "")
+	invalid := createOrder(tenantA, sessionA, alex, 6, "")
+	for _, order := range []string{legacy, invalid} {
+		addItem(tenantA, sessionA, order, latte, "Latte", 1000, `{}`)
+		transition(tenantA, sessionA, order, domain.OrderStatusPlaced, domain.OrderStatusInProgress)
+		transition(tenantA, sessionA, order, domain.OrderStatusInProgress, domain.OrderStatusReady)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE orders SET ready_at = NULL WHERE id = $1`, legacy); err != nil {
+		t.Fatal(err)
+	}
+	setTiming(invalid, -1)
+	got = read(tenantA, sessionA)
+	if got.DrinksMade != 2198 || got.AverageDrinkMakeSeconds == nil || math.Abs(*got.AverageDrinkMakeSeconds-wantAverage) > 1e-9 {
+		t.Fatalf("missing/negative timestamps affected timed average = %+v", got)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE orders SET ready_at = NULL WHERE tenant_id = $1 AND session_id = $2`, tenantA, sessionA); err != nil {
+		t.Fatal(err)
+	}
+	if got := read(tenantA, sessionA); got.DrinksMade != 2198 || got.AverageDrinkMakeSeconds != nil {
+		t.Fatalf("all legacy timings should produce a null average = %+v", got)
 	}
 }

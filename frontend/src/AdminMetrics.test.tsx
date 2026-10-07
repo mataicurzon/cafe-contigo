@@ -16,6 +16,7 @@ const session = (id: string, name: string, state: Session['state'] = 'OPEN'): Se
   createdAt: '2026-09-25T00:00:00Z', updatedAt: '2026-09-25T00:00:00Z',
 })
 const populated: SessionMetrics = {
+  totalCreditsSpent: 2_500, averageDrinkMakeSeconds: 125.4,
   richestParticipant: { displayName: 'Alex', balance: 1_250 },
   poorestParticipant: { displayName: 'Blair', balance: -4 },
   topChallengeCompleter: { displayName: 'Casey', count: 3 },
@@ -26,6 +27,7 @@ const populated: SessionMetrics = {
   mostComplicatedOrder: { participantDisplayName: 'Gale', score: 7, summary: '2 × Latte with oat milk' },
 }
 const empty: SessionMetrics = {
+  totalCreditsSpent: 0, averageDrinkMakeSeconds: null,
   richestParticipant: null, poorestParticipant: null, topChallengeCompleter: null, drinksMade: 0,
   earliestParticipant: null, latestParticipant: null, biggestDrinker: null, mostComplicatedOrder: null,
 }
@@ -67,6 +69,8 @@ it('opens the selected session dashboard from management and shows every metric 
   expect(within(card('Poorest participant')).getByText('Blair')).toBeInTheDocument()
   expect(within(card('Top challenge completer')).getByRole('group', { name: '3 challenges completed' })).toBeInTheDocument()
   expect(within(card('Drinks made')).getByText('8')).toBeInTheDocument()
+  expect(within(card('Total credits spent')).getByRole('group', { name: '2,500 credits' })).toBeInTheDocument()
+  expect(within(card('Average drink-making time')).getByRole('group', { name: '2m 5s' })).toBeInTheDocument()
   expect(within(card('Earliest participant')).getByText(/Joined .*2026/)).toBeInTheDocument()
   expect(within(card('Latest participant')).getByText(/Joined .*2026/)).toBeInTheDocument()
   expect(within(card('Biggest drinker')).getByRole('group', { name: '4 drinks' })).toBeInTheDocument()
@@ -86,6 +90,8 @@ it('shows empty historical metrics and eligible photo state after session close'
   expect(await screen.findByText(/The cafe is just getting started/)).toBeInTheDocument()
   expect(screen.getAllByText('No one yet')).toHaveLength(7)
   expect(screen.getByText('No drinks made yet.')).toBeInTheDocument()
+  expect(screen.getByText('No credits spent yet.')).toBeInTheDocument()
+  expect(screen.getByText('No timed drinks made yet.')).toBeInTheDocument()
   expect(screen.getByText('No orders placed yet.')).toBeInTheDocument()
   expect(screen.getByText('closed')).toBeInTheDocument()
   expect(await screen.findByText(/This session is closed/)).toBeInTheDocument()
@@ -96,13 +102,15 @@ it('refreshes metrics every five visible seconds, pauses while hidden, resumes i
   vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
   let drinksMade = 0
   reply = (path) => path === sessionPath(firstID) ? { body: session(firstID, 'First Cafe') }
-    : path === metricsPath(firstID) ? { body: { ...populated, drinksMade } }
+    : path === metricsPath(firstID) ? { body: { ...populated, drinksMade, totalCreditsSpent: drinksMade, averageDrinkMakeSeconds: drinksMade === 0 ? null : drinksMade * 60 } }
       : { body: { items: [], nextCursor: null } }
   const { router } = page(`/admin/sessions/${firstID}/metrics`)
   expect(await screen.findByRole('heading', { name: 'Drinks made' })).toBeInTheDocument()
   drinksMade = 1
   await act(async () => { await vi.advanceTimersByTimeAsync(5000) })
   await waitFor(() => expect(within(screen.getByRole('heading', { name: 'Drinks made' }).closest('article')!).getByText('1')).toBeInTheDocument())
+  expect(within(screen.getByRole('heading', { name: 'Total credits spent' }).closest('article')!).getByRole('group', { name: '1 credit' })).toBeInTheDocument()
+  expect(within(screen.getByRole('heading', { name: 'Average drink-making time' }).closest('article')!).getByRole('group', { name: '1m 0s' })).toBeInTheDocument()
   const reads = paths.filter((path) => path === metricsPath(firstID)).length
   visibility.mockReturnValue('hidden')
   fireEvent(document, new Event('visibilitychange'))

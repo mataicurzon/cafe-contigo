@@ -29,7 +29,7 @@ Upon logging in, the user will be prompted with their dashboard which will show 
 The footer bar will also have a section for challenges, a button for a menu and a section for metrics of that session.
 User will be able to complete challenges to earn currency, then spend that currency on items in the menu.
 The menu will be a full service food/beverage ordering POS.
-The metrics will be for fun and will show session balances, challenge completions, arrival times, drinks made, biggest drinker, and most complicated ready order. The exact MVP rules are in GetSessionMetrics below.
+The metrics will be for fun and will show session balances, challenge completions, arrival times, drinks made, biggest drinker, most complicated ready order, total credits spent, and average drink-making time. The exact MVP rules are in GetSessionMetrics below.
 The vibe of the metrics is goofy funny.
 This client will be browser based, not app based.
 
@@ -94,7 +94,7 @@ You can change the state of a menu item at any time (Available/Unavailable)
 
 #### Session Metrics
 
-MVP metrics cover richest and poorest participants, most accepted challenge completions, earliest and latest joins, drinks made, biggest drinker, and most complicated ready order. The HTTP contract below defines the exact calculations. Social connections, coffee weight, cat photos, and caffeine estimates are ideas for later milestones.
+MVP metrics cover richest and poorest participants, most accepted challenge completions, earliest and latest joins, drinks made, biggest drinker, most complicated ready order, total credits spent, and average drink-making time. The HTTP contract below defines the exact calculations. Social connections, coffee weight, cat photos, and caffeine estimates are ideas for later milestones.
 
 #### Admin tools
 
@@ -574,18 +574,20 @@ Returns session-scoped live metrics computed from persisted data. Every query is
 | --- | --- | --- |
 | `richestParticipant`, `poorestParticipant` | Consider every participant in the session, including inactive participants. Each balance is the sum of that participant's signed currency ledger entries, or zero if they have none. Include challenge rewards, order spends and refunds, and admin adjustments as recorded. Choose the highest or lowest balance. | `null` if the session has no participants. |
 | `topChallengeCompleter` | Count each `ACCEPTED` challenge completion per participant, including repeatable completions and completions of challenges later made inactive. Exclude `REVOKED` completions. | `null` if there are no accepted completions. |
+| `totalCreditsSpent` | Sum the magnitudes of `ORDER_SPEND` ledger entries, including inactive participants and orders later cancelled. This is gross historical spend: rewards, adjustments, and refunds do not contribute or reduce it. | `0`. |
+| `averageDrinkMakeSeconds` | For `READY` orders with a known `ready_at >= placed_at`, average elapsed seconds from placement to ready, weighted by saved item quantity. Each unit in an order shares its elapsed time, including queue wait. Exclude incomplete/cancelled orders and missing or negative timings. | `null`. |
 | `drinksMade` | Sum `order_items.quantity` for orders in terminal `READY` status. Exclude `PLACED`, `IN_PROGRESS`, and `CANCELLED` orders. | `0`. |
 | `earliestParticipant`, `latestParticipant` | Select the minimum or maximum original `participants.joined_at`, including inactive participants. Resuming a session does not change join time. | `null` if the session has no participants. |
 | `biggestDrinker` | Sum `order_items.quantity` in `READY` orders per participant and select the highest total. | `null` if nobody has a ready item. |
 | `mostComplicatedOrder` | Consider `READY` orders. Score each order as the number of saved order-item lines, plus the number of saved customization choices across those lines, plus one when `orders.note` is nonblank. Item quantity does not increase complexity. Select the highest score. | `null` if there are no ready orders. |
 
-For this MVP, every ready menu-item unit counts as a drink in `drinksMade` and `biggestDrinker`. Menu `category` is a free-form, editable display group and is not saved on order items. Filtering by its current value would change historical counts after a menu edit. Reliable food-versus-drink reporting would require an immutable item type on each order snapshot.
+For this MVP, every ready menu-item unit counts as a drink in `drinksMade` and `biggestDrinker`. Menu `category` is a free-form, editable display group and is not saved on order items. Filtering by its current value would change historical counts after a menu edit. The same item-unit rule applies to average drink-making time. Legacy completed orders without timestamps still count as drinks made but do not contribute to the average; no timestamps are inferred or backfilled. Reliable food-versus-drink reporting would require an immutable item type on each order snapshot.
 
 Break participant metric ties by `participants.joined_at` ascending, then participant UUID ascending. For latest join, sort join time descending and UUID ascending when times match. Break complexity-score ties by `orders.placed_at` ascending, then order UUID ascending. A single participant can be both richest and poorest, or both earliest and latest. Display names use the participant's current name; order summaries use saved order-item names and customizations.
 
 The most complicated order summary is plain text generated from saved item names and quantities, the number of customization choices, and whether a note exists. Do not include note text or customization values. Keep it at most 160 Unicode characters, including any truncation marker, and escape it when rendered. For example, `1× Latte · 3 choices · special note` has a score of 5: one item line, three choices, and a note. The summary is not taken from the mutable menu item.
 
-All eight keys are always present. `drinksMade`, `balance`, `count`, `drinkCount`, and `score` are JSON integers. Winner fields are either an object with the fields shown below or explicit JSON `null`; they are never omitted. Join timestamps use ISO-8601 strings. A newly created session returns HTTP 200 and the empty payload below to an authorized admin.
+All ten keys are always present. `totalCreditsSpent`, `drinksMade`, `balance`, `count`, `drinkCount`, and `score` are JSON integers. `averageDrinkMakeSeconds` is a JSON number (fractional seconds allowed) or explicit `null`; a measured zero is `0`, not `null`. The dashboards round the duration to the nearest second for display. Winner fields are either an object with the fields shown below or explicit JSON `null`; they are never omitted. Join timestamps use ISO-8601 strings. A newly created session returns HTTP 200 and the empty payload below to an authorized admin.
 
 Inactive participants remain in historical aggregates, although deactivation revokes their own access token. A `REVOKED` completion stops contributing to the completion count; its reward remains in the append-only ledger unless a separate compensating entry is posted. A `CANCELLED` order contributes no drinks, but its spend remains in the ledger unless refunded. Authorized metrics reads remain available after a session closes.
 
@@ -597,6 +599,8 @@ Inactive participants remain in historical aggregates, although deactivation rev
   "poorestParticipant": { "displayName": "Alex", "balance": 0 },
   "topChallengeCompleter": { "displayName": "Sarah", "count": 4 },
   "drinksMade": 12,
+  "totalCreditsSpent": 24,
+  "averageDrinkMakeSeconds": 125.4,
   "earliestParticipant": { "displayName": "Nina", "joinedAt": "2026-08-18T02:00:00Z" },
   "latestParticipant": { "displayName": "Tom", "joinedAt": "2026-08-18T02:45:00Z" },
   "biggestDrinker": { "displayName": "Matai", "drinkCount": 3 },
@@ -616,6 +620,8 @@ Inactive participants remain in historical aggregates, although deactivation rev
   "poorestParticipant": null,
   "topChallengeCompleter": null,
   "drinksMade": 0,
+  "totalCreditsSpent": 0,
+  "averageDrinkMakeSeconds": null,
   "earliestParticipant": null,
   "latestParticipant": null,
   "biggestDrinker": null,

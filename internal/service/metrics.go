@@ -49,14 +49,16 @@ type ComplicatedOrderMetric struct {
 }
 
 type SessionMetrics struct {
-	RichestParticipant    *BalanceMetric          `json:"richestParticipant"`
-	PoorestParticipant    *BalanceMetric          `json:"poorestParticipant"`
-	TopChallengeCompleter *ChallengeMetric        `json:"topChallengeCompleter"`
-	DrinksMade            int64                   `json:"drinksMade"`
-	EarliestParticipant   *ArrivalMetric          `json:"earliestParticipant"`
-	LatestParticipant     *ArrivalMetric          `json:"latestParticipant"`
-	BiggestDrinker        *DrinkMetric            `json:"biggestDrinker"`
-	MostComplicatedOrder  *ComplicatedOrderMetric `json:"mostComplicatedOrder"`
+	TotalCreditsSpent       int64                   `json:"totalCreditsSpent"`
+	AverageDrinkMakeSeconds *float64                `json:"averageDrinkMakeSeconds"`
+	RichestParticipant      *BalanceMetric          `json:"richestParticipant"`
+	PoorestParticipant      *BalanceMetric          `json:"poorestParticipant"`
+	TopChallengeCompleter   *ChallengeMetric        `json:"topChallengeCompleter"`
+	DrinksMade              int64                   `json:"drinksMade"`
+	EarliestParticipant     *ArrivalMetric          `json:"earliestParticipant"`
+	LatestParticipant       *ArrivalMetric          `json:"latestParticipant"`
+	BiggestDrinker          *DrinkMetric            `json:"biggestDrinker"`
+	MostComplicatedOrder    *ComplicatedOrderMetric `json:"mostComplicatedOrder"`
 }
 
 // GetMetrics confirms tenant ownership before composing the persisted metric
@@ -79,7 +81,11 @@ func (s *MetricService) GetMetrics(ctx context.Context, tenantID, sessionID stri
 	if err != nil {
 		return SessionMetrics{}, fmt.Errorf("get order metrics: %w", err)
 	}
-	result := SessionMetrics{DrinksMade: orders.DrinksMade}
+	result := SessionMetrics{
+		DrinksMade:              orders.DrinksMade,
+		TotalCreditsSpent:       people.TotalCreditsSpent,
+		AverageDrinkMakeSeconds: orders.AverageDrinkMakeSeconds,
+	}
 	if people.Richest != nil {
 		result.RichestParticipant = &BalanceMetric{DisplayName: people.Richest.DisplayName, Balance: people.Richest.Balance}
 	}

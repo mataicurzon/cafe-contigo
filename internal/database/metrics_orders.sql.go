@@ -120,6 +120,34 @@ func (q *Queries) GetMostComplicatedOrderMetric(ctx context.Context, arg GetMost
 	return i, err
 }
 
+const getReadyDrinkTimingMetric = `-- name: GetReadyDrinkTimingMetric :one
+SELECT COALESCE(SUM(EXTRACT(EPOCH FROM (o.ready_at - o.placed_at)) * oi.quantity), 0)::double precision AS total_drink_seconds,
+    COALESCE(SUM(oi.quantity), 0)::bigint AS timed_drink_count
+FROM orders o
+JOIN order_items oi
+    ON oi.tenant_id = o.tenant_id AND oi.session_id = o.session_id
+    AND oi.order_id = o.id
+WHERE o.tenant_id = $1 AND o.session_id = $2 AND o.status = 'READY'
+    AND o.ready_at IS NOT NULL AND o.ready_at >= o.placed_at
+`
+
+type GetReadyDrinkTimingMetricParams struct {
+	TenantID  pgtype.UUID
+	SessionID pgtype.UUID
+}
+
+type GetReadyDrinkTimingMetricRow struct {
+	TotalDrinkSeconds float64
+	TimedDrinkCount   int64
+}
+
+func (q *Queries) GetReadyDrinkTimingMetric(ctx context.Context, arg GetReadyDrinkTimingMetricParams) (GetReadyDrinkTimingMetricRow, error) {
+	row := q.db.QueryRow(ctx, getReadyDrinkTimingMetric, arg.TenantID, arg.SessionID)
+	var i GetReadyDrinkTimingMetricRow
+	err := row.Scan(&i.TotalDrinkSeconds, &i.TimedDrinkCount)
+	return i, err
+}
+
 const listComplicatedOrderSummaryItems = `-- name: ListComplicatedOrderSummaryItems :many
 SELECT menu_item_name, quantity FROM order_items
 WHERE tenant_id = $1 AND session_id = $2 AND order_id = $3

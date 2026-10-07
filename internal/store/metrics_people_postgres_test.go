@@ -116,7 +116,7 @@ func TestSessionPeopleMetricsWithPostgres(t *testing.T) {
 	sessionA := createSession(tenantA, "a")
 	sessionB := createSession(tenantA, "b")
 	sessionC := createSession(tenantB, "c")
-	if got := read(tenantA, sessionA); got.Richest != nil || got.Poorest != nil ||
+	if got := read(tenantA, sessionA); got.TotalCreditsSpent != 0 || got.Richest != nil || got.Poorest != nil ||
 		got.TopChallengeCompleter != nil || got.Earliest != nil || got.Latest != nil {
 		t.Fatalf("empty session winners = %+v", got)
 	}
@@ -193,7 +193,7 @@ func TestSessionPeopleMetricsWithPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 	got = read(tenantA, sessionA)
-	if got.Richest.ParticipantID != alex || got.Richest.Balance != 7 || got.TopChallengeCompleter.ParticipantID != casey {
+	if got.TotalCreditsSpent != 0 || got.Richest.ParticipantID != alex || got.Richest.Balance != 7 || got.TopChallengeCompleter.ParticipantID != casey {
 		t.Fatalf("revoked completion reward and count = %+v", got)
 	}
 	var orderID string
@@ -208,7 +208,7 @@ func TestSessionPeopleMetricsWithPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 	got = read(tenantA, sessionA)
-	if got.Richest.ParticipantID != alex || got.Richest.Balance != 5 {
+	if got.TotalCreditsSpent != 2 || got.Richest.ParticipantID != alex || got.Richest.Balance != 5 {
 		t.Fatalf("order spend missing from balance = %+v", got.Richest)
 	}
 	if _, err := pool.Exec(ctx, `INSERT INTO currency_ledger_entries
@@ -217,7 +217,7 @@ func TestSessionPeopleMetricsWithPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 	got = read(tenantA, sessionA)
-	if got.Richest.ParticipantID != alex || got.Richest.Balance != 7 {
+	if got.TotalCreditsSpent != 2 || got.Richest.ParticipantID != alex || got.Richest.Balance != 7 {
 		t.Fatalf("order refund missing from balance = %+v", got.Richest)
 	}
 
@@ -226,18 +226,45 @@ func TestSessionPeopleMetricsWithPostgres(t *testing.T) {
 	} {
 		person := createParticipant(scope.tenant, scope.session, scope.name, joinedEarly.Add(-time.Hour))
 		addAdjustment(scope.tenant, scope.session, person, 1000)
+		var foreignOrder string
+		if err := pool.QueryRow(ctx, `INSERT INTO orders (tenant_id, session_id, participant_id, total_amount, queue_position)
+			VALUES ($1, $2, $3, 1000, 1) RETURNING id::text`, scope.tenant, scope.session, person).Scan(&foreignOrder); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := repo.InsertOrderSpend(ctx, scope.tenant, scope.session, person, foreignOrder); err != nil {
+			t.Fatal(err)
+		}
 		foreignChallenge := createChallenge(scope.tenant, scope.session)
 		for range 4 {
 			addCompletion(scope.tenant, scope.session, foreignChallenge, person, "ACCEPTED")
 		}
 	}
 	got = read(tenantA, sessionA)
-	if got.Richest.ParticipantID != alex || got.Richest.Balance != 7 ||
+	if got.TotalCreditsSpent != 2 || got.Richest.ParticipantID != alex || got.Richest.Balance != 7 ||
 		got.TopChallengeCompleter.ParticipantID != casey || got.TopChallengeCompleter.Count != 2 ||
 		got.Earliest.ParticipantID != alex {
 		t.Fatalf("cross-session or cross-tenant contamination = %+v", got)
 	}
-	if got := read(tenantB, sessionA); got.Richest != nil || got.TopChallengeCompleter != nil || got.Earliest != nil {
+	if got := read(tenantB, sessionA); got.TotalCreditsSpent != 0 || got.Richest != nil || got.TopChallengeCompleter != nil || got.Earliest != nil {
 		t.Fatalf("mismatched tenant/session returned winners = %+v", got)
+	}
+
+	// Historical gross spending includes inactive guests and cancelled orders,
+	// and uses a bigint aggregate even when totals exceed a single int32 price.
+	for i, amount := range []int{0, 3, 1_500_000_000, 1_500_000_000} {
+		var id string
+		if err := pool.QueryRow(ctx, `INSERT INTO orders
+			(tenant_id, session_id, participant_id, total_amount, queue_position, status)
+			VALUES ($1, $2, $3, $4, $5, 'CANCELLED') RETURNING id::text`, tenantA, sessionA, casey, amount, i+2).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		if amount > 0 {
+			if _, err := repo.InsertOrderSpend(ctx, tenantA, sessionA, casey, id); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if got := read(tenantA, sessionA); got.TotalCreditsSpent != 3_000_000_005 {
+		t.Fatalf("gross spend excluded cancelled/inactive history or overflowed: %d", got.TotalCreditsSpent)
 	}
 }

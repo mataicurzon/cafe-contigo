@@ -264,7 +264,7 @@ The participant and admin endpoints return the same session-scoped payload defin
 
 Acceptance:
 
-- Metrics show richest/poorest, top challenge completer, drinks made, earliest/latest, biggest drinker, and most complicated order.
+- Metrics show richest/poorest, top challenge completer, drinks made, earliest/latest, biggest drinker, most complicated order, total credits spent, and average drink-making time.
 - Values update after challenge completion, ledger adjustment, or order readiness within the visible-page polling interval. Revoked completions and cancelled orders follow the documented rules.
 - Empty/new sessions return zero drinks and null winners without errors; ties resolve deterministically.
 - Authorized metrics reads continue after session close, with the same payload for participants and admins.
