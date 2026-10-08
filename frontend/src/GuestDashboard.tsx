@@ -2,10 +2,15 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Button } from '@heroui/react'
 import { Link, useLocation, useNavigate } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
+import { QRCodeSVG } from 'qrcode.react'
 import { api, errorMessage, isUnauthorized } from './api'
 import { guestSessionChangedEvent, readGuestSession } from './guestSession'
 import './AdminPages.css'
 import './GuestDashboard.css'
+
+// Currently hard coded. Attach the Venmo URL to the associated cafe session and
+// return it in participant context so each session can have a different Venmo link.
+const venmoURL = 'https://venmo.com/u/Matai-Curzon'
 
 const destinations = [
   { name: 'Challenges', path: '/app/challenges', icon: 'challenges' },
@@ -122,6 +127,16 @@ export function GuestDashboardPage() {
       {activeOrders.isPending && <p role="status">Loading your orders…</p>}
       {activeList && <div className="participant-active-list">{activeList.map((order) => <article key={order.id} className="participant-active-card" aria-label={`Order #${order.queuePosition}`}><strong>Order #{order.queuePosition}</strong><span>{order.items.map((item) => `${item.quantity} × ${item.menuItemName}`).join(', ')}</span><small>{order.status.toLowerCase().replace('_', ' ')} · {order.totalAmount} credits</small></article>)}</div>}
     </section>}
-
+    <section className="participant-support" aria-labelledby="participant-support-title">
+      <div className="participant-support-copy">
+        <h2 id="participant-support-title">Support the cafe</h2>
+        <p>Want to chip in? Scan the code or open Venmo to send a little love. Contributions are completely optional.</p>
+        <a className="participant-action" href={venmoURL} target="_blank" rel="noopener noreferrer">Open Venmo</a>
+      </div>
+      <figure className="participant-support-qr">
+        <QRCodeSVG value={venmoURL} size={180} marginSize={4} level="M" role="img" aria-label="QR code for Matai Curzon’s Venmo profile" />
+        <figcaption>@Matai-Curzon</figcaption>
+      </figure>
+    </section>
   </GuestShell>
 }
