@@ -21,6 +21,15 @@
 .participant-state .eyebrow, .participant-state p { margin: 0; }
 .participant-state p:not(.eyebrow) { color: var(--muted-foreground); line-height: 1.6; }
 .participant-action { display: inline-flex; min-height: 44px; align-items: center; margin-top: 5px; padding: 0 18px; border-radius: 11px; background: var(--accent); color: var(--accent-foreground); font-size: .9rem; font-weight: 750; text-decoration: none; }
+.participant-support { display: flex; align-items: center; justify-content: space-between; gap: 24px; margin-top: 28px; padding: 24px; border: 1px solid var(--border); border-radius: 24px; background: var(--surface); }
+.participant-support-copy { max-width: 480px; min-width: 0; }
+.participant-support h2 { margin: 0; font-family: var(--font-display); font-size: 1.6rem; letter-spacing: -.03em; }
+.participant-support p { margin: 12px 0 16px; color: var(--muted-foreground); line-height: 1.6; }
+.participant-support .participant-action:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+.participant-support-qr { flex: 0 0 auto; margin: 0; text-align: center; }
+.participant-support-qr svg { display: block; border-radius: 12px; }
+.participant-support-qr figcaption { margin-top: 8px; color: var(--muted-foreground); font-size: .85rem; }
+@media (max-width: 580px) { .participant-support { flex-direction: column; align-items: stretch; padding: 20px; } .participant-support-qr { align-self: center; } }
 .guest-challenges-heading { display: flex; justify-content: space-between; align-items: end; gap: 18px; margin: 20px 0 30px; }
 .guest-challenges-heading h1, .guest-challenge-detail h1 { margin: 0; font-family: var(--font-display); font-size: clamp(2.65rem, 8vw, 4.5rem); line-height: 1.05; letter-spacing: -.055em; }
 .guest-challenges-heading p, .guest-challenge-detail > p:not(.eyebrow, .success-notice, .guest-challenge-note) { color: var(--muted-foreground); line-height: 1.55; }
