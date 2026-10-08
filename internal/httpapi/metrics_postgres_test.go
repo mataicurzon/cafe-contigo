@@ -157,13 +157,13 @@ func TestSessionMetricsAPIWithPostgres(t *testing.T) {
 	}
 	var emptyJSON map[string]any
 	decode(expect(request("GET", adminMetricsPath, "", adminCookie), http.StatusOK), &emptyJSON)
-	if len(emptyJSON) != 8 {
-		t.Fatalf("empty payload has %d keys, want 8: %+v", len(emptyJSON), emptyJSON)
+	if len(emptyJSON) != 10 {
+		t.Fatalf("empty payload has %d keys, want 10: %+v", len(emptyJSON), emptyJSON)
 	}
 	for key, value := range emptyJSON {
-		if key == "drinksMade" {
+		if key == "drinksMade" || key == "totalCreditsSpent" {
 			if value != float64(0) {
-				t.Fatalf("empty drinksMade = %v", value)
+				t.Fatalf("empty %s = %v", key, value)
 			}
 		} else if value != nil {
 			t.Fatalf("empty %s = %v, want null", key, value)
@@ -210,17 +210,21 @@ func TestSessionMetricsAPIWithPostgres(t *testing.T) {
 	decode(expect(request("POST", adminPath+"/menu", `{"name":"Latte","priceAmount":2}`, adminCookie), http.StatusCreated), &item)
 	var placed service.PlaceOrderResult
 	decode(expect(request("POST", guestPath+"/orders", fmt.Sprintf(`{"items":[{"menuItemID":%q,"quantity":1}]}`, item.ID), guestCookie), http.StatusCreated), &placed)
-	if got := readMetrics(adminMetricsPath, adminCookie); got.DrinksMade != 0 || got.BiggestDrinker != nil || got.MostComplicatedOrder != nil || got.RichestParticipant.Balance != 3 {
+	if got := readMetrics(adminMetricsPath, adminCookie); got.DrinksMade != 0 || got.BiggestDrinker != nil || got.MostComplicatedOrder != nil || got.RichestParticipant.Balance != 3 || got.TotalCreditsSpent != 2 || got.AverageDrinkMakeSeconds != nil {
 		t.Fatalf("placed order metrics = %+v", got)
 	}
 	statusPath := adminPath + "/orders/" + placed.Order.ID + "/status"
 	expect(request("PATCH", statusPath, `{"status":"IN_PROGRESS"}`, adminCookie), http.StatusOK)
-	if got := readMetrics(guestMetricsPath, guestCookie); got.DrinksMade != 0 {
+	if got := readMetrics(guestMetricsPath, guestCookie); got.DrinksMade != 0 || got.TotalCreditsSpent != 2 || got.AverageDrinkMakeSeconds != nil {
 		t.Fatalf("in-progress order counted as made: %+v", got)
 	}
 	expect(request("PATCH", statusPath, `{"status":"READY"}`, adminCookie), http.StatusOK)
+	if _, err := pool.Exec(ctx, `UPDATE orders SET placed_at = ready_at - interval '90.5 seconds',
+        in_progress_at = ready_at - interval '30 seconds' WHERE id = $1`, placed.Order.ID); err != nil {
+		t.Fatal(err)
+	}
 	ready := readMetrics(guestMetricsPath, guestCookie)
-	if ready.DrinksMade != 1 || ready.BiggestDrinker == nil || ready.BiggestDrinker.DrinkCount != 1 ||
+	if ready.TotalCreditsSpent != 2 || ready.AverageDrinkMakeSeconds == nil || *ready.AverageDrinkMakeSeconds != 90.5 || ready.DrinksMade != 1 || ready.BiggestDrinker == nil || ready.BiggestDrinker.DrinkCount != 1 ||
 		ready.MostComplicatedOrder == nil || ready.MostComplicatedOrder.Score != 1 || ready.MostComplicatedOrder.Summary != "1× Latte" {
 		t.Fatalf("ready order did not update metrics: %+v", ready)
 	}
@@ -234,7 +238,7 @@ func TestSessionMetricsAPIWithPostgres(t *testing.T) {
 	}
 	expect(request("POST", adminPath+"/participants/"+participantID+"/ledger-adjustments", `{"amount":2,"note":"bonus"}`, adminCookie), http.StatusCreated)
 	adjusted := readMetrics(guestMetricsPath, guestCookie)
-	if adjusted.RichestParticipant.Balance != 5 {
+	if adjusted.RichestParticipant.Balance != 5 || adjusted.TotalCreditsSpent != 2 {
 		t.Fatalf("ledger adjustment did not update balance: %+v", adjusted)
 	}
 
@@ -257,10 +261,10 @@ func TestSessionMetricsAPIWithPostgres(t *testing.T) {
 		joinedTwo.EarliestParticipant.DisplayName != "Alex" || !joinedTwo.EarliestParticipant.JoinedAt.Equal(earlyJoin) ||
 		joinedTwo.LatestParticipant.DisplayName != "Blair" || !joinedTwo.LatestParticipant.JoinedAt.Equal(lateJoin) ||
 		joinedTwo.TopChallengeCompleter.DisplayName != "Alex" || joinedTwo.TopChallengeCompleter.Count != 1 ||
-		joinedTwo.DrinksMade != 1 || joinedTwo.BiggestDrinker.DisplayName != "Alex" || joinedTwo.BiggestDrinker.DrinkCount != 1 ||
+		joinedTwo.TotalCreditsSpent != 2 || joinedTwo.AverageDrinkMakeSeconds == nil || *joinedTwo.AverageDrinkMakeSeconds != 90.5 || joinedTwo.DrinksMade != 1 || joinedTwo.BiggestDrinker.DisplayName != "Alex" || joinedTwo.BiggestDrinker.DrinkCount != 1 ||
 		joinedTwo.MostComplicatedOrder.ParticipantDisplayName != "Alex" || joinedTwo.MostComplicatedOrder.Score != 1 ||
 		joinedTwo.MostComplicatedOrder.Summary != "1× Latte" {
-		t.Fatalf("two-guest metrics did not show all eight fields: %+v", joinedTwo)
+		t.Fatalf("two-guest metrics did not show all ten fields: %+v", joinedTwo)
 	}
 	if adminView := readMetrics(adminMetricsPath, adminCookie); !reflect.DeepEqual(joinedTwo, adminView) {
 		t.Fatalf("two-guest participant/admin payloads differ: guest=%+v admin=%+v", joinedTwo, adminView)
@@ -286,7 +290,7 @@ func TestSessionMetricsAPIWithPostgres(t *testing.T) {
 	var cancelled service.PlaceOrderResult
 	decode(expect(request("POST", guestPath+"/orders", fmt.Sprintf(`{"items":[{"menuItemID":%q,"quantity":2}],"note":"private note"}`, item.ID), blairCookie), http.StatusCreated), &cancelled)
 	placedBlair := readMetrics(adminMetricsPath, adminCookie)
-	if placedBlair.DrinksMade != 1 || placedBlair.BiggestDrinker.DisplayName != "Alex" ||
+	if placedBlair.TotalCreditsSpent != 6 || placedBlair.AverageDrinkMakeSeconds == nil || *placedBlair.AverageDrinkMakeSeconds != 90.5 || placedBlair.DrinksMade != 1 || placedBlair.BiggestDrinker.DisplayName != "Alex" ||
 		placedBlair.MostComplicatedOrder.Summary != "1× Latte" || placedBlair.PoorestParticipant.DisplayName != "Blair" ||
 		placedBlair.PoorestParticipant.Balance != 1 {
 		t.Fatalf("placed order changed ready metrics or missed spend: %+v", placedBlair)

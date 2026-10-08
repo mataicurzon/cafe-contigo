@@ -28,9 +28,10 @@ type ComplicatedOrderLeader struct {
 }
 
 type SessionOrderMetrics struct {
-	DrinksMade           int64
-	BiggestDrinker       *DrinkLeader
-	MostComplicatedOrder *ComplicatedOrderLeader
+	AverageDrinkMakeSeconds *float64
+	DrinksMade              int64
+	BiggestDrinker          *DrinkLeader
+	MostComplicatedOrder    *ComplicatedOrderLeader
 }
 
 // GetSessionOrderMetrics reads completed drink quantities and the most
@@ -42,6 +43,16 @@ func (s *Store) GetSessionOrderMetrics(ctx context.Context, tenantID, sessionID 
 		return SessionOrderMetrics{}, err
 	}
 	var metrics SessionOrderMetrics
+	timing, err := s.Queries.GetReadyDrinkTimingMetric(ctx, database.GetReadyDrinkTimingMetricParams{
+		TenantID: tenant, SessionID: session,
+	})
+	if err != nil {
+		return SessionOrderMetrics{}, err
+	}
+	if timing.TimedDrinkCount > 0 {
+		average := timing.TotalDrinkSeconds / float64(timing.TimedDrinkCount)
+		metrics.AverageDrinkMakeSeconds = &average
+	}
 
 	metrics.DrinksMade, err = s.Queries.CountReadyDrinkUnits(ctx, database.CountReadyDrinkUnitsParams{
 		TenantID: tenant, SessionID: session,

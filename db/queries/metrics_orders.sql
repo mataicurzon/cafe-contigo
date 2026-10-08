@@ -1,3 +1,13 @@
+-- name: GetReadyDrinkTimingMetric :one
+SELECT COALESCE(SUM(EXTRACT(EPOCH FROM (o.ready_at - o.placed_at)) * oi.quantity), 0)::double precision AS total_drink_seconds,
+    COALESCE(SUM(oi.quantity), 0)::bigint AS timed_drink_count
+FROM orders o
+JOIN order_items oi
+    ON oi.tenant_id = o.tenant_id AND oi.session_id = o.session_id
+    AND oi.order_id = o.id
+WHERE o.tenant_id = $1 AND o.session_id = $2 AND o.status = 'READY'
+    AND o.ready_at IS NOT NULL AND o.ready_at >= o.placed_at;
+
 -- name: CountReadyDrinkUnits :one
 SELECT COALESCE(SUM(oi.quantity), 0)::bigint AS drinks_made
 FROM orders o

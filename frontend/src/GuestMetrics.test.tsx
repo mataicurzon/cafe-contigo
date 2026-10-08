@@ -11,6 +11,7 @@ const firstID = '11111111-1111-1111-1111-111111111111'
 const secondID = '22222222-2222-2222-2222-222222222222'
 const metricPath = (id: string) => `/api/sessions/${id}/metrics`
 const populated: SessionMetrics = {
+  totalCreditsSpent: 2_500, averageDrinkMakeSeconds: 125.4,
   richestParticipant: { displayName: 'Alex', balance: 1_250 },
   poorestParticipant: { displayName: 'Blair', balance: -4 },
   topChallengeCompleter: { displayName: 'Casey', count: 3 },
@@ -21,6 +22,7 @@ const populated: SessionMetrics = {
   mostComplicatedOrder: { participantDisplayName: 'Gale', score: 7, summary: '2 × Latte with oat milk' },
 }
 const empty: SessionMetrics = {
+  totalCreditsSpent: 0, averageDrinkMakeSeconds: null,
   richestParticipant: null, poorestParticipant: null, topChallengeCompleter: null, drinksMade: 0,
   earliestParticipant: null, latestParticipant: null, biggestDrinker: null, mostComplicatedOrder: null,
 }
@@ -49,7 +51,21 @@ beforeEach(() => {
 
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks() })
 
-it('shows all eight participant metrics through the dashboard navigation', async () => {
+it.each([
+  { seconds: 0, display: '0s' },
+  { seconds: 59.5, display: '1m 0s' },
+  { seconds: 3600, display: '60m 0s' },
+])('shows a timed average of $seconds seconds and a single spent credit', async ({ seconds, display }) => {
+  rememberGuestSession({ sessionID: firstID, publicSlug: 'first-cafe' })
+  reply = () => ({ body: { ...empty, totalCreditsSpent: 1, averageDrinkMakeSeconds: seconds } })
+  page()
+  const spent = await screen.findByRole('article', { name: 'Total credits spent' })
+  expect(within(spent).getByRole('group', { name: '1 credit' })).toBeInTheDocument()
+  expect(within(screen.getByRole('article', { name: 'Average drink-making time' })).getByRole('group', { name: display })).toBeInTheDocument()
+  expect(screen.queryByText(/The cafe is just getting started/)).not.toBeInTheDocument()
+})
+
+it('shows all ten participant metrics through the dashboard navigation', async () => {
   const user = userEvent.setup()
   rememberGuestSession({ sessionID: firstID, publicSlug: 'first-cafe' })
   reply = (path) => path === metricPath(firstID) ? { body: populated }
@@ -66,6 +82,8 @@ it('shows all eight participant metrics through the dashboard navigation', async
   expect(within(card('Poorest participant')).getByText('Blair')).toBeInTheDocument()
   expect(within(card('Top challenge completer')).getByRole('group', { name: '3 challenges completed' })).toBeInTheDocument()
   expect(within(card('Drinks made')).getByText('8')).toBeInTheDocument()
+  expect(within(card('Total credits spent')).getByRole('group', { name: '2,500 credits' })).toBeInTheDocument()
+  expect(within(card('Average drink-making time')).getByRole('group', { name: '2m 5s' })).toBeInTheDocument()
   expect(within(card('Earliest participant')).getByText(/Joined .*2026/)).toBeInTheDocument()
   expect(within(card('Latest participant')).getByText(/Joined .*2026/)).toBeInTheDocument()
   expect(within(card('Biggest drinker')).getByRole('group', { name: '4 drinks' })).toBeInTheDocument()
@@ -84,6 +102,8 @@ it('shows useful copy for a new session and asks for an invitation if no session
   expect(await screen.findByText(/The cafe is just getting started/)).toBeInTheDocument()
   expect(screen.getAllByText('No one yet')).toHaveLength(7)
   expect(screen.getByText('No drinks made yet.')).toBeInTheDocument()
+  expect(screen.getByText('No credits spent yet.')).toBeInTheDocument()
+  expect(screen.getByText('No timed drinks made yet.')).toBeInTheDocument()
   expect(screen.getByText('No orders placed yet.')).toBeInTheDocument()
 })
 
@@ -92,12 +112,14 @@ it('polls while visible, pauses while hidden, refreshes on return, and stops aft
   const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
   vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
   let drinksMade = 0
-  reply = () => ({ body: { ...populated, drinksMade } })
+  reply = () => ({ body: { ...populated, drinksMade, totalCreditsSpent: drinksMade, averageDrinkMakeSeconds: drinksMade === 0 ? null : drinksMade * 60 } })
   const { router } = page()
   expect(await screen.findByRole('heading', { name: 'Live metrics' })).toBeInTheDocument()
   drinksMade = 1
   await act(async () => { await vi.advanceTimersByTimeAsync(5000) })
   await waitFor(() => expect(within(screen.getByRole('heading', { name: 'Drinks made' }).closest('article')!).getByText('1')).toBeInTheDocument())
+  expect(within(screen.getByRole('heading', { name: 'Total credits spent' }).closest('article')!).getByRole('group', { name: '1 credit' })).toBeInTheDocument()
+  expect(within(screen.getByRole('heading', { name: 'Average drink-making time' }).closest('article')!).getByRole('group', { name: '1m 0s' })).toBeInTheDocument()
   const reads = paths.length
   visibility.mockReturnValue('hidden')
   fireEvent(document, new Event('visibilitychange'))

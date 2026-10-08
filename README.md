@@ -388,10 +388,11 @@ build, and UI tests. It then checks migration upgrades from version 1 and from
 a seeded version 5/7 database through the current schema, and runs the metrics
 HTTP scenario against that upgraded database. The command removes only its own
 containers; it does not reset the normal Compose database or photo volume. The
-HTTP metrics scenario checks all eight fields through both authenticated APIs
+HTTP metrics scenario checks all ten fields through both authenticated APIs
 as guests join, complete a challenge, place orders, and an admin marks an order
 ready. It also checks empty and closed sessions, ties, a revoked completion, a
-cancelled order, inactive history, tenant/session boundaries, and token access.
+cancelled order, gross spend, fractional timing, inactive history, tenant/session
+boundaries, and token access.
 The frontend tests check both dashboards' five-second visible polling, refresh
 on return, empty states, retries, expired auth, and session switches.
 
@@ -401,17 +402,21 @@ and a guest window:
 1. Sign in at `/admin/login`. Create a session with an active one-time challenge
    worth 10 credits and an available Latte priced at 2 credits. Open the
    session, then open **Live metrics** from its management page. Confirm the
-   new session shows zero drinks and no winners.
+   new session shows zero drinks, zero credits spent, no timed average, and no
+   winners.
 2. Open the guest link and join as Alex. The guest `/app/metrics` page and admin
    dashboard should show Alex as both balance winners and both arrival winners,
    with no challenge or order winners. Complete the challenge. Within five
    seconds while visible, both pages should show Alex as top completer with one
    completion and 10 credits.
-3. Order two Lattes. Before service, drinks made remains zero. In the admin
+3. Order two Lattes. Before service, drinks made remains zero, total credits spent
+   is four, and average drink-making time has no value yet. In the admin
    **Order queue**, start the order and mark it ready. Within five seconds,
    both dashboards should show two drinks made, Alex as biggest drinker with
    two drinks, and Alex's `2× Latte` as the most complicated order with score
-   one. Alex's balance should be six credits.
+   one. Alex's balance should be six credits. Credits spent remains four, and
+   average drink-making time shows placement-to-ready duration, including queue
+   time. Cancelled orders retain their recorded spend but do not affect timing.
 4. Join as Blair in another guest browser. The earliest arrival remains Alex,
    the latest becomes Blair, and Blair is poorest at zero credits. Close the
    session and confirm both dashboards still show the same history. Hidden

@@ -1,3 +1,8 @@
+-- name: GetTotalCreditsSpentMetric :one
+SELECT COALESCE(SUM(-amount::bigint), 0)::bigint AS total_credits_spent
+FROM currency_ledger_entries
+WHERE tenant_id = $1 AND session_id = $2 AND reason = 'ORDER_SPEND';
+
 -- name: GetRichestParticipantMetric :one
 SELECT p.id, p.display_name, p.joined_at,
     COALESCE(SUM(l.amount), 0)::bigint AS balance

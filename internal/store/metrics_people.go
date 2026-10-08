@@ -28,6 +28,7 @@ type ArrivalLeader struct {
 }
 
 type SessionPeopleMetrics struct {
+	TotalCreditsSpent     int64
 	Richest               *BalanceLeader
 	Poorest               *BalanceLeader
 	TopChallengeCompleter *ChallengeCompletionLeader
@@ -44,6 +45,12 @@ func (s *Store) GetSessionPeopleMetrics(ctx context.Context, tenantID, sessionID
 		return SessionPeopleMetrics{}, err
 	}
 	var metrics SessionPeopleMetrics
+	metrics.TotalCreditsSpent, err = s.Queries.GetTotalCreditsSpentMetric(ctx, database.GetTotalCreditsSpentMetricParams{
+		TenantID: tenant, SessionID: session,
+	})
+	if err != nil {
+		return SessionPeopleMetrics{}, err
+	}
 
 	richest, err := s.Queries.GetRichestParticipantMetric(ctx, database.GetRichestParticipantMetricParams{
 		TenantID: tenant, SessionID: session,
