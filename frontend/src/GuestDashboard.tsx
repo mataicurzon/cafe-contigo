@@ -130,7 +130,7 @@ export function GuestDashboardPage() {
     <section className="participant-support" aria-labelledby="participant-support-title">
       <div className="participant-support-copy">
         <h2 id="participant-support-title">Support the cafe</h2>
-        <p>Want to chip in? Scan the code or open Venmo to send a little love. Contributions are completely optional.</p>
+        <p>My venmo if you want to chip in for the beans and milk :)</p>
         <a className="participant-action" href={venmoURL} target="_blank" rel="noopener noreferrer">Open Venmo</a>
       </div>
       <figure className="participant-support-qr">
