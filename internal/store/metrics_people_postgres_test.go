@@ -145,6 +145,31 @@ func TestSessionPeopleMetricsWithPostgres(t *testing.T) {
 		t.Fatalf("zero-balance and timestamp ties = %+v", got)
 	}
 
+	setActive := func(participant string, active bool) {
+		t.Helper()
+		if _, err := repo.SetParticipantActive(ctx, tenantA, sessionA, participant, active); err != nil {
+			t.Fatal(err)
+		}
+	}
+	setActive(alex, false)
+	got = read(tenantA, sessionA)
+	if got.Earliest == nil || got.Earliest.ParticipantID != firstLate || !got.Earliest.JoinedAt.Equal(joinedLate) {
+		t.Fatalf("earliest active participant and timestamp tie = %+v", got.Earliest)
+	}
+	setActive(blair, false)
+	setActive(casey, false)
+	got = read(tenantA, sessionA)
+	if got.Earliest != nil || got.Latest == nil || got.Latest.ParticipantID != firstLate {
+		t.Fatalf("all inactive participants = %+v", got)
+	}
+	setActive(alex, true)
+	got = read(tenantA, sessionA)
+	if got.Earliest == nil || got.Earliest.ParticipantID != alex || !got.Earliest.JoinedAt.Equal(joinedEarly) {
+		t.Fatalf("reactivated earliest participant = %+v", got.Earliest)
+	}
+	setActive(blair, true)
+	setActive(casey, true)
+
 	addAdjustment(tenantA, sessionA, blair, 5)
 	addAdjustment(tenantA, sessionA, blair, -2)
 	addAdjustment(tenantA, sessionA, casey, 3)
