@@ -313,7 +313,13 @@ func TestSessionMetricsAPIWithPostgres(t *testing.T) {
 	expect(request("POST", "/api/public/sessions/"+session.PublicSlug+"/participants", `{"displayName":"New guest"}`), http.StatusConflict)
 	expect(request("POST", adminPath+"/participants/"+participantID+"/deactivate", "", adminCookie), http.StatusOK)
 	expect(request("GET", guestMetricsPath, "", guestCookie), http.StatusUnauthorized)
-	if inactive := readMetrics(adminMetricsPath, adminCookie); !reflect.DeepEqual(final, inactive) {
-		t.Fatalf("inactive participant history disappeared: before=%+v after=%+v", final, inactive)
+	expectedInactive := final
+	expectedInactive.EarliestParticipant = &service.ArrivalMetric{DisplayName: "Blair", JoinedAt: lateJoin}
+	inactive := readMetrics(adminMetricsPath, adminCookie)
+	if !reflect.DeepEqual(expectedInactive, inactive) {
+		t.Fatalf("inactive participant changed unexpected metrics: want=%+v got=%+v", expectedInactive, inactive)
+	}
+	if guestView := readMetrics(guestMetricsPath, blairCookie); !reflect.DeepEqual(inactive, guestView) {
+		t.Fatalf("inactive participant/admin payloads differ: guest=%+v admin=%+v", guestView, inactive)
 	}
 }

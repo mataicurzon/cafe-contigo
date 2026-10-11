@@ -41,7 +41,7 @@ LIMIT 1;
 
 -- name: GetEarliestParticipantMetric :one
 SELECT id, display_name, joined_at FROM participants
-WHERE tenant_id = $1 AND session_id = $2
+WHERE tenant_id = $1 AND session_id = $2 AND is_active = true
 ORDER BY joined_at ASC, id ASC
 LIMIT 1;
 
