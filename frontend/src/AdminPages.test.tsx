@@ -297,6 +297,7 @@ describe('admin participants', () => {
     reply = (requestPath) => requestPath === path ? { body: [current] } : requestPath === sessionPath ? { body: openSession } : { status: 404 }
     page(`/admin/sessions/${draft.id}/participants`)
     const card = await screen.findByRole('heading', { name: 'Alex Doe' })
+    await user.click(screen.getByRole('button', { name: 'Show details for Alex Doe' }))
     expect(within(card.closest('article')!).getByText('Balance').nextElementSibling).toHaveTextContent('0')
     expect(within(card.closest('article')!).getByText('Challenges completed').nextElementSibling).toHaveTextContent('0')
     current = { ...guest, balance: 5, challengeCompletionCount: 1 }
@@ -305,6 +306,7 @@ describe('admin participants', () => {
     expect(within(screen.getByText('Challenges completed').closest('div')!).getByText('1')).toBeInTheDocument()
     cleanup()
     page(`/admin/sessions/${draft.id}/participants`)
+    await user.click(await screen.findByRole('button', { name: 'Show details for Alex Doe' }))
     const balanceLabel = await screen.findByText('Balance')
     expect(within(balanceLabel.closest('div')!).getByText('5')).toBeInTheDocument()
     expect(requests.filter((request) => request.path === path)).toHaveLength(3)

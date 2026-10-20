@@ -23,6 +23,7 @@ type AdminParticipantService interface {
 	SetAdminParticipantActive(context.Context, string, string, string, bool) (domain.ParticipantRecord, error)
 	CreateLedgerAdjustment(context.Context, service.LedgerAdjustmentInput) (service.LedgerAdjustmentResult, error)
 	ListAdminParticipantLedger(context.Context, string, string, string) ([]service.LedgerAdjustmentEntry, error)
+	ListAdminParticipantChallengeResponses(context.Context, string, string, string) ([]domain.ParticipantChallengeResponses, error)
 }
 
 type Handler struct {
@@ -45,6 +46,30 @@ func (h *Handler) RegisterAdminRoutes(r chi.Router) {
 	r.Post("/sessions/{sessionID}/participants/{participantID}/reactivate", h.ReactivateAdminParticipant)
 	r.Post("/sessions/{sessionID}/participants/{participantID}/ledger-adjustments", h.CreateAdminLedgerAdjustment)
 	r.Get("/sessions/{sessionID}/participants/{participantID}/ledger-adjustments", h.ListAdminParticipantLedger)
+	r.Get("/sessions/{sessionID}/participants/{participantID}/challenge-responses", h.ListAdminParticipantChallengeResponses)
+}
+
+func (h *Handler) ListAdminParticipantChallengeResponses(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	tenantID, ok := h.adminTenantID(w, r)
+	if !ok {
+		return
+	}
+	result, err := h.service.ListAdminParticipantChallengeResponses(r.Context(), tenantID,
+		chi.URLParam(r, "sessionID"), chi.URLParam(r, "participantID"))
+	if err != nil {
+		switch {
+		case errors.Is(err, service.ErrInvalidInput):
+			h.writeAPIError(w, http.StatusBadRequest, "INVALID_REQUEST", err.Error())
+		case errors.Is(err, service.ErrNotFound):
+			h.writeAPIError(w, http.StatusNotFound, "NOT_FOUND", "Participant or session not found")
+		default:
+			h.logger.Error("admin challenge responses failed", "error", err)
+			h.writeAPIError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Unable to list challenge responses")
+		}
+		return
+	}
+	response.WriteJSON(w, http.StatusOK, result)
 }
 
 func (h *Handler) ListAdminParticipantLedger(w http.ResponseWriter, r *http.Request) {
