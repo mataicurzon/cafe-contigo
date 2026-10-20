@@ -33,6 +33,10 @@ func (r *participantRepositoryStub) ListAdminParticipants(context.Context, strin
 	return []domain.ParticipantSummary{}, nil
 }
 
+func (r *participantRepositoryStub) ListAdminParticipantChallengeResponses(context.Context, string, string, string) ([]domain.ParticipantChallengeResponses, error) {
+	return []domain.ParticipantChallengeResponses{}, nil
+}
+
 func (r *participantRepositoryStub) GetParticipantJoinSession(_ context.Context, slug string) (store.ParticipantSession, error) {
 	if slug != "cafe-night" {
 		return store.ParticipantSession{}, store.ErrNotFound

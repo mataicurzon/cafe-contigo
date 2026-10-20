@@ -34,6 +34,7 @@ type ParticipantRepository interface {
 	CountActiveParticipantOrders(context.Context, string, string, string) (int64, error)
 	AdjustParticipantCurrency(context.Context, store.LedgerAdjustmentInput) (store.LedgerAdjustment, error)
 	ListParticipantLedgerEntries(context.Context, string, string, string) ([]store.LedgerHistoryEntry, error)
+	ListAdminParticipantChallengeResponses(context.Context, string, string, string) ([]domain.ParticipantChallengeResponses, error)
 }
 
 func (s *ParticipantService) ListAdminParticipants(ctx context.Context, tenantID, sessionID string) ([]domain.ParticipantSummary, error) {
@@ -212,6 +213,23 @@ func (s *ParticipantService) ListAdminParticipantLedger(ctx context.Context, ten
 		})
 	}
 	return entries, nil
+}
+
+func (s *ParticipantService) ListAdminParticipantChallengeResponses(ctx context.Context, tenantID, sessionID, participantID string) ([]domain.ParticipantChallengeResponses, error) {
+	if err := validateAdminParticipantIDs(sessionID, participantID); err != nil {
+		return nil, err
+	}
+	if _, err := s.repository.GetSession(ctx, tenantID, sessionID); err != nil {
+		return nil, sessionError(err)
+	}
+	if _, err := s.repository.GetParticipantByID(ctx, tenantID, sessionID, participantID); err != nil {
+		return nil, participantAdminError(err)
+	}
+	result, err := s.repository.ListAdminParticipantChallengeResponses(ctx, tenantID, sessionID, participantID)
+	if result == nil {
+		result = []domain.ParticipantChallengeResponses{}
+	}
+	return result, err
 }
 
 func (s *ParticipantService) JoinOrResumeParticipant(ctx context.Context, in JoinOrResumeParticipantInput) (JoinOrResumeParticipantResult, error) {

@@ -69,6 +69,27 @@ LEFT JOIN currency_ledger_entries l ON l.challenge_completion_id = cc.id AND l.r
 WHERE cc.tenant_id = $1 AND cc.session_id = $2 AND cc.participant_id = $3 AND cc.status = 'ACCEPTED'
 ORDER BY cc.completed_at DESC, cc.id DESC;
 
+-- name: ListAdminParticipantChallengeResponses :many
+SELECT c.id AS challenge_id, c.title AS challenge_title, c.evidence_type,
+    count(*)::bigint AS completion_count,
+    COALESCE(jsonb_agg(jsonb_build_object(
+        'id', cc.id,
+        'completedAt', cc.completed_at,
+        'response', cc.response,
+        'photoAssetID', CASE WHEN a.deleted_at IS NULL THEN a.id ELSE NULL END,
+        'photoHidden', a.hidden_at IS NOT NULL,
+        'photoUnavailable', cc.photo_asset_id IS NOT NULL AND (a.id IS NULL OR a.deleted_at IS NOT NULL)
+    ) ORDER BY cc.completed_at DESC, cc.id DESC) FILTER (
+        WHERE c.evidence_type <> 'NONE' OR cc.response <> '{}'::jsonb OR cc.photo_asset_id IS NOT NULL
+    ), '[]'::jsonb)::jsonb AS responses
+FROM challenge_completions cc
+JOIN challenges c ON c.id = cc.challenge_id AND c.tenant_id = cc.tenant_id AND c.session_id = cc.session_id
+LEFT JOIN assets a ON a.id = cc.photo_asset_id AND a.tenant_id = cc.tenant_id
+    AND a.session_id = cc.session_id AND a.participant_id = cc.participant_id
+WHERE cc.tenant_id = $1 AND cc.session_id = $2 AND cc.participant_id = $3 AND cc.status = 'ACCEPTED'
+GROUP BY c.id
+ORDER BY c.sort_order, c.created_at, c.id;
+
 -- name: InsertChallengeCompletion :one
 INSERT INTO challenge_completions (
     tenant_id, session_id, challenge_id, participant_id, response

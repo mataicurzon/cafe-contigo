@@ -52,6 +52,81 @@ beforeEach(() => {
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks() })
 
+it('starts each participant collapsed and expands cards independently with keyboard access', async () => {
+  const user = userEvent.setup()
+  reply = (path) => path === sessionPath ? { body: session } : path === listPath ? { body: [person, { ...person, id: 'other', displayName: 'Blair' }] } : { status: 404 }
+  page()
+  const alex = (await screen.findByRole('heading', { name: 'Alex Doe' })).closest('article')!
+  const blair = screen.getByRole('heading', { name: 'Blair' }).closest('article')!
+  const toggle = within(alex).getByRole('button', { name: 'Show details for Alex Doe' })
+  expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  expect(within(alex).queryByText('Joined')).not.toBeInTheDocument()
+  expect(within(alex).queryByRole('button', { name: 'Edit name' })).not.toBeInTheDocument()
+  expect(requests.some(({ path }) => path.endsWith('/challenge-responses') || path.endsWith('/ledger-adjustments'))).toBe(false)
+  toggle.focus()
+  await user.keyboard('{Enter}')
+  expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  expect(within(alex).getByText('Joined')).toBeInTheDocument()
+  expect(within(blair).queryByText('Joined')).not.toBeInTheDocument()
+  await user.click(within(alex).getByRole('button', { name: 'Hide details for Alex Doe' }))
+  expect(within(alex).queryByText('Joined')).not.toBeInTheDocument()
+})
+
+it('loads challenge counts and every submitted response on demand, then refreshes them', async () => {
+  const user = userEvent.setup()
+  const responsePath = `${personPath}/challenge-responses`
+  let count = 3
+  reply = (path) => path === sessionPath ? { body: { ...session, state: 'CLOSED' } } : path === listPath ? { body: [person] } : path === responsePath ? { body: [
+    { challengeID: 'none', challengeTitle: 'Help clean up', evidenceType: 'NONE', completionCount: count },
+    { challengeID: 'text', challengeTitle: 'Meet someone', evidenceType: 'TEXT', completionCount: 2, responses: [
+      { id: 'new', completedAt: '2026-09-25T02:00:00Z', response: { text: 'I met Blair.\nWe both like coffee.' }, photoAssetID: null },
+      { id: 'old', completedAt: '2026-09-25T01:00:00Z', response: { text: 'I met Sam.' }, photoAssetID: null },
+    ] },
+    { challengeID: 'photo', challengeTitle: 'Take a photo', evidenceType: 'PHOTO', completionCount: 1, responses: [
+      { id: 'picture', completedAt: '2026-09-25T02:00:00Z', response: {}, photoAssetID: 'asset-1', photoHidden: true },
+    ] },
+    { challengeID: 'both', challengeTitle: 'Share a memory', evidenceType: 'TEXT_AND_PHOTO', completionCount: 1, responses: [
+      { id: 'deleted', completedAt: '2026-09-25T02:00:00Z', response: { text: 'A lovely cafe.' }, photoAssetID: null, photoUnavailable: true },
+    ] },
+  ] } : { status: 404 }
+  page()
+  const card = (await screen.findByRole('heading', { name: 'Alex Doe' })).closest('article')!
+  await user.click(within(card).getByRole('button', { name: 'Show details for Alex Doe' }))
+  expect(requests.filter(({ path }) => path === responsePath)).toHaveLength(0)
+  await user.click(within(card).getByRole('button', { name: 'View challenge responses' }))
+  const history = await screen.findByRole('region', { name: 'Challenge responses for Alex Doe' })
+  expect(await within(history).findByText('Completed 3 times')).toBeInTheDocument()
+  expect(within(history).getByText('I met Sam.')).toBeInTheDocument()
+  expect(within(history).getByText(/We both like coffee/)).toBeInTheDocument()
+  expect(within(history).getByText('A lovely cafe.')).toBeInTheDocument()
+  expect(within(history).getByText('Photo unavailable.')).toBeInTheDocument()
+  expect(within(history).getByText('Photo hidden from guests.')).toBeInTheDocument()
+  expect(within(history).getByAltText('Photo response for Take a photo')).toHaveAttribute('src', `${sessionPath}/assets/asset-1/preview`)
+  expect(within(history).getByRole('link', { name: /View full photo/ })).toHaveAttribute('href', `${sessionPath}/assets/asset-1/content`)
+  count = 4
+  await user.click(screen.getByRole('button', { name: 'Refresh' }))
+  expect(await within(history).findByText('Completed 4 times')).toBeInTheDocument()
+  await user.click(within(card).getByRole('button', { name: 'Hide challenge responses' }))
+  expect(screen.queryByRole('region', { name: 'Challenge responses for Alex Doe' })).not.toBeInTheDocument()
+})
+
+it('shows response loading and errors, retries, and handles an empty history', async () => {
+  const user = userEvent.setup()
+  let finish!: (result: Reply) => void
+  let fail = true
+  reply = (path) => path === sessionPath ? { body: session } : path === listPath ? { body: [person] } : path === `${personPath}/challenge-responses` ? fail ? new Promise<Reply>((resolve) => { finish = resolve }) : { body: [] } : { status: 404 }
+  page()
+  const card = (await screen.findByRole('heading', { name: 'Alex Doe' })).closest('article')!
+  await user.click(within(card).getByRole('button', { name: 'Show details for Alex Doe' }))
+  await user.click(within(card).getByRole('button', { name: 'View challenge responses' }))
+  expect(await screen.findByText('Loading challenge responses…')).toBeInTheDocument()
+  finish({ status: 500, body: { error: { message: 'Responses unavailable' } } })
+  expect(await screen.findByText('Responses unavailable')).toBeInTheDocument()
+  fail = false
+  await user.click(within(card).getByRole('button', { name: 'Try again' }))
+  expect(await screen.findByText('No challenges completed yet.')).toBeInTheDocument()
+})
+
 it('adds, renames, deactivates, reactivates, credits, and debits from the participant screen', async () => {
   const user = userEvent.setup()
   const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValue(true)
@@ -81,6 +156,7 @@ it('adds, renames, deactivates, reactivates, credits, and debits from the partic
   }
   page()
   let card = (await screen.findByRole('heading', { name: 'Alex Doe' })).closest('article')!
+  await user.click(within(card).getByRole('button', { name: 'Show details for Alex Doe' }))
   expect(within(card).getByText('Orders').nextElementSibling).toHaveTextContent('3')
   expect(within(card).getByText('Challenges completed').nextElementSibling).toHaveTextContent('2')
   expect(within(card).getByText('Active')).toBeInTheDocument()
@@ -145,6 +221,7 @@ it('keeps corrections available when closed and hides mutation controls in draft
   }
   const { queryClient } = page()
   const card = (await screen.findByRole('heading', { name: 'Alex Doe' })).closest('article')!
+  await user.click(within(card).getByRole('button', { name: 'Show details for Alex Doe' }))
   expect(screen.getByText(/cannot add participants/)).toBeInTheDocument()
   expect(screen.queryByLabelText('Participant name *')).not.toBeInTheDocument()
   expect(within(card).getByRole('button', { name: 'Edit name' })).toBeInTheDocument()
@@ -178,6 +255,7 @@ it('shows note-backed ledger history after a session closes', async () => {
       ] } : { status: 404 }
   page()
   const card = (await screen.findByRole('heading', { name: 'Alex Doe' })).closest('article')!
+  await user.click(within(card).getByRole('button', { name: 'Show details for Alex Doe' }))
   await user.click(within(card).getByRole('button', { name: 'View ledger' }))
   expect(await within(card).findByText('Corrected duplicate reward')).toBeInTheDocument()
   expect(within(card).getByText('-3')).toBeInTheDocument()
@@ -214,6 +292,7 @@ it('validates adjustment fields and keeps drafts after server conflicts', async 
     : { status: 409, body: { error: { code: 'CONFLICT', message: 'Name already exists' } } }
   page()
   const card = (await screen.findByRole('heading', { name: 'Alex Doe' })).closest('article')!
+  await user.click(within(card).getByRole('button', { name: 'Show details for Alex Doe' }))
   await user.click(screen.getByRole('button', { name: 'Add participant' }))
   expect(screen.getByRole('alert')).toHaveTextContent('Enter a name')
   await user.type(screen.getByLabelText('Participant name *'), 'Blair')

@@ -63,6 +63,7 @@ type Querier interface {
 	ListAdminChallengePhotos(ctx context.Context, arg ListAdminChallengePhotosParams) ([]ListAdminChallengePhotosRow, error)
 	ListAdminChallenges(ctx context.Context, arg ListAdminChallengesParams) ([]Challenge, error)
 	ListAdminMenuItems(ctx context.Context, arg ListAdminMenuItemsParams) ([]MenuItem, error)
+	ListAdminParticipantChallengeResponses(ctx context.Context, arg ListAdminParticipantChallengeResponsesParams) ([]ListAdminParticipantChallengeResponsesRow, error)
 	ListAdminParticipants(ctx context.Context, arg ListAdminParticipantsParams) ([]ListAdminParticipantsRow, error)
 	ListAvailableMenuItems(ctx context.Context, arg ListAvailableMenuItemsParams) ([]MenuItem, error)
 	ListComplicatedOrderSummaryItems(ctx context.Context, arg ListComplicatedOrderSummaryItemsParams) ([]ListComplicatedOrderSummaryItemsRow, error)

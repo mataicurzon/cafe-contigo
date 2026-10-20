@@ -1,6 +1,9 @@
 package domain
 
-import "time"
+import (
+	"encoding/json"
+	"time"
+)
 
 type EvidenceType string
 
@@ -59,4 +62,23 @@ type ChallengeCompletionHistory struct {
 	CompletedAt    time.Time `json:"completedAt"`
 	EarnedAmount   int32     `json:"earnedAmount"`
 	PhotoAssetID   *string   `json:"photoAssetID"`
+}
+
+// ParticipantChallengeResponses groups accepted completions for admin review.
+// Responses is omitted when no evidence was requested or submitted.
+type ParticipantChallengeResponses struct {
+	ChallengeID     string                         `json:"challengeID"`
+	ChallengeTitle  string                         `json:"challengeTitle"`
+	EvidenceType    EvidenceType                   `json:"evidenceType"`
+	CompletionCount int64                          `json:"completionCount"`
+	Responses       []ParticipantChallengeResponse `json:"responses,omitempty"`
+}
+
+type ParticipantChallengeResponse struct {
+	ID               string          `json:"id"`
+	CompletedAt      time.Time       `json:"completedAt"`
+	Response         json.RawMessage `json:"response"`
+	PhotoAssetID     *string         `json:"photoAssetID"`
+	PhotoHidden      bool            `json:"photoHidden,omitempty"`
+	PhotoUnavailable bool            `json:"photoUnavailable,omitempty"`
 }

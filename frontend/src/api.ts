@@ -146,6 +146,20 @@ export type ParticipantSummary = {
 }
 
 export type AdminParticipantRecord = Pick<ParticipantSummary, 'id' | 'displayName' | 'isActive' | 'joinedAt' | 'lastSeenAt'>
+export type ParticipantChallengeResponses = {
+  challengeID: string
+  challengeTitle: string
+  evidenceType: Challenge['evidenceType']
+  completionCount: number
+  responses?: Array<{
+    id: string
+    completedAt: string
+    response: { text?: string }
+    photoAssetID: string | null
+    photoHidden?: boolean
+    photoUnavailable?: boolean
+  }>
+}
 export type AdminLedgerAdjustment = {
   ledgerEntry: { id: string; amount: number; reason: 'ADMIN_ADJUSTMENT'; note: string; createdAt: string }
   balance: number
@@ -239,6 +253,9 @@ export const api = {
   ),
   listAdminParticipantLedger: (sessionID: string, participantID: string) => request<AdminLedgerEntry[]>(
     `/api/admin/sessions/${encodeURIComponent(sessionID)}/participants/${encodeURIComponent(participantID)}/ledger-adjustments`,
+  ),
+  listAdminParticipantChallengeResponses: (sessionID: string, participantID: string) => request<ParticipantChallengeResponses[]>(
+    `/api/admin/sessions/${encodeURIComponent(sessionID)}/participants/${encodeURIComponent(participantID)}/challenge-responses`,
   ),
   listAdminOrders: (sessionID: string) => request<AdminOrder[]>(`/api/admin/sessions/${encodeURIComponent(sessionID)}/orders`),
   updateAdminOrderStatus: (sessionID: string, orderID: string, status: OrderStatus) => request<UpdatedOrder>(

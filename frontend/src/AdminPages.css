@@ -70,7 +70,9 @@
 .participant-create { position: sticky; top: 20px; }
 .participant-admin-list { display: grid; gap: 14px; }
 .participant-admin-card { padding: 23px 26px; border: 1px solid var(--border); border-radius: 19px; background: var(--surface); }
-.participant-card-heading { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 18px; }
+.participant-card-heading { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.participant-expand { margin-left: auto; }
+.participant-card-details:not([hidden]) { margin-top: 18px; }
 .participant-admin-card h3 { margin: 0; font-family: var(--font-display); font-size: 1.4rem; line-height: 1.15; letter-spacing: -.03em; }
 .participant-admin-card dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin: 0; }
 .participant-admin-card dt { color: var(--muted-foreground); font-size: .75rem; }
@@ -90,7 +92,19 @@
 .participant-adjust-fields { display: grid; grid-template-columns: minmax(130px, .65fr) minmax(0, 1fr); gap: 12px; }
 .participant-balance-preview { margin: 0; color: var(--muted-foreground); font-size: .85rem; }
 .participant-balance-preview strong { color: var(--foreground); }
-.participant-admin-card > .success-notice, .participant-admin-card > .form-notice { margin-top: 14px; }
+.participant-card-details > .success-notice, .participant-card-details > .form-notice { margin-top: 14px; }
+.participant-responses { margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--border); }
+.participant-responses h4 { margin: 0 0 12px; font-family: var(--font-display); font-size: 1.15rem; }
+.participant-response-list, .participant-response-list ol { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.participant-response-list > li { padding: 14px; border: 1px solid var(--border); border-radius: 12px; min-width: 0; }
+.participant-response-list h5 { margin: 0; font-size: .95rem; overflow-wrap: anywhere; }
+.participant-completion-count { margin: 6px 0 0; color: var(--muted-foreground); font-size: .82rem; }
+.participant-response-list ol { margin-top: 12px; }
+.participant-response-list ol > li { padding-top: 12px; border-top: 1px solid var(--border); }
+.participant-response-list time { color: var(--muted-foreground); font-size: .78rem; }
+.participant-response-text { margin: 8px 0; font-size: .88rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.participant-response-photo { display: flex; flex-direction: column; align-items: start; gap: 6px; margin-top: 10px; font-size: .8rem; }
+.participant-response-photo img { max-width: 100%; max-height: 220px; border-radius: 10px; object-fit: contain; }
 .challenge-list, .menu-list { display: grid; gap: 14px; }
 .challenge-card, .menu-card { padding: 22px 24px; background: var(--surface); border: 1px solid var(--border); border-radius: 19px; }
 .challenge-card h3, .menu-card h3 { margin: 0; font-family: var(--font-display); font-size: 1.35rem; }
