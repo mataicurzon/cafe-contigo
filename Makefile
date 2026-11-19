@@ -5,13 +5,19 @@ GOOSE := CGO_ENABLED=0 go run -mod=mod \
 	-tags='no_azuresql no_clickhouse no_libsql no_mssql no_mysql no_sqlite3 no_vertica no_ydb' \
 	github.com/pressly/goose/v3/cmd/goose@v3.28.0
 
-.PHONY: generate test migrate-up migrate-down migrate-status migrate-create verify-milestone-1 verify-milestone-2 verify-milestone-3 verify-milestone-4 verify-milestone-5 verify-milestone-6 verify-milestone-7 verify-milestone-8
+.PHONY: generate test test-backend test-frontend migrate-up migrate-down migrate-status migrate-create verify-milestone-1 verify-milestone-2 verify-milestone-3 verify-milestone-4 verify-milestone-5 verify-milestone-6 verify-milestone-7 verify-milestone-8
 
 generate:
 	CGO_ENABLED=0 go run github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1 generate
 
-test:
-	go test ./...
+# Run every self-contained test, regardless of development milestone.
+test: test-backend test-frontend
+
+test-backend:
+	TEST_DATABASE_URL= TEST_S3_BUCKET= go test ./...
+
+test-frontend:
+	npm --prefix frontend run test
 
 verify-milestone-1:
 	bash scripts/verify-milestone-1.sh
