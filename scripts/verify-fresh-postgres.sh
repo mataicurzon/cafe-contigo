@@ -41,4 +41,4 @@ TEST_DATABASE_URL="$database_url" go test ./... -count=1
 npm --prefix frontend ci
 npm --prefix frontend run lint
 npm --prefix frontend run build
-npm --prefix frontend run test
+make test-frontend

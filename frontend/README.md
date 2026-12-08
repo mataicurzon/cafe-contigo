@@ -41,6 +41,12 @@ Stop the development server with `Ctrl+C`.
 
 ## Checks
 
+From the repository root, run `npm --prefix frontend ci` to install dependencies
+and `make test` to run all backend and frontend unit/component tests. Use
+`make test-frontend` to run only the frontend suite.
+
+For frontend checks from this directory:
+
 ```sh
 npm run lint
 npm run build

@@ -1082,6 +1082,58 @@ is closed.
 ]
 ```
 
+### ListAdminParticipantChallengeResponses
+
+`GET /api/admin/sessions/{sessionID}/participants/{participantID}/challenge-responses`
+requires the tenant's admin cookie. The function
+`ListAdminParticipantChallengeResponses(ctx, tenantID, sessionID, participantID)`
+validates both IDs and verifies that the session and participant belong to the
+authenticated tenant before reading responses. It returns `400` for malformed
+IDs, `401` without admin authentication, and `404` for missing or out-of-scope
+records. Successful responses use `Cache-Control: private, no-store`.
+
+The result is an array grouped by completed challenge, ordered by challenge
+sort order, creation time, and ID. Only accepted completions count. A participant
+with no completions gets `[]`; challenges they have never completed are omitted.
+For a challenge without evidence, only its metadata and completion count are
+returned:
+
+```json
+[
+  {
+    "challengeID": "11111111-1111-1111-1111-111111111111",
+    "challengeTitle": "Help clean up",
+    "evidenceType": "NONE",
+    "completionCount": 3
+  },
+  {
+    "challengeID": "22222222-2222-2222-2222-222222222222",
+    "challengeTitle": "Meet someone new",
+    "evidenceType": "TEXT",
+    "completionCount": 1,
+    "responses": [
+      {
+        "id": "33333333-3333-3333-3333-333333333333",
+        "completedAt": "2026-09-25T02:00:00Z",
+        "response": { "text": "I met Blair." },
+        "photoAssetID": null
+      }
+    ]
+  }
+]
+```
+
+Evidence responses are ordered newest first, with completion ID breaking ties.
+Each includes the stored response object and a photo asset ID when available.
+Photos use the existing authenticated admin asset preview/content routes.
+Hidden photos remain viewable by admins with `photoHidden: true`; deleted photos
+return `photoAssetID: null` and `photoUnavailable: true`. Their text and completion
+counts remain available. Inactive/deleted challenges, inactive participants,
+and closed/archived sessions retain readable history. Challenge titles and
+evidence types reflect current configuration; evidence submitted before a later
+change to `NONE` is still returned rather than hidden by that configuration edit.
+This read requires no schema migration and does not change rewards or balances.
+
 ---
 
 ## Admin/barista order API
