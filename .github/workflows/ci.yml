@@ -21,20 +21,9 @@ jobs:
         with:
           go-version-file: go.mod
       - name: Run Go unit and integration tests
-        env:
-          POSTGRES_PASSWORD: ${{ secrets.CAFE_CONTIGO_CI_POSTGRES_PASSWORD }}
-          # Fork and Dependabot PRs can run against a disposable database without the repository secret.
-          ALLOW_TEMPORARY_POSTGRES_PASSWORD: ${{ github.event_name == 'pull_request' && (github.event.pull_request.head.repo.full_name != github.repository || github.actor == 'dependabot[bot]') }}
         run: |
-          if [[ -z "$POSTGRES_PASSWORD" ]]; then
-            if [[ "$ALLOW_TEMPORARY_POSTGRES_PASSWORD" != true ]]; then
-              echo "::error::Set the CAFE_CONTIGO_CI_POSTGRES_PASSWORD repository Actions secret."
-              exit 1
-            fi
-            POSTGRES_PASSWORD=$(openssl rand -hex 32)
-            echo "::add-mask::$POSTGRES_PASSWORD"
-          fi
-
+          POSTGRES_PASSWORD=$(openssl rand -hex 32)
+          echo "::add-mask::$POSTGRES_PASSWORD"
           export POSTGRES_PASSWORD
           postgres_container=$(docker run --rm --detach \
             --env POSTGRES_USER=cafe_contigo \
