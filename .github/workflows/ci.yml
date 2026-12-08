@@ -23,10 +23,11 @@ jobs:
       - name: Run Go unit and integration tests
         env:
           POSTGRES_PASSWORD: ${{ secrets.CAFE_CONTIGO_CI_POSTGRES_PASSWORD }}
-          SECRET_UNAVAILABLE_ON_PR: ${{ github.event_name == 'pull_request' && (github.event.pull_request.head.repo.full_name != github.repository || github.actor == 'dependabot[bot]') }}
+          # Fork and Dependabot PRs can run against a disposable database without the repository secret.
+          ALLOW_TEMPORARY_POSTGRES_PASSWORD: ${{ github.event_name == 'pull_request' && (github.event.pull_request.head.repo.full_name != github.repository || github.actor == 'dependabot[bot]') }}
         run: |
           if [[ -z "$POSTGRES_PASSWORD" ]]; then
-            if [[ "$SECRET_UNAVAILABLE_ON_PR" != true ]]; then
+            if [[ "$ALLOW_TEMPORARY_POSTGRES_PASSWORD" != true ]]; then
               echo "::error::Set the CAFE_CONTIGO_CI_POSTGRES_PASSWORD repository Actions secret."
               exit 1
             fi
