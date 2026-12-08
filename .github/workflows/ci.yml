@@ -1,0 +1,65 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Backend tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: Run Go unit and integration tests
+        run: |
+          POSTGRES_PASSWORD=$(openssl rand -hex 32)
+          echo "::add-mask::$POSTGRES_PASSWORD"
+          export POSTGRES_PASSWORD
+          postgres_container=$(docker run --rm --detach \
+            --env POSTGRES_USER=cafe_contigo \
+            --env POSTGRES_DB=cafe_contigo \
+            --env POSTGRES_PASSWORD \
+            --publish 127.0.0.1::5432 postgres:17-alpine)
+          trap 'docker stop "$postgres_container" >/dev/null' EXIT
+          timeout 60 bash -c 'until docker exec "$1" pg_isready -h 127.0.0.1 -U cafe_contigo -d cafe_contigo >/dev/null; do sleep 1; done' _ "$postgres_container"
+
+          port_binding=$(docker port "$postgres_container" 5432/tcp)
+          export PGPASSWORD="$POSTGRES_PASSWORD"
+          export DATABASE_URL="postgres://cafe_contigo@127.0.0.1:${port_binding##*:}/cafe_contigo?sslmode=disable"
+          make migrate-up
+          TEST_DATABASE_URL="$DATABASE_URL" go test ./... -count=1
+
+  frontend:
+    name: Frontend checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: Lint
+        run: npm run lint
+      - name: Build
+        run: npm run build
+      - name: Run frontend tests
+        run: npm test
