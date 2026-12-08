@@ -13,22 +13,6 @@ jobs:
     name: Backend tests
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    services:
-      postgres:
-        image: postgres:17-alpine
-        env:
-          POSTGRES_USER: cafe_contigo
-          POSTGRES_PASSWORD: cafe_contigo
-          POSTGRES_DB: cafe_contigo
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -h 127.0.0.1 -U cafe_contigo -d cafe_contigo"
-          --health-interval 5s
-          --health-timeout 3s
-          --health-retries 10
-    env:
-      DATABASE_URL: postgres://cafe_contigo:cafe_contigo@127.0.0.1:5432/cafe_contigo?sslmode=disable
     steps:
       - uses: actions/checkout@v6
         with:
@@ -36,10 +20,34 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
-      - name: Apply database migrations
-        run: make migrate-up
       - name: Run Go unit and integration tests
-        run: TEST_DATABASE_URL="$DATABASE_URL" go test ./... -count=1
+        env:
+          POSTGRES_PASSWORD: ${{ secrets.CAFE_CONTIGO_CI_POSTGRES_PASSWORD }}
+          SECRET_UNAVAILABLE_ON_PR: ${{ github.event_name == 'pull_request' && (github.event.pull_request.head.repo.full_name != github.repository || github.actor == 'dependabot[bot]') }}
+        run: |
+          if [[ -z "$POSTGRES_PASSWORD" ]]; then
+            if [[ "$SECRET_UNAVAILABLE_ON_PR" != true ]]; then
+              echo "::error::Set the CAFE_CONTIGO_CI_POSTGRES_PASSWORD repository Actions secret."
+              exit 1
+            fi
+            POSTGRES_PASSWORD=$(openssl rand -hex 32)
+            echo "::add-mask::$POSTGRES_PASSWORD"
+          fi
+
+          export POSTGRES_PASSWORD
+          postgres_container=$(docker run --rm --detach \
+            --env POSTGRES_USER=cafe_contigo \
+            --env POSTGRES_DB=cafe_contigo \
+            --env POSTGRES_PASSWORD \
+            --publish 127.0.0.1::5432 postgres:17-alpine)
+          trap 'docker stop "$postgres_container" >/dev/null' EXIT
+          timeout 60 bash -c 'until docker exec "$1" pg_isready -h 127.0.0.1 -U cafe_contigo -d cafe_contigo >/dev/null; do sleep 1; done' _ "$postgres_container"
+
+          port_binding=$(docker port "$postgres_container" 5432/tcp)
+          export PGPASSWORD="$POSTGRES_PASSWORD"
+          export DATABASE_URL="postgres://cafe_contigo@127.0.0.1:${port_binding##*:}/cafe_contigo?sslmode=disable"
+          make migrate-up
+          TEST_DATABASE_URL="$DATABASE_URL" go test ./... -count=1
 
   frontend:
     name: Frontend checks
